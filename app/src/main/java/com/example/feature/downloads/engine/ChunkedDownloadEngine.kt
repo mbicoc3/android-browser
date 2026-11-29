@@ -1,6 +1,7 @@
 package com.example.feature.downloads.engine
 
 import android.content.Context
+import android.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -15,6 +16,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
+import java.net.URLDecoder
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -78,6 +80,15 @@ class ChunkedDownloadEngine(
         }
         val metaFile = File("${stagingFile.absolutePath}.meta.json")
 
+        if (url.startsWith("data:", ignoreCase = true)) {
+            return@withContext saveDataUriToStaging(
+                dataUrl = url,
+                stagingFile = stagingFile,
+                metaFile = metaFile,
+                onProgress = onProgress
+            )
+        }
+
         val probe = DownloadFolderHelper.probeRemoteFile(client, url)
         val effectiveChunks = if (probe.supportsRanges && probe.totalBytes >= MIN_CHUNKED_SIZE_BYTES) {
             requestedChunks.coerceIn(1, 8)
@@ -108,6 +119,52 @@ class ChunkedDownloadEngine(
                 onProgress = onProgress
             )
         }
+    }
+
+    private suspend fun saveDataUriToStaging(
+        dataUrl: String,
+        stagingFile: File,
+        metaFile: File,
+        onProgress: suspend (DownloadProgressSnapshot) -> Unit
+    ): CompletedStagingResult {
+        metaFile.delete()
+        val commaIndex = dataUrl.indexOf(',')
+        if (commaIndex <= 5) error("Invalid data URL")
+        val header = dataUrl.substring(5, commaIndex)
+        val payload = dataUrl.substring(commaIndex + 1)
+        val parts = header.split(';')
+        val mimeType = parts.firstOrNull()?.trim()?.takeIf { it.contains('/') } ?: "application/octet-stream"
+        val isBase64 = parts.any { it.equals("base64", ignoreCase = true) }
+        val decodedBytes = if (isBase64) {
+            Base64.decode(payload, Base64.DEFAULT)
+        } else {
+            URLDecoder.decode(payload, Charsets.UTF_8.name()).toByteArray(Charsets.UTF_8)
+        }
+        stagingFile.parentFile?.mkdirs()
+        FileOutputStream(stagingFile).use { output ->
+            output.write(decodedBytes)
+            output.flush()
+        }
+        val size = decodedBytes.size.toLong()
+        onProgress(
+            DownloadProgressSnapshot(
+                bytesDownloaded = size,
+                totalBytes = size,
+                speedBytesPerSec = size,
+                chunkCount = 1,
+                supportsRanges = false,
+                mimeType = mimeType,
+                stagingPath = stagingFile.absolutePath
+            )
+        )
+        return CompletedStagingResult(
+            stagingFile = stagingFile,
+            bytesDownloaded = size,
+            totalBytes = size,
+            chunkCount = 1,
+            supportsRanges = false,
+            mimeType = mimeType
+        )
     }
 
     private suspend fun downloadChunkedParallel(

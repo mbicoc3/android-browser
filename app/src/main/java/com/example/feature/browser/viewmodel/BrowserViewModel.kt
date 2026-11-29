@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class BrowserViewModel(
     private val repository: BrowserRepository,
@@ -38,6 +39,7 @@ class BrowserViewModel(
     private val _webCommands = MutableSharedFlow<WebCommand>(extraBufferCapacity = 32)
     val webCommands: SharedFlow<WebCommand> = _webCommands.asSharedFlow()
 
+    private val pendingLoadUrls = ConcurrentHashMap<String, String>()
     private var suggestionsJob: Job? = null
     private val callbackHandler = BrowserWebCallbackHandler(
         scope = viewModelScope,
@@ -199,7 +201,10 @@ class BrowserViewModel(
         viewModelScope.launch {
             val saved = repository.loadSavedTabs()
             val sandboxMap = sandboxRepository?.getAllSnapshot()?.associateBy { it.id }.orEmpty()
+            val earlyTabs = _uiState.value.tabs
+            val earlyActiveId = _uiState.value.activeTabId
             if (saved.isEmpty()) {
+                if (earlyTabs.isNotEmpty()) return@launch
                 val firstTab = BrowserTabModel(
                     id = UUID.randomUUID().toString(),
                     isDesktopMode = _uiState.value.preferences.desktopModeDefault
@@ -227,11 +232,17 @@ class BrowserViewModel(
                         sandboxColorHex = sb?.colorHex
                     )
                 }
-                val activeId = saved.firstOrNull { it.isActive }?.id ?: mapped.first().id
-                val activeUrl = mapped.firstOrNull { it.id == activeId }?.url.orEmpty()
+                val savedIds = mapped.map { it.id }.toSet()
+                val preservedEarlyTabs = earlyTabs.filter { it.id !in savedIds }
+                val mergedTabs = mapped + preservedEarlyTabs
+                val activeId = preservedEarlyTabs.firstOrNull { it.id == earlyActiveId }?.id
+                    ?: preservedEarlyTabs.lastOrNull()?.id
+                    ?: saved.firstOrNull { it.isActive }?.id
+                    ?: mapped.first().id
+                val activeUrl = mergedTabs.firstOrNull { it.id == activeId }?.url.orEmpty()
                 _uiState.update {
                     it.copy(
-                        tabs = mapped,
+                        tabs = mergedTabs,
                         activeTabId = activeId,
                         omniboxText = if (UrlUtils.isStartPage(activeUrl)) "" else activeUrl
                     )
@@ -318,11 +329,23 @@ class BrowserViewModel(
             )
         }
         if (goingToStart) {
+            pendingLoadUrls.remove(activeTab.id)
             _webCommands.tryEmit(WebCommand.DestroyTab(activeTab.id))
         } else {
+            pendingLoadUrls[activeTab.id] = url
             _webCommands.tryEmit(WebCommand.LoadUrl(activeTab.id, url))
         }
         persistTabById(activeTab.id)
+    }
+
+    fun consumePendingLoad(tabId: String): String? = pendingLoadUrls.remove(tabId)
+
+    fun clearPendingLoad(tabId: String, expectedUrl: String? = null) {
+        if (expectedUrl == null) {
+            pendingLoadUrls.remove(tabId)
+        } else {
+            pendingLoadUrls.remove(tabId, expectedUrl)
+        }
     }
 
     fun openUrlInNewTab(url: String, isIncognito: Boolean = false) {
@@ -350,6 +373,7 @@ class BrowserViewModel(
             if (!newTab.isIncognito) repository.setActiveStandardTab(newTab.id)
         }
         if (!UrlUtils.isStartPage(url)) {
+            pendingLoadUrls[newTab.id] = url
             _webCommands.tryEmit(WebCommand.LoadUrl(newTab.id, url))
         }
     }
@@ -390,7 +414,10 @@ class BrowserViewModel(
             repository.setActiveStandardTab(newTab.id)
             sandboxRepository?.touchLastUsed(sandbox.id)
         }
-        if (!isStart) _webCommands.tryEmit(WebCommand.LoadUrl(newTab.id, targetUrl))
+        if (!isStart) {
+            pendingLoadUrls[newTab.id] = targetUrl
+            _webCommands.tryEmit(WebCommand.LoadUrl(newTab.id, targetUrl))
+        }
     }
 
     fun createSandboxAndOpenUrl(
@@ -453,6 +480,8 @@ class BrowserViewModel(
     }
 
     fun closeTab(tabId: String) {
+        pendingLoadUrls.remove(tabId)
+        callbackHandler.clearTabTracking(tabId)
         val currentTabs = _uiState.value.tabs
         val remaining = currentTabs.filterNot { it.id == tabId }
         _webCommands.tryEmit(WebCommand.DestroyTab(tabId))
@@ -490,7 +519,11 @@ class BrowserViewModel(
     }
 
     fun closeAllTabs() {
-        _uiState.value.tabs.forEach { _webCommands.tryEmit(WebCommand.DestroyTab(it.id)) }
+        pendingLoadUrls.clear()
+        _uiState.value.tabs.forEach {
+            callbackHandler.clearTabTracking(it.id)
+            _webCommands.tryEmit(WebCommand.DestroyTab(it.id))
+        }
         val freshTab = BrowserTabModel(
             id = UUID.randomUUID().toString(),
             isDesktopMode = _uiState.value.preferences.desktopModeDefault
@@ -507,6 +540,10 @@ class BrowserViewModel(
             repository.clearAllStandardTabs()
             repository.saveStandardTab(freshTab, isActive = true, position = 0)
         }
+    }
+
+    fun handleWebViewCannotGoBack(tabId: String) {
+        callbackHandler.fallbackToStartPageWhenWebViewCannotGoBack(tabId)
     }
 
     fun goBack(): Boolean {
@@ -790,6 +827,15 @@ class BrowserViewModel(
         tabId: String,
         url: String,
         canGoBack: Boolean,
-        canGoForward: Boolean
-    ) = callbackHandler.onUrlHistoryUpdated(tabId, url, canGoBack, canGoForward)
+        canGoForward: Boolean,
+        isReload: Boolean,
+        pageTitle: String?
+    ) = callbackHandler.onUrlHistoryUpdated(
+        tabId = tabId,
+        url = url,
+        canGoBack = canGoBack,
+        canGoForward = canGoForward,
+        isReload = isReload,
+        pageTitle = pageTitle
+    )
 }

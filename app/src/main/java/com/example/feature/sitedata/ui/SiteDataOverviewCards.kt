@@ -196,11 +196,6 @@ fun GlobalCategoryCleanupCard(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Text(
-                text = "Clear each data type independently across all sites, or select multiple categories below.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             Spacer(modifier = Modifier.height(4.dp))
 
             SiteDataCategory.entries.forEachIndexed { idx, category ->
@@ -213,7 +208,6 @@ fun GlobalCategoryCleanupCard(
                 }
                 OrbitCheckboxRow(
                     title = category.title,
-                    subtitle = category.description,
                     checked = checked,
                     onCheckedChange = { onToggleCategory(category) },
                     leadingIcon = categoryIcon(category),

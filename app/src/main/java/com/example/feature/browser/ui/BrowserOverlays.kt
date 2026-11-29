@@ -84,6 +84,7 @@ internal fun BrowserOverlaysHost(
     val autofillPrompt by passwordCoordinator.autofillPrompt.collectAsStateWithLifecycle()
     val pendingSavePrompt by passwordCoordinator.pendingSavePrompt.collectAsStateWithLifecycle()
     val vaultSecuritySettings by localVaultRepository.securitySettings.collectAsStateWithLifecycle()
+    val vaultLockState by localVaultRepository.lockState.collectAsStateWithLifecycle()
 
     if (showToolsSheet) {
         ToolsMenuSheet(
@@ -252,10 +253,30 @@ internal fun BrowserOverlaysHost(
     pendingSavePrompt?.let { saveRequest ->
         SaveOrUpdateCredentialDialog(
             request = saveRequest,
+            lockState = vaultLockState,
+            localVaultRepository = localVaultRepository,
+            biometricHelper = biometricHelper,
+            biometricEnabled = vaultSecuritySettings.biometricEnabled,
             onConfirmSave = { title, saveAsNew ->
                 passwordCoordinator.confirmSave(title, saveAsNew)
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar("Saved to Local Vault")
+                }
+            },
+            onConfirmSaveEdited = { title, username, password, saveAsNew ->
+                passwordCoordinator.confirmSave(
+                    title = title,
+                    saveAsNew = saveAsNew,
+                    editedUsername = username,
+                    editedPassword = password
+                )
+                val msg = if (saveRequest.existingCredentialId != null && !saveAsNew) {
+                    "Updated in Local Vault"
+                } else {
+                    "Saved to Local Vault"
+                }
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(msg)
                 }
             },
             onNeverForSite = {

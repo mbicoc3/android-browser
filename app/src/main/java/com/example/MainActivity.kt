@@ -40,7 +40,9 @@ class MainActivity : FragmentActivity() {
             appContainer.browserViewModelFactory()
         )[BrowserViewModel::class.java]
 
-        handleIncomingIntent(intent)
+        if (savedInstanceState == null) {
+            handleIncomingIntent(intent)
+        }
 
         setContent {
             val navController = rememberNavController()

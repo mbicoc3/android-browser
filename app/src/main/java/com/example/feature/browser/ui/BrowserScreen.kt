@@ -9,7 +9,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -25,6 +27,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.viewinterop.AndroidView
@@ -79,10 +82,14 @@ fun BrowserScreen(
     val activeTab = state.activeTab
     val isStartPage = UrlUtils.isStartPage(activeTab?.url)
     val context = LocalContext.current
+    val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
     val omniboxFocusRequester = remember { FocusRequester() }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val isImeVisible = imeBottomPx > 0
+    val webChromeState = rememberBrowserWebChromeState(activeTab?.id)
     var showToolsSheet by remember { mutableStateOf(false) }
     var showSandboxPicker by remember { mutableStateOf(false) }
     var showCreateSandboxDialog by remember { mutableStateOf(false) }
@@ -211,11 +218,21 @@ fun BrowserScreen(
         viewModel.webCommands.collect { command ->
             when (command) {
                 is WebCommand.LoadUrl -> {
-                    webViewPool.getSessionIfPresent(command.tabId)?.loadUrl(command.url)
+                    webViewPool.getSessionIfPresent(command.tabId)?.let { session ->
+                        viewModel.clearPendingLoad(command.tabId, command.url)
+                        session.loadUrl(command.url)
+                    }
                 }
                 is WebCommand.Reload -> webViewPool.getSessionIfPresent(command.tabId)?.reload()
                 is WebCommand.StopLoading -> webViewPool.getSessionIfPresent(command.tabId)?.stopLoading()
-                is WebCommand.GoBack -> webViewPool.getSessionIfPresent(command.tabId)?.goBack()
+                is WebCommand.GoBack -> {
+                    val wv = webViewPool.getIfPresent(command.tabId)
+                    if (wv != null && wv.canGoBack()) {
+                        wv.goBack()
+                    } else {
+                        viewModel.handleWebViewCannotGoBack(command.tabId)
+                    }
+                }
                 is WebCommand.GoForward -> webViewPool.getSessionIfPresent(command.tabId)?.goForward()
                 is WebCommand.FindAll -> webViewPool.getSessionIfPresent(command.tabId)?.findAllAsync(command.query)
                 is WebCommand.FindNext -> webViewPool.getSessionIfPresent(command.tabId)?.findNext(command.forward)
@@ -351,46 +368,48 @@ fun BrowserScreen(
             }
         },
         bottomBar = {
-            val isDark = com.example.core.ui.theme.isOrbitDarkTheme(state.preferences.themeMode)
-            val isLightSolidStart = state.preferences.startBackgroundMode ==
-                com.example.core.datastore.StartBackgroundMode.SOLID && !isDark
-            BrowserBottomBar(
-                canGoBack = if (isStartPage) activeTab?.backToWebUrl != null else true,
-                canGoForward = if (isStartPage) {
-                    activeTab?.forwardToWebUrl != null
-                } else {
-                    activeTab?.canGoForward == true || activeTab?.forwardToStartPage == true
-                },
-                tabsCount = state.tabs.size,
-                isIncognito = activeTab?.isIncognito == true,
-                isStartPage = isStartPage,
-                isLightSolidStart = isLightSolidStart,
-                onBack = { viewModel.goBack() },
-                onForward = viewModel::goForward,
-                onNewTab = {
-                    captureActiveTabPreviewNow()
-                    viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL)
-                },
-                onGoHome = {
-                    if (!isStartPage) {
+            if (!isImeVisible) {
+                val isDark = com.example.core.ui.theme.isOrbitDarkTheme(state.preferences.themeMode)
+                val isLightSolidStart = state.preferences.startBackgroundMode ==
+                    com.example.core.datastore.StartBackgroundMode.SOLID && !isDark
+                BrowserBottomBar(
+                    canGoBack = if (isStartPage) activeTab?.backToWebUrl != null else true,
+                    canGoForward = if (isStartPage) {
+                        activeTab?.forwardToWebUrl != null
+                    } else {
+                        activeTab?.canGoForward == true || activeTab?.forwardToStartPage == true
+                    },
+                    tabsCount = state.tabs.size,
+                    isIncognito = activeTab?.isIncognito == true,
+                    isStartPage = isStartPage,
+                    isLightSolidStart = isLightSolidStart,
+                    onBack = { viewModel.goBack() },
+                    onForward = viewModel::goForward,
+                    onNewTab = {
                         captureActiveTabPreviewNow()
-                        viewModel.goHome()
-                    }
-                },
-                onOpenTabs = {
-                    captureActiveTabPreviewNow()
-                    onOpenTabs()
-                },
-                onNewIncognitoTab = {
-                    captureActiveTabPreviewNow()
-                    viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito = true)
-                },
-                onSwitchTab = { offset ->
-                    captureActiveTabPreviewNow()
-                    viewModel.switchTabByOffset(offset)
-                },
-                onOpenTools = { showToolsSheet = true }
-            )
+                        viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL)
+                    },
+                    onGoHome = {
+                        if (!isStartPage) {
+                            captureActiveTabPreviewNow()
+                            viewModel.goHome()
+                        }
+                    },
+                    onOpenTabs = {
+                        captureActiveTabPreviewNow()
+                        onOpenTabs()
+                    },
+                    onNewIncognitoTab = {
+                        captureActiveTabPreviewNow()
+                        viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito = true)
+                    },
+                    onSwitchTab = { offset ->
+                        captureActiveTabPreviewNow()
+                        viewModel.switchTabByOffset(offset)
+                    },
+                    onOpenTools = { showToolsSheet = true }
+                )
+            }
         }
     ) { innerPadding ->
         Box(
@@ -400,9 +419,14 @@ fun BrowserScreen(
                     if (isStartPage) {
                         mod
                     } else {
+                        val bottomInset = if (isImeVisible) {
+                            with(density) { imeBottomPx.toDp() }
+                        } else {
+                            innerPadding.calculateBottomPadding()
+                        }
                         mod.padding(
                             top = innerPadding.calculateTopPadding(),
-                            bottom = innerPadding.calculateBottomPadding()
+                            bottom = bottomInset
                         )
                     }
                 }
@@ -427,7 +451,8 @@ fun BrowserScreen(
                             onContextMenuRequested = { target ->
                                 contextMenuTarget = target
                             },
-                            onDownloadRequested = handleDownloadRequest
+                            onDownloadRequested = handleDownloadRequest,
+                            webChromeUiHandlers = webChromeState.handlers
                         )
                         (webView as? OrbitPullRefreshWebView)?.let { pullWebView ->
                             pullWebView.pullRefreshEnabled = !isStartPage
@@ -444,7 +469,10 @@ fun BrowserScreen(
                                 )
                             )
                         }
-                        if (webView.url.isNullOrBlank() && !UrlUtils.isStartPage(activeTab.url)) {
+                        val pendingUrl = viewModel.consumePendingLoad(activeTab.id)
+                        if (pendingUrl != null && !UrlUtils.isStartPage(pendingUrl)) {
+                            webView.loadUrl(pendingUrl)
+                        } else if (webView.url.isNullOrBlank() && !UrlUtils.isStartPage(activeTab.url)) {
                             webView.loadUrl(activeTab.url)
                         }
                     }
@@ -528,5 +556,17 @@ fun BrowserScreen(
         localVaultRepository = localVaultRepository,
         biometricHelper = biometricHelper,
         protonPassIntegration = protonPassIntegration
+    )
+
+    webChromeState.customVideoView?.let { customView ->
+        BrowserFullscreenVideoOverlay(
+            customView = customView,
+            onExitFullscreen = webChromeState.exitFullscreen
+        )
+    }
+
+    BrowserJsDialogHost(
+        request = webChromeState.activeJsDialog,
+        onDismissed = webChromeState.dismissJsDialog
     )
 }

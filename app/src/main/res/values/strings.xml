@@ -247,4 +247,11 @@
     <string name="ctx_collect_image">Save to Collection</string>
     <string name="ctx_collect_image_subtitle">Collect image URL with thumbnail preview</string>
     <string name="msg_collected_image">Saved to Image Collections</string>
+
+    <!-- Web JS Dialogs -->
+    <string name="js_dialog_alert_title">Page Notice</string>
+    <string name="js_dialog_confirm_title">Confirm</string>
+    <string name="js_dialog_prompt_title">Input Required</string>
+    <string name="js_dialog_ok">OK</string>
+    <string name="js_dialog_prompt_placeholder">Enter value</string>
 </resources>

@@ -216,7 +216,6 @@ fun SettingsScreen(
                         SearchEngine.entries.forEach { engine ->
                             OrbitRadioOptionRow(
                                 title = engine.displayName,
-                                subtitle = engine.homeUrl,
                                 leadingIcon = Icons.Rounded.Search,
                                 selected = prefs.searchEngine == engine,
                                 onClick = { viewModel.setSearchEngine(engine) },

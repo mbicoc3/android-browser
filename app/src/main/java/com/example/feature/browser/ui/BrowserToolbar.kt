@@ -45,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,8 +67,10 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -258,6 +261,42 @@ fun BrowserOmniboxBar(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.CenterStart
                         ) {
+                            var wasFocused by remember { mutableStateOf(false) }
+                            var focusedFieldValue by remember(activeTab?.id) {
+                                mutableStateOf(
+                                    TextFieldValue(
+                                        text = omniboxText,
+                                        selection = TextRange(omniboxText.length)
+                                    )
+                                )
+                            }
+                            LaunchedEffect(isOmniboxFocused, omniboxText, activeTab?.id) {
+                                if (isOmniboxFocused) {
+                                    if (!wasFocused) {
+                                        focusedFieldValue = TextFieldValue(
+                                            text = omniboxText,
+                                            selection = if (omniboxText.isNotEmpty()) {
+                                                TextRange(0, omniboxText.length)
+                                            } else {
+                                                TextRange.Zero
+                                            }
+                                        )
+                                    } else if (focusedFieldValue.text != omniboxText) {
+                                        focusedFieldValue = TextFieldValue(
+                                            text = omniboxText,
+                                            selection = TextRange(omniboxText.length)
+                                        )
+                                    }
+                                }
+                                wasFocused = isOmniboxFocused
+                            }
+                            val unfocusedDisplay = if (isStartPage) "" else UrlUtils.extractHost(currentUrl)
+                            val activeFieldValue = if (isOmniboxFocused) {
+                                focusedFieldValue
+                            } else {
+                                TextFieldValue(unfocusedDisplay, TextRange(unfocusedDisplay.length))
+                            }
+
                             if (omniboxText.isEmpty() && !isOmniboxFocused) {
                                 Text(
                                     text = if (isStartPage) {
@@ -272,8 +311,13 @@ fun BrowserOmniboxBar(
                                 )
                             }
                             BasicTextField(
-                                value = if (isOmniboxFocused) omniboxText else if (isStartPage) "" else UrlUtils.extractHost(currentUrl),
-                                onValueChange = onTextChange,
+                                value = activeFieldValue,
+                                onValueChange = { updated ->
+                                    focusedFieldValue = updated
+                                    if (updated.text != omniboxText) {
+                                        onTextChange(updated.text)
+                                    }
+                                },
                                 singleLine = true,
                                 textStyle = OrbitMonoStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),

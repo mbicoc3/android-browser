@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Owns WebView callback events and syncs tab/progress/history/favicon state into [BrowserUiState].
@@ -23,12 +24,53 @@ internal class BrowserWebCallbackHandler(
     private val persistTabById: (String) -> Unit
 ) : WebViewCallbacks {
 
-    private var lastRecordedHistoryUrl: String? = null
+    private val lastRecordedHistoryUrlByTab = ConcurrentHashMap<String, String>()
 
     private fun updateTab(tabId: String, transform: (BrowserTabModel) -> BrowserTabModel) {
         uiState.update { state ->
             state.copy(tabs = state.tabs.map { tab -> if (tab.id == tabId) transform(tab) else tab })
         }
+    }
+
+    fun clearTabTracking(tabId: String) {
+        lastRecordedHistoryUrlByTab.remove(tabId)
+    }
+
+    fun fallbackToStartPageWhenWebViewCannotGoBack(tabId: String) {
+        val active = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
+        if (UrlUtils.isStartPage(active.url)) return
+        uiState.update { state ->
+            val isTargetActive = state.activeTabId == tabId
+            state.copy(
+                isOmniboxFocused = if (isTargetActive) false else state.isOmniboxFocused,
+                suggestions = if (isTargetActive) emptyList() else state.suggestions,
+                localMatches = if (isTargetActive) emptyList() else state.localMatches,
+                omniboxText = if (isTargetActive) "" else state.omniboxText,
+                findInPageVisible = if (isTargetActive) false else state.findInPageVisible,
+                tabs = state.tabs.map { tab ->
+                    if (tab.id == tabId) {
+                        tab.copy(
+                            url = UrlUtils.START_PAGE_URL,
+                            title = "Start Page",
+                            isLoading = false,
+                            progress = 0,
+                            canGoBack = false,
+                            canGoForward = true,
+                            directImage = null,
+                            backToWebUrl = null,
+                            backToWebTitle = null,
+                            backToWebCanGoBack = false,
+                            backToWebCanGoForward = false,
+                            forwardToWebUrl = active.url,
+                            forwardToWebTitle = active.title,
+                            forwardToWebCanGoForward = active.canGoForward,
+                            forwardToStartPage = false
+                        )
+                    } else tab
+                }
+            )
+        }
+        persistTabById(tabId)
     }
 
     override fun onPageStarted(tabId: String, url: String) {
@@ -90,12 +132,7 @@ internal class BrowserWebCallbackHandler(
             )
         }
         persistTabById(tabId)
-        if (matchedTab != null && url != lastRecordedHistoryUrl && !UrlUtils.isStartPage(url)) {
-            lastRecordedHistoryUrl = url
-            scope.launch {
-                repository.recordHistoryIfAllowed(title, url, matchedTab.isIncognito)
-            }
-        }
+        recordVisitIfNew(tabId, matchedTab?.isIncognito == true, title, url)
     }
 
     override fun onProgressChanged(tabId: String, progress: Int) =
@@ -149,11 +186,14 @@ internal class BrowserWebCallbackHandler(
         tabId: String,
         url: String,
         canGoBack: Boolean,
-        canGoForward: Boolean
+        canGoForward: Boolean,
+        isReload: Boolean,
+        pageTitle: String?
     ) {
         if (UrlUtils.isStartPage(url)) return
         val matchedTab = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
         val urlChanged = matchedTab.url != url
+        val nextTitle = pageTitle?.takeIf { it.isNotBlank() }
         uiState.update { state ->
             state.copy(
                 omniboxText = if (state.activeTabId == tabId && !state.isOmniboxFocused) {
@@ -163,8 +203,18 @@ internal class BrowserWebCallbackHandler(
                     if (tab.id == tabId) {
                         tab.copy(
                             url = url,
+                            title = if (urlChanged) {
+                                nextTitle ?: UrlUtils.extractHost(url)
+                            } else {
+                                nextTitle ?: tab.title
+                            },
                             canGoBack = canGoBack,
-                            canGoForward = canGoForward || (tab.forwardToStartPage && tab.url == url)
+                            canGoForward = canGoForward || (tab.forwardToStartPage && tab.url == url),
+                            directImage = if (urlChanged) null else tab.directImage,
+                            backToWebUrl = if (urlChanged) null else tab.backToWebUrl,
+                            backToWebTitle = if (urlChanged) null else tab.backToWebTitle,
+                            forwardToWebUrl = if (urlChanged) null else tab.forwardToWebUrl,
+                            forwardToStartPage = if (urlChanged) false else tab.forwardToStartPage
                         )
                     } else tab
                 }
@@ -172,6 +222,28 @@ internal class BrowserWebCallbackHandler(
         }
         if (urlChanged) {
             persistTabById(tabId)
+            if (!isReload) {
+                recordVisitIfNew(
+                    tabId = tabId,
+                    isIncognito = matchedTab.isIncognito,
+                    title = nextTitle ?: UrlUtils.extractHost(url),
+                    url = url
+                )
+            }
+        }
+    }
+
+    private fun recordVisitIfNew(
+        tabId: String,
+        isIncognito: Boolean,
+        title: String,
+        url: String
+    ) {
+        if (UrlUtils.isStartPage(url)) return
+        if (lastRecordedHistoryUrlByTab[tabId] == url) return
+        lastRecordedHistoryUrlByTab[tabId] = url
+        scope.launch {
+            repository.recordHistoryIfAllowed(title, url, isIncognito)
         }
     }
 }

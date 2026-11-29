@@ -32,6 +32,7 @@ class OrbitWebViewPool(
     private val runtimePreferences = mutableMapOf<String, AtomicReference<BrowserPreferences>>()
     private val contextMenuCallbacks = mutableMapOf<String, AtomicReference<((WebContextMenuTarget) -> Unit)?>>()
     private val downloadCallbacks = mutableMapOf<String, AtomicReference<((String, String?, String?) -> Unit)?>>()
+    private val chromeHandlers = mutableMapOf<String, AtomicReference<WebChromeUiHandlers?>>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingCaptureRunnables = mutableMapOf<String, Runnable>()
     val previewStore = TabPreviewStore()
@@ -42,7 +43,8 @@ class OrbitWebViewPool(
         preferences: BrowserPreferences,
         callbacks: WebViewCallbacks,
         onContextMenuRequested: ((WebContextMenuTarget) -> Unit)? = null,
-        onDownloadRequested: ((url: String, contentDisposition: String?, mimeType: String?) -> Unit)? = null
+        onDownloadRequested: ((url: String, contentDisposition: String?, mimeType: String?) -> Unit)? = null,
+        webChromeUiHandlers: WebChromeUiHandlers? = null
     ): WebView {
         val targetProfile = if (tab.isIncognito) null else tab.sandboxProfileName
         var existing = pool[tab.id]
@@ -63,6 +65,10 @@ class OrbitWebViewPool(
         val downloadRef = downloadCallbacks.getOrPut(tab.id) { AtomicReference(onDownloadRequested) }
         if (onDownloadRequested != null) {
             downloadRef.set(onDownloadRequested)
+        }
+        val chromeRef = chromeHandlers.getOrPut(tab.id) { AtomicReference(webChromeUiHandlers) }
+        if (webChromeUiHandlers != null) {
+            chromeRef.set(webChromeUiHandlers)
         }
 
         if (existing != null) {
@@ -85,6 +91,7 @@ class OrbitWebViewPool(
 
         val poolAwareCallbacks = object : WebViewCallbacks {
             override fun onPageStarted(tabId: String, url: String) {
+                cancelPendingCapture(tabId)
                 previewStore.invalidateIfUrlChanged(tabId, url)
                 callbacks.onPageStarted(tabId, url)
             }
@@ -97,7 +104,12 @@ class OrbitWebViewPool(
                 canGoForward: Boolean
             ) {
                 callbacks.onPageFinished(tabId, url, title, canGoBack, canGoForward)
-                scheduleVisualPreviewCapture(tabId, delayMs = 200L)
+                scheduleVisualPreviewCapture(
+                    tabId = tabId,
+                    delayMs = 150L,
+                    force = true,
+                    expectedUrl = url
+                )
             }
 
             override fun onProgressChanged(tabId: String, progress: Int) =
@@ -124,13 +136,48 @@ class OrbitWebViewPool(
             override fun onPageFaviconUrls(tabId: String, pageUrl: String, iconUrls: List<String>) =
                 callbacks.onPageFaviconUrls(tabId, pageUrl, iconUrls)
 
-            override fun onUrlHistoryUpdated(tabId: String, url: String, canGoBack: Boolean, canGoForward: Boolean) {
-                callbacks.onUrlHistoryUpdated(tabId, url, canGoBack, canGoForward)
-                scheduleVisualPreviewCapture(tabId, delayMs = 300L)
+            override fun onUrlHistoryUpdated(
+                tabId: String,
+                url: String,
+                canGoBack: Boolean,
+                canGoForward: Boolean,
+                isReload: Boolean,
+                pageTitle: String?
+            ) {
+                cancelPendingCapture(tabId)
+                previewStore.invalidateIfUrlChanged(tabId, url)
+                callbacks.onUrlHistoryUpdated(
+                    tabId = tabId,
+                    url = url,
+                    canGoBack = canGoBack,
+                    canGoForward = canGoForward,
+                    isReload = isReload,
+                    pageTitle = pageTitle
+                )
+                scheduleVisualPreviewCapture(
+                    tabId = tabId,
+                    delayMs = 380L,
+                    force = true,
+                    expectedUrl = url
+                )
             }
 
             override fun onVisualContentChanged(tabId: String) {
-                scheduleVisualPreviewCapture(tabId, delayMs = 260L)
+                scheduleVisualPreviewCapture(
+                    tabId = tabId,
+                    delayMs = 600L,
+                    force = false,
+                    minIntervalMs = 1200L
+                )
+            }
+
+            override fun onVisualStateReady(tabId: String, url: String?) {
+                scheduleVisualPreviewCapture(
+                    tabId = tabId,
+                    delayMs = 100L,
+                    force = true,
+                    expectedUrl = url
+                )
             }
         }
 
@@ -143,6 +190,7 @@ class OrbitWebViewPool(
             contentBlocker = contentBlocker,
             callbacks = poolAwareCallbacks,
             downloadInterceptProvider = { downloadRef.get() },
+            chromeHandlersProvider = { chromeRef.get() },
             passwordCoordinator = passwordCoordinator,
             sandboxProfileName = targetProfile
         ).apply {
@@ -152,7 +200,12 @@ class OrbitWebViewPool(
                 onContextMenuTarget = { target -> ctxMenuRef.get()?.invoke(target) }
             )
             (this as? OrbitPullRefreshWebView)?.onVisualContentInvalidated = {
-                scheduleVisualPreviewCapture(tab.id, delayMs = 320L)
+                scheduleVisualPreviewCapture(
+                    tabId = tab.id,
+                    delayMs = 550L,
+                    force = false,
+                    minIntervalMs = 1200L
+                )
             }
         }
         pool[tab.id] = created
@@ -161,13 +214,29 @@ class OrbitWebViewPool(
         return created
     }
 
-    fun scheduleVisualPreviewCapture(tabId: String, delayMs: Long = 300L) {
-        if (runtimePreferences[tabId]?.get()?.tabPreviewEnabled != true) return
+    private fun cancelPendingCapture(tabId: String) {
         pendingCaptureRunnables.remove(tabId)?.let { mainHandler.removeCallbacks(it) }
+    }
+
+    fun scheduleVisualPreviewCapture(
+        tabId: String,
+        delayMs: Long = 350L,
+        force: Boolean = false,
+        minIntervalMs: Long = 1000L,
+        expectedUrl: String? = null
+    ) {
+        if (runtimePreferences[tabId]?.get()?.tabPreviewEnabled != true) return
+        cancelPendingCapture(tabId)
         val task = Runnable {
             pendingCaptureRunnables.remove(tabId)
             val enabled = runtimePreferences[tabId]?.get()?.tabPreviewEnabled == true
-            capturePreviewIfEnabled(tabId = tabId, enabled = enabled, force = true)
+            capturePreviewIfEnabled(
+                tabId = tabId,
+                enabled = enabled,
+                force = force,
+                minIntervalMs = minIntervalMs,
+                expectedUrl = expectedUrl
+            )
         }
         pendingCaptureRunnables[tabId] = task
         mainHandler.postDelayed(task, delayMs)
@@ -177,13 +246,26 @@ class OrbitWebViewPool(
 
     fun getSessionIfPresent(tabId: String): WebEngineSession? = sessions[tabId]
 
-    fun capturePreviewIfEnabled(tabId: String, enabled: Boolean, force: Boolean = false) {
+    fun capturePreviewIfEnabled(
+        tabId: String,
+        enabled: Boolean,
+        force: Boolean = false,
+        minIntervalMs: Long = 1000L,
+        expectedUrl: String? = null
+    ) {
         if (!enabled) return
         val webView = pool[tabId] ?: return
-        previewStore.captureFromWebView(tabId = tabId, webView = webView, force = force)
+        previewStore.captureFromWebView(
+            tabId = tabId,
+            webView = webView,
+            force = force,
+            minIntervalMs = minIntervalMs,
+            expectedUrl = expectedUrl
+        )
     }
 
-    fun getPreviewBitmap(tabId: String): Bitmap? = previewStore.getPreview(tabId)
+    fun getPreviewBitmap(tabId: String, expectedUrl: String? = null): Bitmap? =
+        previewStore.getPreview(tabId, expectedUrl)
 
     fun clearPreviews() {
         previewStore.clear()
@@ -201,7 +283,7 @@ class OrbitWebViewPool(
     }
 
     fun destroyTab(tabId: String) {
-        pendingCaptureRunnables.remove(tabId)?.let { mainHandler.removeCallbacks(it) }
+        cancelPendingCapture(tabId)
         val session = sessions.remove(tabId)
         pool.remove(tabId)
         if (session != null) {
@@ -214,6 +296,7 @@ class OrbitWebViewPool(
         runtimePreferences.remove(tabId)
         contextMenuCallbacks.remove(tabId)
         downloadCallbacks.remove(tabId)
+        chromeHandlers.remove(tabId)
         passwordCoordinator?.clearTabState(tabId)
     }
 
@@ -230,5 +313,6 @@ class OrbitWebViewPool(
         runtimePreferences.clear()
         contextMenuCallbacks.clear()
         downloadCallbacks.clear()
+        chromeHandlers.clear()
     }
 }

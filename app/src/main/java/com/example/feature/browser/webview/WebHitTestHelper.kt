@@ -62,10 +62,16 @@ object WebHitTestHelper {
         }
     }
 
+    @Suppress("DEPRECATION")
+    internal fun resolveCssScale(webView: WebView): Float {
+        val zoomScale = webView.scale
+        return if (zoomScale > 0.1f) zoomScale else webView.resources.displayMetrics.density.coerceAtLeast(1f)
+    }
+
     fun selectTextAtPoint(webView: WebView, touchX: Float, touchY: Float) {
-        val density = webView.resources.displayMetrics.density.coerceAtLeast(1f)
-        val cssX = (touchX / density).toInt()
-        val cssY = (touchY / density).toInt()
+        val cssScale = resolveCssScale(webView)
+        val cssX = (touchX / cssScale).toInt()
+        val cssY = (touchY / cssScale).toInt()
         val script = """
             (function(){
               try {
@@ -130,9 +136,9 @@ object WebHitTestHelper {
         touchY: Float,
         onResolved: (WebContextMenuTarget) -> Unit
     ) {
-        val density = webView.resources.displayMetrics.density.coerceAtLeast(1f)
-        val cssX = (touchX / density).toInt()
-        val cssY = (touchY / density).toInt()
+        val cssScale = resolveCssScale(webView)
+        val cssX = (touchX / cssScale).toInt()
+        val cssY = (touchY / cssScale).toInt()
 
         val hrefHandler = object : Handler(Looper.getMainLooper()) {
             override fun handleMessage(msg: Message) {

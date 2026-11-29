@@ -9,7 +9,7 @@ import com.example.core.network.DohProvider
  * Change this constant to manually update the default Start Page wallpaper image.
  */
 const val DEFAULT_START_WALLPAPER_URL =
-    "https://i.pinimg.com/736x/93/a8/98/93a898a6df83dca9e3e3e1d9ec19f666.jpg"
+    "https://i.pinimg.com/736x/24/31/51/2431511b0f5d3ce759d24824d35e492c.jpg"
 
 enum class AppThemeMode(val displayName: String) {
     LIGHT("Light"),

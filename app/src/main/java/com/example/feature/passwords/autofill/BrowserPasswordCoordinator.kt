@@ -39,6 +39,8 @@ class BrowserPasswordCoordinator(
 
     private var queuedSubmission: PendingCredentialSaveRequest? = null
     private var spaFallbackJob: Job? = null
+    private val lastObservedUsernames = mutableMapOf<Pair<String, String>, String>()
+    private val sessionNeverSaveDomains = mutableSetOf<String>()
 
     fun onLoginFieldFocused(
         tabId: String,
@@ -50,11 +52,26 @@ class BrowserPasswordCoordinator(
         val originInfo = DomainMatcher.parseOrigin(pageUrl) ?: return
         scope.launch {
             val lockState = localVaultRepository.lockState.value
-            if (lockState == VaultLockState.UNINITIALIZED) return@launch
+            if (lockState == VaultLockState.UNINITIALIZED) {
+                if (formType != WebFormType.LOGIN && hasPasswordField) {
+                    _autofillPrompt.value = AutofillPromptRequest(
+                        tabId = tabId,
+                        pageUrl = pageUrl,
+                        host = originInfo.host,
+                        formType = formType,
+                        hasUsernameField = hasUsernameField,
+                        hasPasswordField = hasPasswordField,
+                        hasBlockedHttpMatches = false,
+                        vaultLockedWithMatches = false,
+                        matches = emptyList()
+                    )
+                }
+                return@launch
+            }
 
-            if (lockState == VaultLockState.LOCKED) {
+            if (lockState == VaultLockState.LOCKED || lockState == VaultLockState.LOADING) {
                 val hasLocked = localVaultRepository.hasLockedCredentialsForUrl(pageUrl)
-                if (hasLocked || formType != WebFormType.LOGIN) {
+                if (hasLocked || (formType != WebFormType.LOGIN && hasPasswordField)) {
                     _autofillPrompt.value = AutofillPromptRequest(
                         tabId = tabId,
                         pageUrl = pageUrl,
@@ -78,7 +95,7 @@ class BrowserPasswordCoordinator(
                 it.matchQuality == DomainMatchQuality.BLOCKED_INSECURE_HTTP
             }
 
-            if (usableMatches.isNotEmpty() || blockedHttp || formType != WebFormType.LOGIN) {
+            if (usableMatches.isNotEmpty() || blockedHttp || (formType != WebFormType.LOGIN && hasPasswordField)) {
                 _autofillPrompt.value = AutofillPromptRequest(
                     tabId = tabId,
                     pageUrl = pageUrl,
@@ -91,6 +108,15 @@ class BrowserPasswordCoordinator(
                     matches = usableMatches
                 )
             }
+        }
+    }
+
+    fun onUsernameEntered(tabId: String, pageUrl: String, username: String) {
+        val clean = username.trim()
+        val domain = DomainMatcher.normalizeDomain(pageUrl)
+        if (clean.isBlank() || domain.isBlank()) return
+        scope.launch {
+            lastObservedUsernames[tabId to domain] = clean
         }
     }
 
@@ -125,11 +151,16 @@ class BrowserPasswordCoordinator(
 
     fun fillSelectedCredential(webView: WebView?, credential: Credential) {
         val prompt = _autofillPrompt.value ?: return
+        val domain = DomainMatcher.normalizeDomain(prompt.pageUrl)
+        val user = credential.username.orEmpty().trim()
+        if (domain.isNotBlank() && user.isNotBlank()) {
+            lastObservedUsernames[prompt.tabId to domain] = user
+        }
         if (webView != null) {
             WebFormInspector.fillCredentials(
                 webView = webView,
                 expectedPageUrl = prompt.pageUrl,
-                username = credential.username.orEmpty(),
+                username = user,
                 password = credential.password
             )
         }
@@ -150,7 +181,7 @@ class BrowserPasswordCoordinator(
     }
 
     fun allowHttpOnceAndRefresh() {
-        val prompt = _autofillPrompt.value ?: return
+        if (_autofillPrompt.value == null) return
         scope.launch {
             localVaultRepository.updateSecurityPolicies(allowHttpAutofill = true)
             refreshAutofillAfterUnlock()
@@ -165,83 +196,149 @@ class BrowserPasswordCoordinator(
         password: String
     ) {
         if (password.isBlank()) return
-        if (localVaultRepository.lockState.value == VaultLockState.UNINITIALIZED) return
-        if (localVaultRepository.isNeverSaveDomain(pageUrl)) return
         val domain = DomainMatcher.normalizeDomain(pageUrl)
         if (domain.isBlank()) return
 
-        val unlockedMatches = coordinator.findMatchesForPage(pageUrl)
-            .filter { it.matchQuality != DomainMatchQuality.BLOCKED_INSECURE_HTTP }
-            .map { it.credential }
-
-        val matchingAccount = unlockedMatches.firstOrNull { cred ->
-            if (username.isNotBlank()) {
-                cred.username.orEmpty().equals(username, ignoreCase = true)
-            } else {
-                unlockedMatches.size == 1
+        scope.launch {
+            if (localVaultRepository.isNeverSaveDomain(pageUrl) || domain in sessionNeverSaveDomains) {
+                return@launch
             }
-        }
+            val effectiveUsername = username.trim().ifBlank {
+                lastObservedUsernames[tabId to domain].orEmpty()
+            }
+            if (effectiveUsername.isNotBlank()) {
+                lastObservedUsernames[tabId to domain] = effectiveUsername
+            }
 
-        if (matchingAccount != null && matchingAccount.password == password) {
-            return
-        }
+            val lockState = localVaultRepository.lockState.value
+            val matchingAccount = if (lockState == VaultLockState.UNLOCKED) {
+                findExistingAccount(pageUrl, effectiveUsername, password)
+            } else {
+                null
+            }
 
-        val candidate = PendingCredentialSaveRequest(
-            tabId = tabId,
-            pageUrl = pageUrl,
-            domain = domain,
-            username = username,
-            password = password,
-            formType = formType,
-            existingCredentialId = matchingAccount?.id,
-            existingTitle = matchingAccount?.title
-        )
-        queuedSubmission = candidate
-        _autofillPrompt.value = null
+            if (matchingAccount != null &&
+                matchingAccount.password == password &&
+                (effectiveUsername.isBlank() ||
+                    matchingAccount.username.orEmpty().trim().equals(effectiveUsername, ignoreCase = true))
+            ) {
+                return@launch
+            }
 
-        spaFallbackJob?.cancel()
-        spaFallbackJob = scope.launch {
-            delay(1_600)
-            promoteQueuedSubmissionIfValid(tabId, currentUrl = null)
+            val resolvedUsername = effectiveUsername.ifBlank {
+                matchingAccount?.username.orEmpty()
+            }
+            val candidate = PendingCredentialSaveRequest(
+                tabId = tabId,
+                pageUrl = pageUrl,
+                domain = domain,
+                username = resolvedUsername,
+                password = password,
+                formType = formType,
+                existingCredentialId = matchingAccount?.id,
+                existingTitle = matchingAccount?.title
+            )
+            queuedSubmission = candidate
+            _autofillPrompt.value = null
+
+            spaFallbackJob?.cancel()
+            spaFallbackJob = scope.launch {
+                delay(1_200)
+                promoteQueuedSubmissionIfValid(tabId, currentUrl = null)
+            }
         }
     }
 
     fun onPageNavigated(tabId: String, newUrl: String) {
-        if (_autofillPrompt.value?.tabId == tabId && _autofillPrompt.value?.pageUrl != newUrl) {
-            _autofillPrompt.value = null
+        scope.launch {
+            if (_autofillPrompt.value?.tabId == tabId && _autofillPrompt.value?.pageUrl != newUrl) {
+                _autofillPrompt.value = null
+            }
+            promoteQueuedSubmissionIfValid(tabId, currentUrl = newUrl)
         }
-        promoteQueuedSubmissionIfValid(tabId, currentUrl = newUrl)
     }
 
     private fun promoteQueuedSubmissionIfValid(tabId: String, currentUrl: String?) {
         val pending = queuedSubmission ?: return
         if (pending.tabId != tabId) return
         if (currentUrl != null && DomainMatcher.normalizeDomain(currentUrl) != pending.domain) {
-            // Cross-domain SSO redirect or external hop: keep prompt only if same site
             return
         }
-        if (localVaultRepository.lockState.value != VaultLockState.UNLOCKED) {
-            // Do not silently persist or show plaintext if vault is locked
-            return
+
+        val resolved = if (localVaultRepository.lockState.value == VaultLockState.UNLOCKED &&
+            pending.existingCredentialId == null
+        ) {
+            val matched = findExistingAccount(pending.pageUrl, pending.username, pending.password)
+            if (matched != null &&
+                matched.password == pending.password &&
+                (pending.username.isBlank() ||
+                    matched.username.orEmpty().trim().equals(pending.username, ignoreCase = true))
+            ) {
+                spaFallbackJob?.cancel()
+                queuedSubmission = null
+                return
+            }
+            pending.copy(
+                username = pending.username.ifBlank { matched?.username.orEmpty() },
+                existingCredentialId = matched?.id,
+                existingTitle = matched?.title
+            )
+        } else {
+            pending
         }
+
         spaFallbackJob?.cancel()
         queuedSubmission = null
-        _pendingSavePrompt.value = pending
+        _pendingSavePrompt.value = resolved
     }
 
-    fun confirmSave(title: String, saveAsNew: Boolean) {
+    fun confirmSave(
+        title: String,
+        saveAsNew: Boolean,
+        editedUsername: String? = null,
+        editedPassword: String? = null
+    ) {
         val pending = _pendingSavePrompt.value ?: return
+        val finalPassword = editedPassword ?: pending.password
+        if (finalPassword.isBlank()) return
+        val requestedUsername = (editedUsername ?: pending.username).trim()
         _pendingSavePrompt.value = null
+        lastObservedUsernames.remove(pending.tabId to pending.domain)
+
         scope.launch {
+            if (localVaultRepository.lockState.value != VaultLockState.UNLOCKED) {
+                return@launch
+            }
+            val existing = if (saveAsNew) {
+                null
+            } else {
+                val allForPage = coordinator.findMatchesForPage(pending.pageUrl)
+                    .filter { it.matchQuality != DomainMatchQuality.BLOCKED_INSECURE_HTTP }
+                    .map { it.credential }
+                pending.existingCredentialId?.let { id -> allForPage.firstOrNull { it.id == id } }
+                    ?: findExistingAccount(pending.pageUrl, requestedUsername, finalPassword)
+            }
+
+            if (existing != null &&
+                existing.password == finalPassword &&
+                (requestedUsername.isBlank() ||
+                    existing.username.orEmpty().trim().equals(requestedUsername, ignoreCase = true))
+            ) {
+                return@launch
+            }
+
+            val resolvedUsername = requestedUsername.ifBlank {
+                existing?.username.orEmpty()
+            }
             localVaultRepository.saveOrUpdateCredential(
-                existingId = if (saveAsNew) null else pending.existingCredentialId,
-                title = title.ifBlank { pending.domain },
+                existingId = if (saveAsNew) null else existing?.id,
+                title = title.trim().ifBlank { existing?.title ?: pending.domain },
                 websiteUrl = pending.pageUrl,
-                username = pending.username,
-                password = pending.password,
-                notes = null,
-                folderId = null,
-                isFavorite = false
+                username = resolvedUsername,
+                password = finalPassword,
+                notes = existing?.notes,
+                folderId = existing?.folderId,
+                isFavorite = existing?.isFavorite ?: false
             )
         }
     }
@@ -249,6 +346,8 @@ class BrowserPasswordCoordinator(
     fun neverSaveForPendingSite() {
         val pending = _pendingSavePrompt.value ?: return
         _pendingSavePrompt.value = null
+        sessionNeverSaveDomains.add(pending.domain)
+        lastObservedUsernames.remove(pending.tabId to pending.domain)
         scope.launch {
             localVaultRepository.addNeverSaveDomain(pending.pageUrl)
         }
@@ -267,5 +366,29 @@ class BrowserPasswordCoordinator(
         if (_autofillPrompt.value?.tabId == tabId) _autofillPrompt.value = null
         if (_pendingSavePrompt.value?.tabId == tabId) _pendingSavePrompt.value = null
         if (queuedSubmission?.tabId == tabId) queuedSubmission = null
+        lastObservedUsernames.keys.removeAll { it.first == tabId }
+    }
+
+    private fun findExistingAccount(
+        pageUrl: String,
+        username: String,
+        password: String
+    ): Credential? {
+        val unlockedMatches = coordinator.findMatchesForPage(pageUrl)
+            .filter { it.matchQuality != DomainMatchQuality.BLOCKED_INSECURE_HTTP }
+            .map { it.credential }
+        if (unlockedMatches.isEmpty()) return null
+
+        val cleanUser = username.trim()
+        if (cleanUser.isNotBlank()) {
+            unlockedMatches.firstOrNull {
+                it.username.orEmpty().trim().equals(cleanUser, ignoreCase = true)
+            }?.let { return it }
+            unlockedMatches.firstOrNull {
+                it.username.isNullOrBlank() && it.password == password
+            }?.let { return it }
+            return null
+        }
+        return if (unlockedMatches.size == 1) unlockedMatches.first() else null
     }
 }

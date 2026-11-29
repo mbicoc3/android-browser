@@ -11,10 +11,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ConcurrentHashMap
 
+private data class TabPreviewEntry(
+    val bitmap: Bitmap,
+    val url: String
+)
+
 /**
- * Memory-bounded thumbnail cache for Tab Card View previews.
- * Uses downscaled RGB_565 bitmaps (~170 KB per tab) inside a capped LruCache (max 12 MB)
- * with per-tab rate limiting to avoid UI thread stutter or OOM under many tabs.
+ * Memory-bounded, URL-verified thumbnail cache for Tab Card View previews.
+ * Uses downscaled RGB_565 bitmaps inside a capped LruCache (max 12 MB) and pairs
+ * each bitmap with the exact URL it was captured from so URL changes never show
+ * stale screenshots from a previous page.
  */
 class TabPreviewStore {
 
@@ -23,9 +29,9 @@ class TabPreviewStore {
         (Runtime.getRuntime().maxMemory() / 1024L / 16L).toInt().coerceAtLeast(2 * 1024)
     )
 
-    private val cache = object : LruCache<String, Bitmap>(maxCacheKb) {
-        override fun sizeOf(key: String, value: Bitmap): Int {
-            return (value.allocationByteCount / 1024).coerceAtLeast(1)
+    private val cache = object : LruCache<String, TabPreviewEntry>(maxCacheKb) {
+        override fun sizeOf(key: String, value: TabPreviewEntry): Int {
+            return (value.bitmap.allocationByteCount / 1024).coerceAtLeast(1)
         }
     }
 
@@ -35,15 +41,29 @@ class TabPreviewStore {
     private val _revision = MutableStateFlow(0L)
     val revision: StateFlow<Long> = _revision.asStateFlow()
 
-    fun getPreview(tabId: String): Bitmap? = cache.get(tabId)
+    private val _tabVersions = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val tabVersions: StateFlow<Map<String, Long>> = _tabVersions.asStateFlow()
+
+    fun getPreview(tabId: String, expectedUrl: String? = null): Bitmap? {
+        val entry = cache.get(tabId) ?: return null
+        if (!expectedUrl.isNullOrBlank()) {
+            if (UrlUtils.isStartPage(expectedUrl)) return null
+            if (!urlsMatch(entry.url, expectedUrl)) return null
+        }
+        return entry.bitmap
+    }
 
     fun invalidateIfUrlChanged(tabId: String, newUrl: String) {
-        val prevUrl = lastCapturedUrl[tabId] ?: return
-        if (prevUrl != newUrl) {
+        if (UrlUtils.isStartPage(newUrl)) {
+            remove(tabId)
+            return
+        }
+        val cachedUrl = cache.get(tabId)?.url ?: lastCapturedUrl[tabId] ?: return
+        if (!urlsMatch(cachedUrl, newUrl)) {
             cache.remove(tabId)
             lastCapturedMs.remove(tabId)
             lastCapturedUrl.remove(tabId)
-            _revision.value = _revision.value + 1L
+            bumpRevision(tabId)
         }
     }
 
@@ -51,19 +71,27 @@ class TabPreviewStore {
         tabId: String,
         webView: WebView,
         force: Boolean = false,
-        minIntervalMs: Long = 500L
+        minIntervalMs: Long = 1000L,
+        expectedUrl: String? = null
     ) {
         if (!webView.isAttachedToWindow ||
             webView.visibility != View.VISIBLE ||
             webView.width <= 0 ||
             webView.height <= 0
         ) return
-        val currentUrl = webView.url
-        if (currentUrl.isNullOrBlank() || UrlUtils.isStartPage(currentUrl)) return
+
+        val currentUrl = webView.url?.trim().orEmpty()
+        if (currentUrl.isBlank() || UrlUtils.isStartPage(currentUrl)) return
+        if (!expectedUrl.isNullOrBlank() &&
+            !UrlUtils.isStartPage(expectedUrl) &&
+            !urlsMatch(currentUrl, expectedUrl)
+        ) {
+            return
+        }
 
         val now = System.currentTimeMillis()
         val prev = lastCapturedMs[tabId] ?: 0L
-        val urlChanged = lastCapturedUrl[tabId] != currentUrl
+        val urlChanged = !urlsMatch(lastCapturedUrl[tabId], currentUrl)
         if (!force && !urlChanged && (now - prev) < minIntervalMs) return
 
         val targetWidth = minOf(MAX_PREVIEW_WIDTH_PX, webView.width)
@@ -83,10 +111,10 @@ class TabPreviewStore {
             bmp
         }.getOrNull() ?: return
 
-        cache.put(tabId, bitmap)
+        cache.put(tabId, TabPreviewEntry(bitmap = bitmap, url = currentUrl))
         lastCapturedMs[tabId] = now
         lastCapturedUrl[tabId] = currentUrl
-        _revision.value = _revision.value + 1L
+        bumpRevision(tabId)
     }
 
     fun remove(tabId: String) {
@@ -94,7 +122,7 @@ class TabPreviewStore {
             lastCapturedMs.remove(tabId) != null ||
             lastCapturedUrl.remove(tabId) != null
         if (hadEntry) {
-            _revision.value = _revision.value + 1L
+            bumpRevision(tabId, removed = true)
         }
     }
 
@@ -102,7 +130,24 @@ class TabPreviewStore {
         cache.evictAll()
         lastCapturedMs.clear()
         lastCapturedUrl.clear()
+        _tabVersions.value = emptyMap()
         _revision.value = _revision.value + 1L
+    }
+
+    private fun bumpRevision(tabId: String, removed: Boolean = false) {
+        val nextRev = _revision.value + 1L
+        _revision.value = nextRev
+        val currentMap = _tabVersions.value
+        _tabVersions.value = if (removed) {
+            currentMap - tabId
+        } else {
+            currentMap + (tabId to nextRev)
+        }
+    }
+
+    private fun urlsMatch(first: String?, second: String?): Boolean {
+        if (first.isNullOrBlank() || second.isNullOrBlank()) return false
+        return first.trim() == second.trim()
     }
 
     companion object {

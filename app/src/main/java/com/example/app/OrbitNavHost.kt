@@ -54,7 +54,7 @@ fun OrbitNavHost(
 ) {
     val preferences by container.preferencesDataStore.preferencesFlow
         .collectAsStateWithLifecycle(initialValue = BrowserPreferences())
-    val previewRevision by webViewPool.previewStore.revision.collectAsStateWithLifecycle()
+    val previewVersions by webViewPool.previewStore.tabVersions.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
 
     NavHost(
@@ -134,8 +134,8 @@ fun OrbitNavHost(
                 themeMode = preferences.themeMode,
                 startBackgroundMode = preferences.startBackgroundMode,
                 startWallpaperUri = preferences.startWallpaperUri,
-                previewProvider = { tabId ->
-                    previewRevision.let { webViewPool.getPreviewBitmap(tabId) }
+                previewProvider = { tabId, url ->
+                    previewVersions[tabId].let { webViewPool.getPreviewBitmap(tabId, url) }
                 },
                 onChangeViewMode = { mode ->
                     coroutineScope.launch {

@@ -145,4 +145,48 @@ class StartPageAndHistoryNavigationTest {
         assertTrue(helper.isDeviceSecure(context))
         assertTrue(helper.isDeviceLockOrBiometricAvailable(context))
     }
+
+    @Test
+    fun browserViewModel_spaNavigation_andBackFallback_workReliably() {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("start_page_search_input").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val vm = androidx.lifecycle.ViewModelProvider(composeRule.activity)[BrowserViewModel::class.java]
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            vm.uiState.value.activeTab != null
+        }
+
+        try {
+            vm.openUrlInNewTab("https://example.com/app")
+            composeRule.waitForIdle()
+            val createdTab = requireNotNull(vm.uiState.value.activeTab)
+            assertEquals("https://example.com/app", createdTab.url)
+
+            // SPA history transition (pushState / doUpdateVisitedHistory)
+            vm.onUrlHistoryUpdated(
+                tabId = createdTab.id,
+                url = "https://example.com/app/dashboard",
+                canGoBack = true,
+                canGoForward = false,
+                isReload = false,
+                pageTitle = "Dashboard"
+            )
+            composeRule.waitForIdle()
+            val afterSpa = requireNotNull(vm.uiState.value.tabs.firstOrNull { it.id == createdTab.id })
+            assertEquals("https://example.com/app/dashboard", afterSpa.url)
+            assertEquals("Dashboard", afterSpa.title)
+            assertEquals("https://example.com/app/dashboard", vm.uiState.value.omniboxText)
+
+            // When WebView reports canGoBack=false on GoBack command, ViewModel returns tab to Start Page
+            vm.handleWebViewCannotGoBack(createdTab.id)
+            composeRule.waitForIdle()
+            val atStart = requireNotNull(vm.uiState.value.tabs.firstOrNull { it.id == createdTab.id })
+            assertTrue(UrlUtils.isStartPage(atStart.url))
+            assertEquals("https://example.com/app/dashboard", atStart.forwardToWebUrl)
+        } finally {
+            vm.closeAllTabs()
+            composeRule.waitForIdle()
+        }
+    }
 }

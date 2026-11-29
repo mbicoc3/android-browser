@@ -194,6 +194,69 @@ class TabPreviewAndCollectionsTest {
     }
 
     @Test
+    fun tabPreviewStore_expectedUrlRejectsMismatchedUrl_andTabVersionsIncrementsPerTab() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val store = TabPreviewStore()
+        var reportedUrl = "https://example.com/alpha"
+        var drawCalls = 0
+        val webView = object : WebView(activity) {
+            override fun isAttachedToWindow(): Boolean = true
+            override fun getUrl(): String = reportedUrl
+            override fun draw(canvas: Canvas) {
+                drawCalls++
+                canvas.drawColor(Color.GREEN)
+            }
+        }.apply {
+            visibility = View.VISIBLE
+        }
+        activity.setContentView(webView)
+        webView.measure(
+            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY)
+        )
+        webView.layout(0, 0, 480, 800)
+        webView.left = 0
+        webView.top = 0
+        webView.right = 480
+        webView.bottom = 800
+
+        // Mismatched expectedUrl must not capture stale webView frame
+        store.captureFromWebView(
+            tabId = "tab-x",
+            webView = webView,
+            force = true,
+            expectedUrl = "https://example.com/other"
+        )
+        assertEquals(0, drawCalls)
+        assertNull(store.getPreview("tab-x", "https://example.com/alpha"))
+
+        // Matching expectedUrl captures cleanly and bumps per-tab version
+        store.captureFromWebView(
+            tabId = "tab-x",
+            webView = webView,
+            force = true,
+            expectedUrl = "https://example.com/alpha"
+        )
+        assertEquals(1, drawCalls)
+        val verAfterAlpha = store.tabVersions.value["tab-x"] ?: 0L
+        assertTrue(verAfterAlpha > 0L)
+        assertNotNull(store.getPreview("tab-x", "https://example.com/alpha"))
+        assertNull(store.getPreview("tab-x", "https://example.com/beta"))
+
+        reportedUrl = "https://example.com/beta"
+        store.captureFromWebView(
+            tabId = "tab-x",
+            webView = webView,
+            force = true,
+            expectedUrl = "https://example.com/beta"
+        )
+        val verAfterBeta = store.tabVersions.value["tab-x"] ?: 0L
+        assertTrue(verAfterBeta > verAfterAlpha)
+        assertNotNull(store.getPreview("tab-x", "https://example.com/beta"))
+        assertNull(store.getPreview("tab-x", "https://example.com/alpha"))
+    }
+
+    @Test
     fun tabPreviewViewport_showsStartPageMiniPreview_evenIfStaleBitmapExists() {
         val staleBitmap = Bitmap.createBitmap(80, 60, Bitmap.Config.RGB_565)
         val startTab = BrowserTabModel(

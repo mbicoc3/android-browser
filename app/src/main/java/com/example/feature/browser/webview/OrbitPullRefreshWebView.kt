@@ -95,6 +95,8 @@ class OrbitPullRefreshWebView(context: Context) : WebView(context) {
     private var overscrollAccumPx = 0f
     private var currentFraction = 0f
 
+    private var lastVisualScrollNotifyMs = 0L
+
     init {
         overScrollMode = OVER_SCROLL_ALWAYS
     }
@@ -105,7 +107,11 @@ class OrbitPullRefreshWebView(context: Context) : WebView(context) {
             canEnterPullThisGesture = false
         }
         if (l != oldl || t != oldt) {
-            onVisualContentInvalidated?.invoke()
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastVisualScrollNotifyMs >= 350L) {
+                lastVisualScrollNotifyMs = now
+                onVisualContentInvalidated?.invoke()
+            }
         }
     }
 

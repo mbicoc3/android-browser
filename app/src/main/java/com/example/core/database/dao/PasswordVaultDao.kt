@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import com.example.core.database.entity.BackupMetadataEntity
 import com.example.core.database.entity.CredentialEntity
 import com.example.core.database.entity.CredentialFolderEntity
@@ -36,8 +37,18 @@ interface PasswordVaultDao {
     @Query("SELECT COUNT(*) FROM credentials WHERE normalizedDomain = :domain")
     suspend fun countCredentialsForDomain(domain: String): Int
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertCredential(entity: CredentialEntity)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCredentialIfAbsent(entity: CredentialEntity): Long
+
+    @Update
+    suspend fun updateCredential(entity: CredentialEntity)
+
+    @Transaction
+    suspend fun upsertCredential(entity: CredentialEntity) {
+        if (insertCredentialIfAbsent(entity) == -1L) {
+            updateCredential(entity)
+        }
+    }
 
     @Query("UPDATE credentials SET isFavorite = :favorite, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setFavorite(id: String, favorite: Boolean, updatedAt: Long)

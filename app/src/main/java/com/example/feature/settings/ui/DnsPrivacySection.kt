@@ -86,7 +86,6 @@ fun DnsPrivacySection(
                 DohProvider.entries.forEach { provider ->
                     OrbitRadioOptionRow(
                         title = provider.displayName,
-                        subtitle = provider.subtitle,
                         selected = selectedDohProvider == provider,
                         onClick = { onSelectDohProvider(provider) },
                         radioTestTag = "settings_doh_${provider.id}"

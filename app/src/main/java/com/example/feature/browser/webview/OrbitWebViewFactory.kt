@@ -7,12 +7,16 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.webkit.CookieManager
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.View
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -30,6 +34,41 @@ import com.example.feature.sitedata.engine.OrbitSiteDataBridge
 import java.io.ByteArrayInputStream
 import java.net.URI
 
+sealed interface WebJsDialogRequest {
+    val tabId: String
+    val url: String
+    val message: String
+
+    data class Alert(
+        override val tabId: String,
+        override val url: String,
+        override val message: String,
+        val result: JsResult
+    ) : WebJsDialogRequest
+
+    data class Confirm(
+        override val tabId: String,
+        override val url: String,
+        override val message: String,
+        val result: JsResult
+    ) : WebJsDialogRequest
+
+    data class Prompt(
+        override val tabId: String,
+        override val url: String,
+        override val message: String,
+        val defaultValue: String,
+        val result: JsPromptResult
+    ) : WebJsDialogRequest
+}
+
+data class WebChromeUiHandlers(
+    val onShowFileChooser: ((ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams?) -> Boolean)? = null,
+    val onShowCustomView: ((View, WebChromeClient.CustomViewCallback) -> Unit)? = null,
+    val onHideCustomView: (() -> Unit)? = null,
+    val onJsDialog: ((WebJsDialogRequest) -> Unit)? = null
+)
+
 interface WebViewCallbacks {
     fun onPageStarted(tabId: String, url: String)
     fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean)
@@ -41,8 +80,16 @@ interface WebViewCallbacks {
     fun onFindMatchesUpdated(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int)
     fun onPageFaviconBitmap(tabId: String, pageUrl: String, bitmap: Bitmap) {}
     fun onPageFaviconUrls(tabId: String, pageUrl: String, iconUrls: List<String>) {}
-    fun onUrlHistoryUpdated(tabId: String, url: String, canGoBack: Boolean, canGoForward: Boolean) {}
+    fun onUrlHistoryUpdated(
+        tabId: String,
+        url: String,
+        canGoBack: Boolean,
+        canGoForward: Boolean,
+        isReload: Boolean = false,
+        pageTitle: String? = null
+    ) {}
     fun onVisualContentChanged(tabId: String) {}
+    fun onVisualStateReady(tabId: String, url: String?) {}
 }
 
 object OrbitWebViewFactory {
@@ -60,6 +107,7 @@ object OrbitWebViewFactory {
         contentBlocker: ContentBlockerEngine,
         callbacks: WebViewCallbacks,
         downloadInterceptProvider: (() -> ((url: String, contentDisposition: String?, mimeType: String?) -> Unit)?)? = null,
+        chromeHandlersProvider: (() -> WebChromeUiHandlers?)? = null,
         passwordCoordinator: BrowserPasswordCoordinator? = null,
         sandboxProfileName: String? = null
     ): WebView {
@@ -92,6 +140,15 @@ object OrbitWebViewFactory {
                                 hasUsernameField = hasUser,
                                 hasPasswordField = hasPass
                             )
+                        },
+                        onUsernameEntered = { subTabId, pageUrl, username ->
+                            if (!isIncognito) {
+                                passwordCoordinator.onUsernameEntered(
+                                    tabId = subTabId,
+                                    pageUrl = pageUrl,
+                                    username = username
+                                )
+                            }
                         },
                         onFormSubmitted = { subTabId, pageUrl, formType, username, password ->
                             if (!isIncognito) {
@@ -146,6 +203,89 @@ object OrbitWebViewFactory {
                         callbacks.onPageFaviconBitmap(tabId, pageUrl, icon)
                     }
                 }
+
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    val cb = filePathCallback ?: return false
+                    val handler = chromeHandlersProvider?.invoke()?.onShowFileChooser
+                    return handler?.invoke(cb, fileChooserParams) ?: run {
+                        cb.onReceiveValue(null)
+                        false
+                    }
+                }
+
+                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                    if (view != null && callback != null) {
+                        chromeHandlersProvider?.invoke()?.onShowCustomView?.invoke(view, callback)
+                            ?: callback.onCustomViewHidden()
+                    }
+                }
+
+                override fun onHideCustomView() {
+                    chromeHandlersProvider?.invoke()?.onHideCustomView?.invoke()
+                }
+
+                override fun onJsAlert(
+                    view: WebView?,
+                    url: String?,
+                    message: String?,
+                    result: JsResult?
+                ): Boolean {
+                    val jsResult = result ?: return super.onJsAlert(view, url, message, result)
+                    val handler = chromeHandlersProvider?.invoke()?.onJsDialog ?: return false
+                    handler(
+                        WebJsDialogRequest.Alert(
+                            tabId = tabId,
+                            url = url ?: view?.url.orEmpty(),
+                            message = message.orEmpty(),
+                            result = jsResult
+                        )
+                    )
+                    return true
+                }
+
+                override fun onJsConfirm(
+                    view: WebView?,
+                    url: String?,
+                    message: String?,
+                    result: JsResult?
+                ): Boolean {
+                    val jsResult = result ?: return super.onJsConfirm(view, url, message, result)
+                    val handler = chromeHandlersProvider?.invoke()?.onJsDialog ?: return false
+                    handler(
+                        WebJsDialogRequest.Confirm(
+                            tabId = tabId,
+                            url = url ?: view?.url.orEmpty(),
+                            message = message.orEmpty(),
+                            result = jsResult
+                        )
+                    )
+                    return true
+                }
+
+                override fun onJsPrompt(
+                    view: WebView?,
+                    url: String?,
+                    message: String?,
+                    defaultValue: String?,
+                    result: JsPromptResult?
+                ): Boolean {
+                    val jsResult = result ?: return super.onJsPrompt(view, url, message, defaultValue, result)
+                    val handler = chromeHandlersProvider?.invoke()?.onJsDialog ?: return false
+                    handler(
+                        WebJsDialogRequest.Prompt(
+                            tabId = tabId,
+                            url = url ?: view?.url.orEmpty(),
+                            message = message.orEmpty(),
+                            defaultValue = defaultValue.orEmpty(),
+                            result = jsResult
+                        )
+                    )
+                    return true
+                }
             }
 
             webViewClient = object : WebViewClient() {
@@ -157,14 +297,43 @@ object OrbitWebViewFactory {
                     request: WebResourceRequest?
                 ): Boolean {
                     val uri = request?.url ?: return false
+                    val rawUrl = uri.toString()
                     val scheme = uri.scheme?.lowercase().orEmpty()
                     if (scheme == "http" || scheme == "https" || scheme == "about" ||
-                        (scheme == "file" && UrlUtils.isOfflineArchiveUrl(uri.toString()))
+                        scheme == "data" || scheme == "blob" ||
+                        (scheme == "file" && UrlUtils.isOfflineArchiveUrl(rawUrl))
                     ) {
                         return false
                     }
+                    if (scheme == "intent") {
+                        val parsed = runCatching {
+                            Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME).apply {
+                                addCategory(Intent.CATEGORY_BROWSABLE)
+                                component = null
+                                selector = null
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                        }.getOrNull()
+                        if (parsed != null) {
+                            val launched = runCatching {
+                                context.startActivity(parsed)
+                                true
+                            }.getOrDefault(false)
+                            if (!launched) {
+                                val fallbackUrl = parsed.getStringExtra("browser_fallback_url")
+                                if (!fallbackUrl.isNullOrBlank() &&
+                                    (fallbackUrl.startsWith("http://", ignoreCase = true) ||
+                                        fallbackUrl.startsWith("https://", ignoreCase = true))
+                                ) {
+                                    view?.loadUrl(fallbackUrl)
+                                }
+                            }
+                        }
+                        return true
+                    }
                     runCatching {
                         val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                            addCategory(Intent.CATEGORY_BROWSABLE)
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
                         context.startActivity(intent)
@@ -252,7 +421,7 @@ object OrbitWebViewFactory {
                             System.nanoTime(),
                             object : WebView.VisualStateCallback() {
                                 override fun onComplete(requestId: Long) {
-                                    callbacks.onVisualContentChanged(tabId)
+                                    callbacks.onVisualStateReady(tabId, resolvedUrl)
                                 }
                             }
                         )
@@ -270,13 +439,37 @@ object OrbitWebViewFactory {
                 override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                     super.doUpdateVisitedHistory(view, url, isReload)
                     if (!url.isNullOrBlank() && !UrlUtils.isStartPage(url)) {
+                        val currentPreferences = preferencesProvider()
+                        passwordCoordinator?.onPageNavigated(tabId, url)
+                        if (view != null && passwordCoordinator != null && currentPreferences.javaScriptEnabled) {
+                            WebFormInspector.attachFormDetector(view, url)
+                        }
+                        if (view != null && !isReload) {
+                            WebMediaInspector.inspectDirectImage(view, url) { imageInfo ->
+                                callbacks.onDirectImageDetected(tabId, imageInfo)
+                            }
+                            WebMediaInspector.extractFaviconUrls(view, url) { iconUrls ->
+                                callbacks.onPageFaviconUrls(tabId, url, iconUrls)
+                            }
+                        }
                         callbacks.onUrlHistoryUpdated(
                             tabId = tabId,
                             url = url,
                             canGoBack = view?.canGoBack() == true,
-                            canGoForward = view?.canGoForward() == true
+                            canGoForward = view?.canGoForward() == true,
+                            isReload = isReload,
+                            pageTitle = view?.title?.takeIf { it.isNotBlank() }
                         )
-                        callbacks.onVisualContentChanged(tabId)
+                        if (view != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            view.postVisualStateCallback(
+                                System.nanoTime(),
+                                object : WebView.VisualStateCallback() {
+                                    override fun onComplete(requestId: Long) {
+                                        callbacks.onVisualStateReady(tabId, url)
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -397,7 +590,7 @@ object OrbitWebViewFactory {
             }
             cookieManager?.apply {
                 setAcceptCookie(!isIncognito)
-                setAcceptThirdPartyCookies(webView, false)
+                setAcceptThirdPartyCookies(webView, !isIncognito && !preferences.blockTrackers)
             }
         }
     }

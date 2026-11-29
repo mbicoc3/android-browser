@@ -287,18 +287,25 @@ internal fun BrowserPreviewSyncEffects(
     LaunchedEffect(
         activeTab?.id,
         activeTab?.url,
-        activeTab?.title,
         activeTab?.isLoading,
-        activeTab?.progress,
         activeTab?.isDesktopMode,
         tabPreviewEnabled
     ) {
         val tab = activeTab ?: return@LaunchedEffect
         if (isStartPage) {
             webViewPool.previewStore.remove(tab.id)
-        } else if (tabPreviewEnabled) {
-            delay(220)
-            webViewPool.capturePreviewIfEnabled(tab.id, enabled = true, force = true)
+        } else {
+            webViewPool.previewStore.invalidateIfUrlChanged(tab.id, tab.url)
+            if (tabPreviewEnabled && !tab.isLoading) {
+                delay(220)
+                webViewPool.capturePreviewIfEnabled(
+                    tabId = tab.id,
+                    enabled = true,
+                    force = false,
+                    minIntervalMs = 450L,
+                    expectedUrl = tab.url
+                )
+            }
         }
     }
 }
