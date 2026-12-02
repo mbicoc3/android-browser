@@ -77,7 +77,8 @@ class BrowserPreferencesDataStore(private val context: Context) {
             val resolved = trimmed.ifBlank { DEFAULT_START_WALLPAPER_URL }
             prefs[KEY_START_WALLPAPER_URI] = resolved
             val existing = parseRecentWallpapers(prefs[KEY_RECENT_WALLPAPERS])
-            val updatedRecents = if (trimmed.isNotBlank()) {
+            val isUserAdded = trimmed.isNotBlank() && !isBuiltInWallpaperUrl(resolved)
+            val updatedRecents = if (isUserAdded) {
                 (listOf(resolved) + existing.filterNot { it == resolved })
                     .take(MAX_RECENT_WALLPAPERS)
             } else {
@@ -275,7 +276,7 @@ class BrowserPreferencesDataStore(private val context: Context) {
             val seen = HashSet<String>()
             for (idx in 0 until array.length()) {
                 val item = array.optString(idx).trim()
-                if (isSupportedWallpaperValue(item) && seen.add(item)) {
+                if (isSupportedWallpaperValue(item) && !isBuiltInWallpaperUrl(item) && seen.add(item)) {
                     result += item
                     if (result.size >= MAX_RECENT_WALLPAPERS) break
                 }
@@ -287,7 +288,7 @@ class BrowserPreferencesDataStore(private val context: Context) {
             val array = JSONArray()
             items.asSequence()
                 .map { it.trim() }
-                .filter { isSupportedWallpaperValue(it) }
+                .filter { isSupportedWallpaperValue(it) && !isBuiltInWallpaperUrl(it) }
                 .distinct()
                 .take(MAX_RECENT_WALLPAPERS)
                 .forEach { array.put(it) }

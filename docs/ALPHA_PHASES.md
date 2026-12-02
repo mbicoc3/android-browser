@@ -1,7 +1,7 @@
 # Orbit Browser — Alpha Version Roadmap & Phase Checklists
 
-**Current Active Phase:** `Alpha 0.4 — Extensible Browser Tools` (`v0.4.8-alpha`, Build `12`)
-**Baseline Build:** Alpha 0.1 – 0.3 Complete · Upgraded Start Page Customize (Recent Background Images, Curated Built-in URL Wallpapers & Persistent Coil Disk Cache), Batch & Single Tab Selection/Move-to-Group, Live-Tab Omnibox URL Submit Fix, Opera-style Portrait Tab Grid Cards & 2×2 Group Cards, Deep Image Scraping Collections, Direct Image Size Inspector, Notification Management, Phone-Lock Vault, Smart Tab Groups & Session Snapshots Added
+**Current Active Phase:** `Alpha 0.4 — Extensible Browser Tools` (`v0.4.9-alpha`, Build `13`)
+**Baseline Build:** Alpha 0.1 – 0.3 Complete · Dedicated Full-Page Start Page Customize (User-Only Recent Wallpapers, Label-Free Built-In Presets Loaded On Demand Without Disk Waste), Batch & Single Tab Selection/Move-to-Group, Live-Tab Omnibox URL Submit Fix, Opera-style Portrait Tab Grid Cards & 2×2 Group Cards, Deep Image Scraping Collections, Direct Image Size Inspector, Notification Management, Phone-Lock Vault, Smart Tab Groups & Session Snapshots Added
 
 ---
 

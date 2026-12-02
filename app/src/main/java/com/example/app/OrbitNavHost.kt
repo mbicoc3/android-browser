@@ -18,6 +18,7 @@ import com.example.core.registry.BrowserToolRegistry
 import com.example.feature.bookmarks.ui.BookmarksScreen
 import com.example.feature.bookmarks.viewmodel.BookmarksViewModel
 import com.example.feature.browser.ui.BrowserScreen
+import com.example.feature.browser.ui.HomeCustomizeScreen
 import com.example.feature.browser.viewmodel.BrowserViewModel
 import com.example.feature.browser.webview.OrbitWebViewPool
 import com.example.feature.collections.ui.ImageCollectionsScreen
@@ -355,6 +356,21 @@ fun OrbitNavHost(
                 onOpenShield = { navController.navigate(BrowserRoutes.SHIELD) },
                 onOpenDownloads = { navController.navigate(BrowserRoutes.DOWNLOADS) },
                 onOpenPasswords = { navController.navigate(BrowserRoutes.PASSWORDS) },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(BrowserRoutes.CUSTOMIZE_HOME) {
+            HomeCustomizeScreen(
+                themeMode = preferences.themeMode,
+                backgroundMode = preferences.startBackgroundMode,
+                wallpaperUri = preferences.startWallpaperUri,
+                recentWallpapers = preferences.recentWallpapers,
+                onThemeModeSelected = browserViewModel::setThemeMode,
+                onBackgroundModeSelected = browserViewModel::setStartBackgroundMode,
+                onWallpaperUriSelected = browserViewModel::updateStartWallpaperUri,
+                onRemoveRecentWallpaper = browserViewModel::removeRecentWallpaper,
+                onClearRecentWallpapers = browserViewModel::clearRecentWallpapers,
                 onBack = { navController.popBackStack() }
             )
         }

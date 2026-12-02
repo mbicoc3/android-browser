@@ -17,7 +17,7 @@ import com.example.core.ui.theme.OrbitBrowserTheme
 import com.example.feature.browser.model.ContextTargetKind
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.browser.ui.BrowserBottomBar
-import com.example.feature.browser.ui.HomeCustomizeSheet
+import com.example.feature.browser.ui.HomeCustomizeScreen
 import com.example.feature.browser.ui.ToolsMenuSheet
 import com.example.feature.browser.ui.WebContextMenuSheet
 import com.example.feature.downloads.ui.DownloadConfirmSheet
@@ -31,7 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [33])
 class BottomSheetAndTabSwipeTest {
 
     @get:Rule
@@ -140,23 +140,26 @@ class BottomSheetAndTabSwipeTest {
     }
 
     @Test
-    fun homeCustomizeSheet_rendersAndSwitchesThemeInLightMode() {
+    fun homeCustomizeScreen_rendersAndSwitchesThemeInLightMode() {
         var selectedTheme: AppThemeMode? = null
+        var wentBack = false
 
         composeRule.setContent {
             OrbitBrowserTheme(themeMode = AppThemeMode.LIGHT) {
-                HomeCustomizeSheet(
+                HomeCustomizeScreen(
                     themeMode = AppThemeMode.LIGHT,
                     backgroundMode = StartBackgroundMode.SOLID,
                     wallpaperUri = "",
                     onThemeModeSelected = { selectedTheme = it },
                     onBackgroundModeSelected = {},
                     onWallpaperUriSelected = {},
-                    onDismiss = {}
+                    onBack = { wentBack = true }
                 )
             }
         }
 
+        composeRule.onNodeWithTag("top_bar_back_button").assertIsDisplayed().performClick()
+        assertTrue(wentBack)
         composeRule.onNodeWithTag("customize_theme_dark").performScrollTo().performClick()
         assertEquals(AppThemeMode.DARK, selectedTheme)
         composeRule.onNodeWithTag("customize_bg_solid").performScrollTo().assertIsDisplayed()

@@ -62,6 +62,10 @@ val BUILT_IN_WALLPAPERS: List<BuiltInWallpaperPreset> = listOf(
     )
 )
 
+val BUILT_IN_WALLPAPER_URLS: Set<String> = BUILT_IN_WALLPAPERS.mapTo(HashSet()) { it.imageUrl }
+
+fun isBuiltInWallpaperUrl(raw: String): Boolean = raw.trim() in BUILT_IN_WALLPAPER_URLS
+
 fun isSupportedWallpaperValue(raw: String): Boolean {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return false

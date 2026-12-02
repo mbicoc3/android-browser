@@ -11,7 +11,7 @@ Orbit follows a **Microsoft Edge Mobile-inspired Clean Neutral & Cobalt Blue** a
   - Sheets, menus, and dialogs sit on crisp white (`#FFFFFF`) in Light mode and neutral charcoal (`#1F2024`) in Dark mode.
   - Grouped panels and bento tiles use subtle neutral containers (`#F4F5F7` / `#ECEEF2` Light, `#2A2B30` / `#32343A` Dark) with `0.8.dp` hairlines and **borderless `CircleShape` icon wells**.
   - Cobalt Blue (`#0078D4` Light / `#3AA0F3` Dark) is reserved for interactive accents, focus rings, switches, and selection borders—not large pastel cyan background washes.
-- **Start Page Background Modes:** Supports **Solid Color** (`#F5F6F8` Light, `#1C1D20` Dark) and **Image Background** (customizable from `HomeCustomizeSheet` via Photo Picker or URL) with a **transparent bottom bar**.
+- **Start Page Background Modes:** Supports **Solid Color** (`#F5F6F8` Light, `#1C1D20` Dark) and **Image Background** (customizable from dedicated `HomeCustomizeScreen` via Photo Picker, custom Image URL, or built-in URL presets) with a **transparent bottom bar**.
 - **Mode Awareness:** Adapts seamlessly across **Light Theme**, **Dark Theme**, and **Incognito Stealth Theme** (`#A78BFA` primary accent).
 
 ---

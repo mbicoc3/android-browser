@@ -549,7 +549,6 @@ fun BrowserScreen(
                     themeMode = state.preferences.themeMode,
                     backgroundMode = state.preferences.startBackgroundMode,
                     wallpaperUri = state.preferences.startWallpaperUri,
-                    recentWallpapers = state.preferences.recentWallpapers,
                     searchEngine = state.preferences.searchEngine,
                     blockTrackers = state.preferences.blockTrackers,
                     omniboxText = state.omniboxText,
@@ -575,11 +574,6 @@ fun BrowserScreen(
                     onRefreshShortcutIcon = viewModel::refreshSpeedDialIcon,
                     onDeleteShortcut = viewModel::deleteSpeedDialShortcut,
                     onRenameCollection = viewModel::renameSpeedDialCollection,
-                    onThemeModeSelected = viewModel::setThemeMode,
-                    onBackgroundModeSelected = viewModel::setStartBackgroundMode,
-                    onWallpaperUriSelected = viewModel::updateStartWallpaperUri,
-                    onRemoveRecentWallpaper = viewModel::removeRecentWallpaper,
-                    onClearRecentWallpapers = viewModel::clearRecentWallpapers,
                     onNavigateToRoute = onNavigateToRoute,
                     multiPurposeCallbacks = multiPurposeCallbacks
                 )

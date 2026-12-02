@@ -190,10 +190,14 @@
     <string name="msg_setting_background">Saving background image…</string>
     <string name="msg_background_updated">Start Page background image updated</string>
     <string name="msg_background_failed">Failed to set background image</string>
+    <string name="customize_title">Customize</string>
+    <string name="customize_theme_section">Theme</string>
+    <string name="customize_background_section">Background</string>
+    <string name="customize_bg_solid">Solid</string>
+    <string name="customize_bg_image">Image</string>
     <string name="customize_pick_local_image">Gallery</string>
     <string name="customize_recent_wallpapers">Recent</string>
     <string name="customize_builtin_wallpapers">Built-in</string>
-    <string name="customize_wallpaper_local_badge">Local</string>
     <string name="customize_image_url_title">Image URL</string>
     <string name="customize_url_label">URL</string>
     <string name="customize_crop_action">Crop</string>

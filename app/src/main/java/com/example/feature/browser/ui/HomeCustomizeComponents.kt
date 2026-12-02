@@ -1,13 +1,15 @@
 package com.example.feature.browser.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,13 +25,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -39,24 +41,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.size.Precision
+import coil.size.Scale
 import com.example.R
 import com.example.core.datastore.BUILT_IN_WALLPAPERS
 import com.example.core.datastore.BuiltInWallpaperPreset
 import com.example.core.datastore.DEFAULT_START_WALLPAPER_URL
 import com.example.core.datastore.StartBackgroundMode
+import com.example.core.datastore.isBuiltInWallpaperUrl
 import com.example.core.ui.components.OrbitDialog
 import com.example.core.ui.components.OrbitGhostButton
 import com.example.core.ui.components.OrbitPrimaryButton
@@ -77,7 +79,7 @@ fun RecentWallpapersSection(
 ) {
     val visibleRecents = remember(recentWallpapers) {
         recentWallpapers.filter { uri ->
-            !uri.startsWith("/") || File(uri).exists()
+            !isBuiltInWallpaperUrl(uri) && (!uri.startsWith("/") || File(uri).exists())
         }
     }
     if (visibleRecents.isEmpty()) return
@@ -116,19 +118,16 @@ fun RecentWallpapersSection(
                     activeWallpaperUri == uri
                 WallpaperThumbnailCard(
                     imageModel = uri,
-                    label = if (uri.startsWith("/")) {
-                        stringResource(R.string.customize_wallpaper_local_badge)
-                    } else {
-                        null
-                    },
+                    contentDesc = stringResource(R.string.customize_recent_wallpapers),
                     selected = isSelected,
+                    disableDiskCache = !uri.startsWith("/"),
                     onClick = { onSelectRecent(uri) },
                     onRemove = { onRemoveRecent(uri) },
                     cardTestTag = "customize_recent_$index",
                     removeTestTag = "customize_recent_remove_$index",
                     modifier = Modifier
-                        .width(68.dp)
-                        .height(102.dp)
+                        .width(72.dp)
+                        .height(108.dp)
                 )
             }
         }
@@ -140,6 +139,7 @@ fun BuiltInWallpapersSection(
     activeWallpaperUri: String,
     backgroundMode: StartBackgroundMode,
     presets: List<BuiltInWallpaperPreset> = BUILT_IN_WALLPAPERS,
+    useGrid: Boolean = false,
     onSelectPreset: (BuiltInWallpaperPreset) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -148,31 +148,70 @@ fun BuiltInWallpapersSection(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         OrbitSheetKicker(text = stringResource(R.string.customize_builtin_wallpapers))
-        LazyRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("customize_builtin_wallpapers_row"),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(end = 4.dp)
-        ) {
-            items(
-                items = presets,
-                key = { it.id }
-            ) { preset ->
-                val isSelected = backgroundMode == StartBackgroundMode.IMAGE &&
-                    activeWallpaperUri == preset.imageUrl
-                WallpaperThumbnailCard(
-                    imageModel = preset.imageUrl,
-                    label = preset.label,
-                    selected = isSelected,
-                    onClick = { onSelectPreset(preset) },
-                    onRemove = null,
-                    cardTestTag = "customize_builtin_${preset.id}",
-                    removeTestTag = null,
-                    modifier = Modifier
-                        .width(74.dp)
-                        .height(110.dp)
-                )
+        if (useGrid) {
+            val rows = remember(presets) { presets.chunked(4) }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("customize_builtin_wallpapers_grid"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                rows.forEach { rowPresets ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowPresets.forEach { preset ->
+                            val isSelected = backgroundMode == StartBackgroundMode.IMAGE &&
+                                activeWallpaperUri == preset.imageUrl
+                            WallpaperThumbnailCard(
+                                imageModel = preset.imageUrl,
+                                contentDesc = preset.label,
+                                selected = isSelected,
+                                disableDiskCache = true,
+                                onClick = { onSelectPreset(preset) },
+                                onRemove = null,
+                                cardTestTag = "customize_builtin_${preset.id}",
+                                removeTestTag = null,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(2f / 3f)
+                            )
+                        }
+                        repeat(4 - rowPresets.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("customize_builtin_wallpapers_row"),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(end = 4.dp)
+            ) {
+                items(
+                    items = presets,
+                    key = { it.id }
+                ) { preset ->
+                    val isSelected = backgroundMode == StartBackgroundMode.IMAGE &&
+                        activeWallpaperUri == preset.imageUrl
+                    WallpaperThumbnailCard(
+                        imageModel = preset.imageUrl,
+                        contentDesc = preset.label,
+                        selected = isSelected,
+                        disableDiskCache = true,
+                        onClick = { onSelectPreset(preset) },
+                        onRemove = null,
+                        cardTestTag = "customize_builtin_${preset.id}",
+                        removeTestTag = null,
+                        modifier = Modifier
+                            .width(74.dp)
+                            .height(110.dp)
+                    )
+                }
             }
         }
     }
@@ -181,20 +220,27 @@ fun BuiltInWallpapersSection(
 @Composable
 private fun WallpaperThumbnailCard(
     imageModel: String,
-    label: String?,
+    contentDesc: String,
     selected: Boolean,
+    disableDiskCache: Boolean,
     onClick: () -> Unit,
     onRemove: (() -> Unit)?,
     cardTestTag: String,
     removeTestTag: String?,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val requestModel = remember(imageModel) {
+    val context = LocalContext.current.applicationContext
+    val requestModel = remember(imageModel, disableDiskCache, context) {
         val data: Any = if (imageModel.startsWith("/")) File(imageModel) else imageModel
         ImageRequest.Builder(context)
             .data(data)
-            .crossfade(true)
+            .size(320, 480)
+            .precision(Precision.INEXACT)
+            .scale(Scale.FILL)
+            .bitmapConfig(Bitmap.Config.RGB_565)
+            .diskCachePolicy(if (disableDiskCache) CachePolicy.DISABLED else CachePolicy.ENABLED)
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .crossfade(160)
             .build()
     }
     val borderStroke = if (selected) {
@@ -213,25 +259,20 @@ private fun WallpaperThumbnailCard(
             .testTag(cardTestTag)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            AsyncImage(
-                model = requestModel,
-                contentDescription = label ?: stringResource(R.string.customize_recent_wallpapers),
-                placeholder = painterResource(id = R.drawable.img_home_hero_1795536368553),
-                error = painterResource(id = R.drawable.img_home_hero_1795536368553),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+            Icon(
+                imageVector = Icons.Rounded.Image,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(22.dp)
             )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.55f to Color.Transparent,
-                            1.0f to Color.Black.copy(alpha = 0.62f)
-                        )
-                    )
+            AsyncImage(
+                model = requestModel,
+                contentDescription = contentDesc,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
             )
 
             if (selected) {
@@ -280,19 +321,6 @@ private fun WallpaperThumbnailCard(
                         }
                     }
                 }
-            }
-
-            if (!label.isNullOrBlank()) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(horizontal = 7.dp, vertical = 6.dp)
-                )
             }
         }
     }

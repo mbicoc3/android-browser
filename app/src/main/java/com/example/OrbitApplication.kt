@@ -54,7 +54,7 @@ class OrbitApplication : Application(), Configuration.Provider, ImageLoaderFacto
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("orbit_image_cache"))
-                    .maxSizeBytes(64L * 1024L * 1024L)
+                    .maxSizeBytes(24L * 1024L * 1024L)
                     .build()
             }
             .respectCacheHeaders(false)

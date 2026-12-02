@@ -19,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [33])
 class PasswordsNavigationRobolectricTest {
 
     @get:Rule
@@ -114,9 +114,9 @@ class PasswordsNavigationRobolectricTest {
         }
         composeRule.onNodeWithTag("sheet_tool_settings").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("settings_list").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("settings_open_passwords_button"))
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_open_passwords_button"))
         composeRule.onNodeWithTag("settings_open_passwords_button").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag("vault_setup_master_input").fetchSemanticsNodes().isNotEmpty() ||

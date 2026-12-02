@@ -21,6 +21,7 @@ object BrowserRoutes {
     const val SITE_DATA_PATTERN = "site_data?origin={origin}"
     const val SANDBOXES = "sandboxes"
     const val SETTINGS = "settings"
+    const val CUSTOMIZE_HOME = "customize_home"
     const val TOOLS_HUB = "tools_hub"
 
     fun imageCollectionsRoute(scrapeUrl: String? = null): String {

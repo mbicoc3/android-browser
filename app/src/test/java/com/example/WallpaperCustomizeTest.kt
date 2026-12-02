@@ -4,10 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.datastore.AppThemeMode
 import com.example.core.datastore.BUILT_IN_WALLPAPERS
@@ -18,7 +20,7 @@ import com.example.core.datastore.StartBackgroundMode
 import com.example.core.datastore.isSupportedWallpaperValue
 import com.example.core.ui.theme.OrbitBrowserTheme
 import com.example.feature.browser.repository.WallpaperStorageHelper
-import com.example.feature.browser.ui.HomeCustomizeSheet
+import com.example.feature.browser.ui.HomeCustomizeScreen
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -47,7 +49,7 @@ class WallpaperCustomizeTest {
     }
 
     @Test
-    fun `preferencesDataStore records deduplicates caps and removes recent wallpapers`() = runBlocking {
+    fun `preferencesDataStore records deduplicates caps user recents and skips builtIn presets`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = BrowserPreferencesDataStore(context)
 
@@ -57,7 +59,14 @@ class WallpaperCustomizeTest {
         val afterRejected = store.preferencesFlow.first()
         assertFalse(afterRejected.startWallpaperUri.startsWith("data:"))
 
-        // Add 10 distinct URLs -> deduplicates and caps at MAX_RECENT_WALLPAPERS (8)
+        // Selecting a built-in preset updates active wallpaper WITHOUT adding it to recentWallpapers
+        val builtInUrl = BUILT_IN_WALLPAPERS[2].imageUrl
+        store.setStartWallpaperUri(builtInUrl)
+        val afterBuiltIn = store.preferencesFlow.first()
+        assertEquals(builtInUrl, afterBuiltIn.startWallpaperUri)
+        assertTrue(afterBuiltIn.recentWallpapers.isEmpty())
+
+        // Add 10 distinct user URLs -> deduplicates and caps at MAX_RECENT_WALLPAPERS (8)
         for (i in 1..10) {
             store.setStartWallpaperUri("https://images.unsplash.com/photo-150000000000$i?w=1080")
         }
@@ -117,42 +126,55 @@ class WallpaperCustomizeTest {
     }
 
     @Test
-    fun `homeCustomizeSheet renders recent and builtIn URL wallpapers and handles clicks`() {
+    fun `homeCustomizeScreen shows userOnly recents and labelFree builtIn grid presets`() {
         var selectedWallpaper = ""
         var removedWallpaper = ""
         var clearedRecents = false
-        val recentOne = BUILT_IN_WALLPAPERS[2].imageUrl
-        val recentTwo = BUILT_IN_WALLPAPERS[3].imageUrl
+        val userRecentOne = "https://example.org/wallpapers/custom-sunset.jpg"
+        val userRecentTwo = "https://example.org/wallpapers/custom-forest.jpg"
+        val builtInLeak = BUILT_IN_WALLPAPERS[2].imageUrl
 
         composeRule.setContent {
             OrbitBrowserTheme(themeMode = AppThemeMode.DARK) {
-                HomeCustomizeSheet(
+                HomeCustomizeScreen(
                     themeMode = AppThemeMode.DARK,
                     backgroundMode = StartBackgroundMode.IMAGE,
-                    wallpaperUri = recentOne,
-                    recentWallpapers = listOf(recentOne, recentTwo),
+                    wallpaperUri = userRecentOne,
+                    recentWallpapers = listOf(userRecentOne, builtInLeak, userRecentTwo),
                     onThemeModeSelected = {},
                     onBackgroundModeSelected = {},
                     onWallpaperUriSelected = { selectedWallpaper = it },
                     onRemoveRecentWallpaper = { removedWallpaper = it },
                     onClearRecentWallpapers = { clearedRecents = true },
-                    onDismiss = {}
+                    onBack = {}
                 )
             }
         }
 
-        composeRule.onNodeWithTag("customize_recent_wallpapers_row").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("customize_preview_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("customize_list")
+            .performScrollToNode(hasTestTag("customize_recent_wallpapers_row"))
+        composeRule.onNodeWithTag("customize_recent_wallpapers_row").assertIsDisplayed()
         composeRule.onNodeWithTag("customize_recent_1").performClick()
-        assertEquals(recentTwo, selectedWallpaper)
+        assertEquals(userRecentTwo, selectedWallpaper)
+        assertEquals(0, composeRule.onAllNodes(hasTestTag("customize_recent_2")).fetchSemanticsNodes().size)
 
         composeRule.onNodeWithTag("customize_recent_remove_0").performClick()
-        assertEquals(recentOne, removedWallpaper)
+        assertEquals(userRecentOne, removedWallpaper)
 
         composeRule.onNodeWithTag("customize_clear_recent_wallpapers").performClick()
         assertTrue(clearedRecents)
 
-        composeRule.onNodeWithTag("customize_builtin_wallpapers_row").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("customize_list")
+            .performScrollToNode(hasTestTag("customize_builtin_wallpapers_grid"))
+        composeRule.onNodeWithTag("customize_builtin_wallpapers_grid").assertIsDisplayed()
+        composeRule.onNodeWithTag("customize_list")
+            .performScrollToNode(hasTestTag("customize_builtin_alpine"))
         composeRule.onNodeWithTag("customize_builtin_alpine").performClick()
         assertEquals(BUILT_IN_WALLPAPERS.first { it.id == "alpine" }.imageUrl, selectedWallpaper)
+
+        listOf("Default", "Alpine", "Aurora", "Galaxy", "Local").forEach { hiddenLabel ->
+            assertEquals(0, composeRule.onAllNodes(hasText(hiddenLabel)).fetchSemanticsNodes().size)
+        }
     }
 }

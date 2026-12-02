@@ -63,7 +63,6 @@ import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTopBar
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.core.webengine.WebEngineBackend
-import com.example.feature.browser.ui.BuiltInWallpapersSection
 import com.example.feature.browser.ui.RecentWallpapersSection
 import com.example.feature.browser.ui.SetWallpaperUrlDialog
 import com.example.feature.browser.ui.WallpaperAdjustDialog
@@ -116,7 +115,8 @@ fun SettingsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .testTag("settings_list"),
             contentPadding = PaddingValues(OrbitSpacing.md),
             verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
         ) {
@@ -216,13 +216,6 @@ fun SettingsScreen(
                             onSelectRecent = viewModel::applyWallpaperUrlOrPreset,
                             onRemoveRecent = viewModel::removeRecentWallpaper,
                             onClearAll = viewModel::clearRecentWallpapers
-                        )
-                        BuiltInWallpapersSection(
-                            activeWallpaperUri = prefs.startWallpaperUri,
-                            backgroundMode = prefs.startBackgroundMode,
-                            onSelectPreset = { preset ->
-                                viewModel.applyWallpaperUrlOrPreset(preset.imageUrl)
-                            }
                         )
                         if (prefs.startWallpaperUri != com.example.core.datastore.DEFAULT_START_WALLPAPER_URL) {
                             OrbitSecondaryButton(

@@ -85,7 +85,6 @@ fun StartPageContent(
     themeMode: AppThemeMode,
     backgroundMode: StartBackgroundMode,
     wallpaperUri: String,
-    recentWallpapers: List<String> = emptyList(),
     searchEngine: SearchEngine,
     blockTrackers: Boolean,
     omniboxText: String,
@@ -108,16 +107,10 @@ fun StartPageContent(
     onRefreshShortcutIcon: (Long, String) -> Unit,
     onDeleteShortcut: (Long) -> Unit,
     onRenameCollection: (Int, String) -> Unit,
-    onThemeModeSelected: (AppThemeMode) -> Unit,
-    onBackgroundModeSelected: (StartBackgroundMode) -> Unit,
-    onWallpaperUriSelected: (String) -> Unit,
-    onRemoveRecentWallpaper: (String) -> Unit = {},
-    onClearRecentWallpapers: () -> Unit = {},
     onNavigateToRoute: (String) -> Unit,
     multiPurposeCallbacks: OmniboxMultiPurposeCallbacks,
     modifier: Modifier = Modifier
 ) {
-    var showCustomizeSheet by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var addTargetCollection by remember { mutableIntStateOf(0) }
     var shortcutToInspect by remember { mutableStateOf<SpeedDialShortcut?>(null) }
@@ -193,7 +186,7 @@ fun StartPageContent(
                 blockTrackers = blockTrackers,
                 onAvatarClick = { onNavigateToRoute(BrowserRoutes.PRIVACY_VAULT) },
                 onStatusPillClick = onCycleSearchEngine,
-                onCustomizeClick = { showCustomizeSheet = true }
+                onCustomizeClick = { onNavigateToRoute(BrowserRoutes.CUSTOMIZE_HOME) }
             )
 
             if (!isOmniboxFocused) {
@@ -373,21 +366,6 @@ fun StartPageContent(
 
             Spacer(modifier = Modifier.height(OrbitSpacing.lg + bottomBarPadding))
         }
-    }
-
-    if (showCustomizeSheet) {
-        HomeCustomizeSheet(
-            themeMode = themeMode,
-            backgroundMode = backgroundMode,
-            wallpaperUri = wallpaperUri,
-            recentWallpapers = recentWallpapers,
-            onThemeModeSelected = onThemeModeSelected,
-            onBackgroundModeSelected = onBackgroundModeSelected,
-            onWallpaperUriSelected = onWallpaperUriSelected,
-            onRemoveRecentWallpaper = onRemoveRecentWallpaper,
-            onClearRecentWallpapers = onClearRecentWallpapers,
-            onDismiss = { showCustomizeSheet = false }
-        )
     }
 
     if (showAddDialog) {
