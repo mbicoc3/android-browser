@@ -1,8 +1,13 @@
 package com.example.feature.tabs.ui
 
 import android.graphics.Bitmap
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,38 +19,50 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.AppThemeMode
 import com.example.core.datastore.StartBackgroundMode
 import com.example.core.ui.components.OrbitBadgeChip
+import com.example.core.ui.components.OrbitControlTokens
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.rememberOrbitSurfacePalette
 import com.example.core.ui.theme.OrbitIncognitoPurple
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.browser.model.BrowserTabModel
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TabGridCard(
     tab: BrowserTabModel,
@@ -57,32 +74,116 @@ fun TabGridCard(
     startWallpaperUri: String,
     onSelect: () -> Unit,
     onClose: () -> Unit,
+    onGroupAction: (() -> Unit)? = null,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onToggleSelection: () -> Unit = {},
+    onLongPress: (() -> Unit)? = onGroupAction,
     modifier: Modifier = Modifier
 ) {
     val isStartPage = UrlUtils.isStartPage(tab.url)
-    val cardHeight = if (previewEnabled) 176.dp else 112.dp
+    val cardHeight = if (previewEnabled) 228.dp else 132.dp
     val hasSandbox = !tab.sandboxName.isNullOrBlank()
+    val palette = rememberOrbitSurfacePalette()
+    val haptics = LocalHapticFeedback.current
     val cardAccent = when {
-        isActive && tab.isIncognito -> OrbitIncognitoPurple
+        tab.isIncognito -> OrbitIncognitoPurple
         hasSandbox -> Color(tab.sandboxColorHex ?: 0xFF38BDF8)
         else -> MaterialTheme.colorScheme.primary
     }
+    val effectiveSelected = if (selectionMode) isSelected else isActive
+    val isHighlighted = if (selectionMode) isSelected else (isActive || hasSandbox)
+    val containerColor by animateColorAsState(
+        targetValue = if (effectiveSelected) palette.activeFill else palette.panel,
+        animationSpec = tween(160),
+        label = "tab_card_bg"
+    )
+    val outerShape = RoundedCornerShape(20.dp)
+    val innerShape = RoundedCornerShape(14.dp)
 
-    OrbitSurfaceCard(
-        selected = isActive || hasSandbox,
-        accentColor = cardAccent,
-        onClick = onSelect,
+    Surface(
+        shape = outerShape,
+        color = containerColor,
+        border = BorderStroke(
+            width = if (effectiveSelected) 2.dp else if (!selectionMode && hasSandbox) 1.4.dp else OrbitControlTokens.HairlineWidth,
+            color = if (isHighlighted) cardAccent else palette.hairline
+        ),
+        shadowElevation = if (effectiveSelected) 2.dp else 0.dp,
         modifier = modifier
+            .fillMaxWidth()
             .height(cardHeight)
+            .clip(outerShape)
+            .combinedClickable(
+                onClick = if (selectionMode) onToggleSelection else onSelect,
+                onLongClick = if (selectionMode) {
+                    null
+                } else {
+                    onLongPress?.let { action ->
+                        {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            action()
+                        }
+                    }
+                }
+            )
             .testTag("tab_card_${tab.id}")
     ) {
-        if (previewEnabled) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(98.dp)
-                ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .padding(start = 10.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TabFaviconAvatar(
+                    tab = tab,
+                    isStartPage = isStartPage,
+                    accentColor = cardAccent,
+                    size = 20.dp
+                )
+                if (hasSandbox) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(cardAccent)
+                    )
+                }
+                Spacer(modifier = Modifier.width(7.dp))
+                Text(
+                    text = tab.title.ifBlank { stringResource(R.string.tabs_default_title) },
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (selectionMode) {
+                    TabSelectionIndicator(
+                        selected = isSelected,
+                        accentColor = cardAccent,
+                        modifier = Modifier.testTag("select_tab_indicator_${tab.id}")
+                    )
+                } else {
+                    TabCloseButton(
+                        tabId = tab.id,
+                        onClose = onClose,
+                        borderless = true
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(start = 6.dp, end = 6.dp, bottom = 6.dp)
+                    .clip(innerShape)
+                    .background(palette.tile)
+            ) {
+                if (previewEnabled) {
                     TabPreviewViewport(
                         tab = tab,
                         isStartPage = isStartPage,
@@ -90,69 +191,31 @@ fun TabGridCard(
                         themeMode = themeMode,
                         startBackgroundMode = startBackgroundMode,
                         startWallpaperUri = startWallpaperUri,
+                        compact = false,
                         modifier = Modifier.fillMaxSize()
                     )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            if (tab.isIncognito) {
-                                OrbitBadgeChip(text = stringResource(R.string.tabs_badge_private))
-                            } else if (!tab.sandboxName.isNullOrBlank()) {
-                                OrbitBadgeChip(text = tab.sandboxName)
-                            } else if (isActive) {
-                                OrbitBadgeChip(text = stringResource(R.string.tabs_badge_active))
-                            }
-                        }
-                        TabCloseButton(
-                            tabId = tab.id,
-                            onClose = onClose
-                        )
+                } else {
+                    val host = if (isStartPage) {
+                        stringResource(R.string.tabs_start_host)
+                    } else {
+                        UrlUtils.extractHost(tab.url).ifBlank { "Web" }
                     }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = tab.title.ifBlank { stringResource(R.string.tabs_default_title) },
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = when {
-                                tab.isIncognito -> Icons.Rounded.Security
-                                isStartPage -> Icons.Rounded.Home
-                                else -> Icons.Rounded.Public
-                            },
-                            contentDescription = null,
-                            tint = if (tab.isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(13.dp)
+                        TabFaviconAvatar(
+                            tab = tab,
+                            isStartPage = isStartPage,
+                            accentColor = cardAccent,
+                            size = 30.dp
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = if (isStartPage) {
-                                stringResource(R.string.tabs_start_host)
-                            } else {
-                                UrlUtils.extractHost(tab.url)
-                            },
+                            text = host,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -161,33 +224,122 @@ fun TabGridCard(
                     }
                 }
             }
-        } else {
-            Column(
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TabListRow(
+    tab: BrowserTabModel,
+    isActive: Boolean,
+    previewEnabled: Boolean,
+    previewBitmap: Bitmap?,
+    themeMode: AppThemeMode,
+    startBackgroundMode: StartBackgroundMode,
+    startWallpaperUri: String,
+    onSelect: () -> Unit,
+    onClose: () -> Unit,
+    onGroupAction: (() -> Unit)? = null,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onToggleSelection: () -> Unit = {},
+    onLongPress: (() -> Unit)? = onGroupAction,
+    modifier: Modifier = Modifier
+) {
+    val isStartPage = UrlUtils.isStartPage(tab.url)
+    val palette = rememberOrbitSurfacePalette()
+    val haptics = LocalHapticFeedback.current
+    val hasSandbox = !tab.sandboxName.isNullOrBlank()
+    val rowAccent = when {
+        tab.isIncognito -> OrbitIncognitoPurple
+        hasSandbox -> Color(tab.sandboxColorHex ?: 0xFF38BDF8)
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    OrbitSurfaceCard(
+        selected = if (selectionMode) isSelected else (isActive || hasSandbox),
+        accentColor = rowAccent,
+        onClick = null,
+        modifier = modifier.testTag("tab_list_row_${tab.id}")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = if (selectionMode) onToggleSelection else onSelect,
+                    onLongClick = if (selectionMode) {
+                        null
+                    } else {
+                        onLongPress?.let { action ->
+                            {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                action()
+                            }
+                        }
+                    }
+                )
+        ) {
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                    .fillMaxWidth()
+                    .padding(start = OrbitSpacing.sm, top = 8.dp, bottom = 8.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.tile),
+                    contentAlignment = Alignment.Center
                 ) {
+                    when {
+                        previewEnabled && isStartPage -> {
+                            StartPageMiniPreview(
+                                isIncognito = tab.isIncognito,
+                                themeMode = themeMode,
+                                backgroundMode = startBackgroundMode,
+                                wallpaperUri = startWallpaperUri,
+                                compact = true,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        previewEnabled && previewBitmap != null -> {
+                            val imageBitmap = remember(previewBitmap) { previewBitmap.asImageBitmap() }
+                            Image(
+                                bitmap = imageBitmap,
+                                contentDescription = tab.title,
+                                alignment = Alignment.TopCenter,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        else -> {
+                            TabFaviconAvatar(
+                                tab = tab,
+                                isStartPage = isStartPage,
+                                accentColor = rowAccent,
+                                size = 24.dp
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(OrbitSpacing.sm))
+
+                Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            imageVector = when {
-                                tab.isIncognito -> Icons.Rounded.Security
-                                isStartPage -> Icons.Rounded.Home
-                                else -> Icons.Rounded.Public
-                            },
-                            contentDescription = null,
-                            tint = if (tab.isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
+                        Text(
+                            text = tab.title.ifBlank { stringResource(R.string.tabs_default_title) },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
                         if (tab.isIncognito) {
                             OrbitBadgeChip(text = stringResource(R.string.tabs_badge_private))
                         } else if (!tab.sandboxName.isNullOrBlank()) {
@@ -196,21 +348,7 @@ fun TabGridCard(
                             OrbitBadgeChip(text = stringResource(R.string.tabs_badge_active))
                         }
                     }
-                    TabCloseButton(
-                        tabId = tab.id,
-                        onClose = onClose
-                    )
-                }
-
-                Column {
-                    Text(
-                        text = tab.title.ifBlank { stringResource(R.string.tabs_default_title) },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = if (isStartPage) {
                             stringResource(R.string.tabs_start_host)
@@ -223,127 +361,48 @@ fun TabGridCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+
+                if (selectionMode) {
+                    TabSelectionIndicator(
+                        selected = isSelected,
+                        accentColor = rowAccent,
+                        modifier = Modifier.testTag("select_tab_indicator_${tab.id}")
+                    )
+                } else {
+                    if (onGroupAction != null) {
+                        TabGroupActionButton(
+                            tabId = tab.id,
+                            onClick = onGroupAction
+                        )
+                    }
+                    TabCloseButton(
+                        tabId = tab.id,
+                        onClose = onClose,
+                        borderless = true
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-fun TabListRow(
-    tab: BrowserTabModel,
-    isActive: Boolean,
-    previewEnabled: Boolean,
-    previewBitmap: Bitmap?,
-    themeMode: AppThemeMode,
-    startBackgroundMode: StartBackgroundMode,
-    startWallpaperUri: String,
-    onSelect: () -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier
+private fun TabGroupActionButton(
+    tabId: String,
+    onClick: () -> Unit
 ) {
-    val isStartPage = UrlUtils.isStartPage(tab.url)
-    val palette = rememberOrbitSurfacePalette()
-    val hasSandbox = !tab.sandboxName.isNullOrBlank()
-    val rowAccent = when {
-        isActive && tab.isIncognito -> OrbitIncognitoPurple
-        hasSandbox -> Color(tab.sandboxColorHex ?: 0xFF38BDF8)
-        else -> MaterialTheme.colorScheme.primary
-    }
-
-    OrbitSurfaceCard(
-        selected = isActive || hasSandbox,
-        accentColor = rowAccent,
-        onClick = onSelect,
-        modifier = modifier.testTag("tab_list_row_${tab.id}")
-    ) {
-        Row(
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        IconButton(
+            onClick = onClick,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = OrbitSpacing.sm, top = 8.dp, bottom = 8.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .size(28.dp)
+                .testTag("tab_group_btn_$tabId")
         ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(palette.tile),
-                contentAlignment = Alignment.Center
-            ) {
-                when {
-                    previewEnabled && isStartPage -> {
-                        StartPageMiniPreview(
-                            isIncognito = tab.isIncognito,
-                            themeMode = themeMode,
-                            backgroundMode = startBackgroundMode,
-                            wallpaperUri = startWallpaperUri,
-                            compact = true,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    previewEnabled && previewBitmap != null -> {
-                        val imageBitmap = remember(previewBitmap) { previewBitmap.asImageBitmap() }
-                        Image(
-                            bitmap = imageBitmap,
-                            contentDescription = tab.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    else -> {
-                        Icon(
-                            imageVector = when {
-                                tab.isIncognito -> Icons.Rounded.Security
-                                isStartPage -> Icons.Rounded.Home
-                                else -> Icons.Rounded.Public
-                            },
-                            contentDescription = null,
-                            tint = if (tab.isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.width(OrbitSpacing.sm))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = tab.title.ifBlank { stringResource(R.string.tabs_default_title) },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (tab.isIncognito) {
-                        OrbitBadgeChip(text = stringResource(R.string.tabs_badge_private))
-                    } else if (!tab.sandboxName.isNullOrBlank()) {
-                        OrbitBadgeChip(text = tab.sandboxName)
-                    } else if (isActive) {
-                        OrbitBadgeChip(text = stringResource(R.string.tabs_badge_active))
-                    }
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (isStartPage) {
-                        stringResource(R.string.tabs_start_host)
-                    } else {
-                        UrlUtils.extractHost(tab.url)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            TabCloseButton(
-                tabId = tab.id,
-                onClose = onClose
+            Icon(
+                imageVector = Icons.Rounded.Folder,
+                contentDescription = "Group tab",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
             )
         }
     }

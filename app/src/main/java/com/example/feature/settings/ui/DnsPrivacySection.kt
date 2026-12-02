@@ -16,7 +16,6 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -141,13 +140,13 @@ fun DnsPrivacySection(
                             )
                             val statusText = when (privateDnsStatus.mode) {
                                 PrivateDnsMode.STRICT_HOSTNAME ->
-                                    "Protected via ${privateDnsStatus.serverName.orEmpty()}"
+                                    privateDnsStatus.serverName.orEmpty().ifBlank { "Active" }
                                 PrivateDnsMode.AUTOMATIC ->
-                                    "Automatic (opportunistic DoT enabled)"
+                                    "Automatic"
                                 PrivateDnsMode.OFF ->
-                                    "Currently Off · Enable in Android Settings"
+                                    "Off"
                                 PrivateDnsMode.UNSUPPORTED ->
-                                    "Requires Android 9+ for Private DNS"
+                                    "Android 9+ required"
                             }
                             Text(
                                 text = statusText,
@@ -169,20 +168,6 @@ fun DnsPrivacySection(
                         }
                     )
                 }
-
-                Text(
-                    text = "Android WebView uses the phone's system DNS stack, so enabling free Private DNS (DNS-over-TLS) encrypts all webpage browsing DNS queries system-wide.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-
-                Text(
-                    text = "Tap any free Private DNS hostname to copy, then paste under Settings → Network & Internet → Private DNS:",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
 
                 val recommendedHosts = listOf(
                     "Cloudflare" to DohProvider.CLOUDFLARE.privateDnsHostname,

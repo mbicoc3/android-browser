@@ -18,6 +18,7 @@ import com.example.feature.browser.repository.BrowserRepository
 import com.example.feature.browser.viewmodel.BrowserViewModel
 import com.example.feature.browser.webview.OrbitWebViewPool
 import com.example.feature.collections.repository.ImageCollectionRepository
+import com.example.feature.collections.scraper.DeepImageScraper
 import com.example.feature.collections.viewmodel.ImageCollectionsViewModel
 import com.example.feature.downloads.repository.DownloadRepository
 import com.example.feature.downloads.viewmodel.DownloadsViewModel
@@ -37,6 +38,8 @@ import com.example.feature.settings.viewmodel.SettingsViewModel
 import com.example.feature.shield.engine.OrbitFilterEngine
 import com.example.feature.shield.repository.ShieldRepository
 import com.example.feature.shield.viewmodel.ShieldViewModel
+import com.example.feature.snapshots.repository.SessionSnapshotRepository
+import com.example.feature.snapshots.viewmodel.SessionSnapshotsViewModel
 import com.example.feature.sitedata.engine.WebViewSiteDataExecutor
 import com.example.feature.sitedata.repository.SiteDataRepository
 import com.example.feature.sitedata.viewmodel.SiteDataViewModel
@@ -87,6 +90,12 @@ class AppContainer(context: Context) {
     }
     val imageCollectionRepository: ImageCollectionRepository by lazy {
         ImageCollectionRepository(database.imageCollectionDao())
+    }
+    val deepImageScraper: DeepImageScraper by lazy {
+        DeepImageScraper(okHttpClient)
+    }
+    val sessionSnapshotRepository: SessionSnapshotRepository by lazy {
+        SessionSnapshotRepository(database.sessionSnapshotDao(), moshi)
     }
     val historyRepository: HistoryRepository by lazy {
         HistoryRepository(database.historyDao())
@@ -164,7 +173,8 @@ class AppContainer(context: Context) {
             downloadRepository = downloadRepository,
             preferencesDataStore = preferencesDataStore,
             suggestionApi = suggestionApi,
-            faviconExtractor = faviconExtractor
+            faviconExtractor = faviconExtractor,
+            tabGroupDao = database.tabGroupDao()
         )
     }
 
@@ -190,8 +200,14 @@ class AppContainer(context: Context) {
         BookmarksViewModel(bookmarkRepository)
     }
 
-    fun imageCollectionsViewModelFactory(): ViewModelProvider.Factory = factory {
-        ImageCollectionsViewModel(imageCollectionRepository)
+    fun imageCollectionsViewModelFactory(
+        initialScrapeUrl: String? = null
+    ): ViewModelProvider.Factory = factory {
+        ImageCollectionsViewModel(
+            repository = imageCollectionRepository,
+            deepImageScraper = deepImageScraper,
+            initialScrapeUrl = initialScrapeUrl
+        )
     }
 
     fun historyViewModelFactory(): ViewModelProvider.Factory = factory {
@@ -225,6 +241,10 @@ class AppContainer(context: Context) {
 
     fun shieldViewModelFactory(): ViewModelProvider.Factory = factory {
         ShieldViewModel(shieldRepository)
+    }
+
+    fun sessionSnapshotsViewModelFactory(): ViewModelProvider.Factory = factory {
+        SessionSnapshotsViewModel(sessionSnapshotRepository)
     }
 
     fun siteDataViewModelFactory(

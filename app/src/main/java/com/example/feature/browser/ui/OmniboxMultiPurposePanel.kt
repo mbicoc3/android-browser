@@ -16,21 +16,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.ContentPasteGo
-import androidx.compose.material.icons.rounded.DesktopWindows
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,23 +35,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.common.SearchEngine
 import com.example.core.common.UrlUtils
-import com.example.core.ui.components.OrbitActionPill
-import com.example.core.ui.components.OrbitBadgeChip
-import com.example.core.ui.components.OrbitGhostButton
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSurfaceCard
-import com.example.core.ui.theme.OrbitEmerald
-import com.example.core.ui.theme.OrbitMonoStyle
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.browser.model.DirectImageInfo
 import com.example.feature.browser.model.OmniboxLocalMatch
@@ -66,6 +55,7 @@ import com.example.feature.browser.model.OmniboxSmartHelper
 
 data class OmniboxMultiPurposeCallbacks(
     val onPasteAndGo: (String) -> Unit,
+    val onEditCurrentUrl: () -> Unit = {},
     val onCopyCurrentUrl: () -> Unit,
     val onDownloadCurrentUrl: () -> Unit,
     val onCollectCurrentImageUrl: () -> Unit = {},
@@ -95,11 +85,14 @@ fun OmniboxMultiPurposePanel(
     suggestions: List<String>,
     isInputFocused: Boolean,
     callbacks: OmniboxMultiPurposeCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    maxPanelHeight: Dp = 420.dp
 ) {
     val clipboardManager = LocalClipboardManager.current
     val clipboardText = clipboardManager.getText()?.text?.trim().orEmpty()
+    val clipboardIsUrl = remember(clipboardText) { UrlUtils.looksLikeDirectUrl(clipboardText) }
     val trimmedQuery = query.trim()
+    val queryIsDirectUrl = remember(trimmedQuery) { UrlUtils.looksLikeDirectUrl(trimmedQuery) }
 
     val smartAnswer = remember(trimmedQuery) {
         if (isInputFocused) OmniboxSmartHelper.evaluateSmartQuery(trimmedQuery) else null
@@ -110,13 +103,13 @@ fun OmniboxMultiPurposePanel(
     val showEngineSwitcher = isInputFocused &&
         trimmedQuery.isNotBlank() &&
         !trimmedQuery.startsWith("/") &&
-        !UrlUtils.looksLikeDirectUrl(trimmedQuery) &&
+        !queryIsDirectUrl &&
         trimmedQuery != currentUrl
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(max = 420.dp)
+            .heightIn(max = maxPanelHeight)
             .verticalScroll(rememberScrollState())
             .padding(bottom = OrbitSpacing.xs)
     ) {
@@ -128,6 +121,13 @@ fun OmniboxMultiPurposePanel(
                 onCollect = callbacks.onCollectCurrentImageUrl,
                 onDownload = callbacks.onDownloadCurrentUrl,
                 onCopyUrl = callbacks.onCopyCurrentUrl
+            )
+        } else if (isInputFocused && !isStartPage && currentUrl.isNotBlank()) {
+            CurrentPageQuickRow(
+                currentUrl = currentUrl,
+                onEditUrl = callbacks.onEditCurrentUrl,
+                onCopyUrl = callbacks.onCopyCurrentUrl,
+                onShareUrl = callbacks.onShareCurrentUrl
             )
         }
 
@@ -182,6 +182,7 @@ fun OmniboxMultiPurposePanel(
             isStartPage = isStartPage,
             isDesktopMode = isDesktopMode,
             hasClipboard = clipboardText.isNotBlank(),
+            clipboardIsUrl = clipboardIsUrl,
             onPasteAndGo = { callbacks.onPasteAndGo(clipboardText) },
             onShowCommands = { callbacks.onFillOmniboxText("/") },
             callbacks = callbacks
@@ -204,11 +205,28 @@ fun OmniboxMultiPurposePanel(
             }
         }
 
+        if (isInputFocused &&
+            trimmedQuery.isNotBlank() &&
+            !trimmedQuery.startsWith("/") &&
+            trimmedQuery != currentUrl &&
+            queryIsDirectUrl
+        ) {
+            val resolvedDirect = UrlUtils.resolveInputToUrl(trimmedQuery, activeSearchEngine)
+            OmniboxActionRow(
+                icon = Icons.AutoMirrored.Rounded.ArrowForward,
+                title = UrlUtils.extractHost(resolvedDirect),
+                subtitle = resolvedDirect,
+                badge = "Open",
+                onClick = { callbacks.onLocalMatchClick(resolvedDirect) },
+                modifier = Modifier.testTag("omnibox_direct_go_row")
+            )
+        }
+
         slashCommands.forEach { command ->
             OmniboxActionRow(
                 icon = Icons.Rounded.Terminal,
                 title = "${command.trigger}  ·  ${command.label}",
-                subtitle = command.description,
+                subtitle = null,
                 badge = "CMD",
                 onClick = { callbacks.onExecuteSlashCommand(command) },
                 modifier = Modifier.testTag("omnibox_cmd_${command.trigger.removePrefix("/")}")
@@ -218,12 +236,20 @@ fun OmniboxMultiPurposePanel(
         if (isInputFocused) {
             localMatches.forEach { match ->
                 OmniboxActionRow(
-                    icon = if (match.isBookmark) Icons.Rounded.Bookmark else Icons.Rounded.History,
+                    icon = when {
+                        match.isShortcut -> Icons.Rounded.PushPin
+                        match.isBookmark -> Icons.Rounded.Bookmark
+                        else -> Icons.Rounded.History
+                    },
                     title = match.title,
                     subtitle = match.url,
-                    badge = if (match.isBookmark) "Saved" else "History",
+                    badge = when {
+                        match.isShortcut -> "Shortcut"
+                        match.isBookmark -> "Saved"
+                        else -> "History"
+                    },
                     onClick = { callbacks.onLocalMatchClick(match.url) },
-                    tintPrimary = match.isBookmark
+                    tintPrimary = match.isBookmark || match.isShortcut
                 )
             }
 
@@ -280,234 +306,5 @@ fun OmniboxMultiPurposePanel(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun DirectImageDetailCard(
-    info: DirectImageInfo,
-    onCollect: () -> Unit,
-    onDownload: () -> Unit,
-    onCopyUrl: () -> Unit
-) {
-    OrbitSurfaceCard(
-        selected = true,
-        accentColor = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
-            .padding(horizontal = OrbitSpacing.sm, vertical = 6.dp)
-            .testTag("omnibox_direct_image_card")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Image,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (info.hasValidDimensions) {
-                        "${info.width} × ${info.height} px"
-                    } else {
-                        "Direct Image"
-                    },
-                    style = OrbitMonoStyle.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = OmniboxSmartHelper.formatImageSummary(info),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            OrbitGhostButton(
-                text = stringResource(R.string.collections_collect_action),
-                onClick = onCollect,
-                contentPadding = PaddingValues(horizontal = 8.dp),
-                modifier = Modifier.testTag("omnibox_direct_image_collect_button")
-            )
-            OrbitGhostButton(
-                text = stringResource(R.string.omnibox_action_copy_url),
-                onClick = onCopyUrl,
-                contentPadding = PaddingValues(horizontal = 8.dp)
-            )
-            OrbitGhostButton(
-                text = stringResource(R.string.omnibox_action_download),
-                onClick = onDownload,
-                contentPadding = PaddingValues(horizontal = 8.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickActionChipStrip(
-    isStartPage: Boolean,
-    isDesktopMode: Boolean,
-    hasClipboard: Boolean,
-    onPasteAndGo: () -> Unit,
-    onShowCommands: () -> Unit,
-    callbacks: OmniboxMultiPurposeCallbacks
-) {
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("omnibox_quick_action_strip"),
-        contentPadding = PaddingValues(horizontal = OrbitSpacing.sm, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        if (hasClipboard) {
-            item {
-                QuickChip(
-                    label = stringResource(R.string.omnibox_action_paste_go),
-                    icon = Icons.Rounded.ContentPasteGo,
-                    onClick = onPasteAndGo,
-                    testTag = "omnibox_action_paste_go"
-                )
-            }
-        }
-        if (!isStartPage) {
-            item {
-                QuickChip(
-                    label = stringResource(R.string.omnibox_action_copy_url),
-                    icon = Icons.Rounded.ContentCopy,
-                    onClick = callbacks.onCopyCurrentUrl,
-                    testTag = "omnibox_action_copy_url"
-                )
-            }
-            item {
-                QuickChip(
-                    label = stringResource(R.string.omnibox_action_download),
-                    icon = Icons.Rounded.Download,
-                    onClick = callbacks.onDownloadCurrentUrl,
-                    testTag = "omnibox_action_download"
-                )
-            }
-            item {
-                QuickChip(
-                    label = stringResource(R.string.omnibox_action_share),
-                    icon = Icons.Rounded.Share,
-                    onClick = callbacks.onShareCurrentUrl,
-                    testTag = "omnibox_action_share"
-                )
-            }
-            item {
-                QuickChip(
-                    label = stringResource(R.string.omnibox_action_site_data),
-                    icon = Icons.Rounded.Storage,
-                    onClick = callbacks.onInspectSiteData,
-                    testTag = "omnibox_action_site_data"
-                )
-            }
-            item {
-                QuickChip(
-                    label = stringResource(R.string.omnibox_action_find),
-                    icon = Icons.Rounded.FindInPage,
-                    onClick = { callbacks.onFindInPage("") },
-                    testTag = "omnibox_action_find"
-                )
-            }
-            item {
-                OrbitSegmentPill(
-                    label = stringResource(R.string.omnibox_action_desktop),
-                    selected = isDesktopMode,
-                    leadingIcon = Icons.Rounded.DesktopWindows,
-                    onClick = callbacks.onToggleDesktopMode,
-                    modifier = Modifier.testTag("omnibox_action_desktop")
-                )
-            }
-            item {
-                QuickChip(
-                    label = stringResource(R.string.omnibox_action_pin),
-                    icon = Icons.Rounded.PushPin,
-                    onClick = callbacks.onPinToHome,
-                    testTag = "omnibox_action_pin"
-                )
-            }
-            item {
-                QuickChip(
-                    label = stringResource(R.string.omnibox_action_private),
-                    icon = Icons.Rounded.Security,
-                    onClick = callbacks.onOpenInPrivateTab,
-                    testTag = "omnibox_action_private"
-                )
-            }
-        }
-        item {
-            QuickChip(
-                label = "/ Commands",
-                icon = Icons.Rounded.Terminal,
-                onClick = onShowCommands,
-                testTag = "omnibox_action_commands"
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickChip(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    OrbitActionPill(
-        label = label,
-        leadingIcon = icon,
-        onClick = onClick,
-        modifier = Modifier.testTag(testTag)
-    )
-}
-
-@Composable
-private fun OmniboxActionRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    badge: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    tintPrimary: Boolean = false
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = OrbitSpacing.md, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (tintPrimary) OrbitEmerald else MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        OrbitBadgeChip(text = badge)
     }
 }

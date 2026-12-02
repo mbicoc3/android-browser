@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -55,6 +56,7 @@ import com.example.core.ui.components.rememberOrbitSurfacePalette
 data class BrowserPageMenuCallbacks(
     val onToggleBookmark: () -> Unit,
     val onCollectImage: () -> Unit = {},
+    val onScrapeImages: () -> Unit = {},
     val onShare: () -> Unit,
     val onQuickShare: () -> Unit,
     val onToggleDesktopMode: () -> Unit,
@@ -120,6 +122,16 @@ fun BrowserPageMoreMenu(
                     callbacks.onCollectImage()
                 },
                 modifier = Modifier.testTag("more_menu_collect_image")
+            )
+        } else if (!isOfflineArchive) {
+            OrbitPopupMenuItem(
+                text = stringResource(R.string.collections_scrape_page),
+                icon = Icons.Rounded.AutoAwesome,
+                onClick = {
+                    onDismiss()
+                    callbacks.onScrapeImages()
+                },
+                modifier = Modifier.testTag("more_menu_scrape_images")
             )
         }
 

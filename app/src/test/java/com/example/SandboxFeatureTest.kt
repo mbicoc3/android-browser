@@ -84,7 +84,12 @@ class SandboxFeatureTest {
         sqlite.close()
 
         val roomDb = Room.databaseBuilder(context, OrbitDatabase::class.java, dbName)
-            .addMigrations(OrbitDatabase.MIGRATION_8_9, OrbitDatabase.MIGRATION_9_10)
+            .addMigrations(
+                OrbitDatabase.MIGRATION_8_9,
+                OrbitDatabase.MIGRATION_9_10,
+                OrbitDatabase.MIGRATION_10_11,
+                OrbitDatabase.MIGRATION_11_12
+            )
             .allowMainThreadQueries()
             .build()
         try {

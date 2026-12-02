@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPasteGo
@@ -37,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,16 +54,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.example.R
 import com.example.core.common.SearchEngine
 import com.example.core.network.FaviconHtmlParser
@@ -184,6 +191,7 @@ internal fun StartPageHeaderRow(
 internal fun FloatingStartSearchPill(
     query: String,
     isFocused: Boolean,
+    cursorEndRequestId: Int,
     isIncognito: Boolean,
     isDarkTheme: Boolean,
     searchEngine: SearchEngine,
@@ -199,6 +207,32 @@ internal fun FloatingStartSearchPill(
     val hintColor = if (isDarkTheme) OrbitDarkOnSurfaceVariant else OrbitLightOnSurfaceVariant
     val defaultBorder = if (isDarkTheme) OrbitDarkOutline else OrbitLightOutline
     val activeAccent = if (isDarkTheme) OrbitCyan else OrbitLightPrimary
+
+    var wasFocused by remember { mutableStateOf(false) }
+    var lastHandledCursorEndId by remember { mutableStateOf(cursorEndRequestId) }
+    var fieldValue by remember {
+        mutableStateOf(TextFieldValue(text = query, selection = TextRange(query.length)))
+    }
+
+    LaunchedEffect(isFocused, query, cursorEndRequestId) {
+        val forceCursorEnd = cursorEndRequestId != lastHandledCursorEndId
+        if (forceCursorEnd) {
+            lastHandledCursorEndId = cursorEndRequestId
+            fieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
+        } else if (isFocused) {
+            if (!wasFocused) {
+                fieldValue = TextFieldValue(
+                    text = query,
+                    selection = if (query.isNotEmpty()) TextRange(0, query.length) else TextRange.Zero
+                )
+            } else if (fieldValue.text != query) {
+                fieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
+            }
+        } else if (fieldValue.text != query) {
+            fieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
+        }
+        wasFocused = isFocused
+    }
 
     OrbitSearchPillSurface(
         focused = isFocused,
@@ -260,8 +294,13 @@ internal fun FloatingStartSearchPill(
                     )
                 }
                 BasicTextField(
-                    value = query,
-                    onValueChange = onTextChange,
+                    value = fieldValue,
+                    onValueChange = { updated ->
+                        fieldValue = updated
+                        if (updated.text != query) {
+                            onTextChange(updated.text)
+                        }
+                    },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = textColor),
                     cursorBrush = SolidColor(activeAccent),
@@ -280,13 +319,32 @@ internal fun FloatingStartSearchPill(
 
             if (query.isNotEmpty()) {
                 IconButton(
-                    onClick = { onTextChange("") },
-                    modifier = Modifier.size(40.dp)
+                    onClick = {
+                        fieldValue = TextFieldValue("", TextRange.Zero)
+                        onTextChange("")
+                    },
+                    modifier = Modifier
+                        .size(36.dp)
+                        .testTag("start_search_clear_button")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.action_clear),
-                        tint = hintColor
+                        tint = hintColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onSubmit,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .testTag("start_search_go_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = stringResource(R.string.omnibox_action_go),
+                        tint = activeAccent,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             } else {
@@ -298,7 +356,7 @@ internal fun FloatingStartSearchPill(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ContentPasteGo,
-                        contentDescription = "Paste and go",
+                        contentDescription = stringResource(R.string.omnibox_action_paste_go),
                         tint = textColor,
                         modifier = Modifier.size(20.dp)
                     )
@@ -317,12 +375,28 @@ internal fun SpeedDialTile(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val labelColor = if (isLightSolidSurface) OrbitLightOnSurface else Color.White
-    val iconFile = remember(shortcut.iconPath) {
-        shortcut.iconPath.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
+    val iconFile = remember(shortcut.iconPath, shortcut.iconUpdatedAt) {
+        shortcut.iconPath.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() && it.length() > 100L }
     }
-    var iconLoadFailed by remember(shortcut.iconPath) { mutableStateOf(false) }
+    val fileLength = iconFile?.length() ?: 0L
+    val fileLastModified = iconFile?.lastModified() ?: 0L
+    var iconLoadFailed by remember(shortcut.iconPath, shortcut.iconUpdatedAt, fileLength, fileLastModified) {
+        mutableStateOf(false)
+    }
     val showExtractedIcon = iconFile != null && !iconLoadFailed
+    val imageRequest = remember(iconFile?.absolutePath, shortcut.iconUpdatedAt, fileLength, fileLastModified) {
+        iconFile?.let { file ->
+            val cacheKey = "${file.absolutePath}:${shortcut.iconUpdatedAt}:$fileLength:$fileLastModified"
+            ImageRequest.Builder(context)
+                .data(file)
+                .memoryCacheKey(cacheKey)
+                .diskCachePolicy(CachePolicy.DISABLED)
+                .crossfade(true)
+                .build()
+        }
+    }
     val firstLetter = remember(shortcut.title, shortcut.url) {
         FaviconHtmlParser.extractFirstLetterBadge(shortcut.title, shortcut.url)
     }
@@ -350,9 +424,9 @@ internal fun SpeedDialTile(
             },
             shadowElevation = if (isLightSolidSurface) 1.dp else 4.dp
         ) {
-            if (showExtractedIcon) {
+            if (showExtractedIcon && imageRequest != null) {
                 AsyncImage(
-                    model = iconFile,
+                    model = imageRequest,
                     contentDescription = shortcut.title,
                     contentScale = ContentScale.Crop,
                     onError = { iconLoadFailed = true },

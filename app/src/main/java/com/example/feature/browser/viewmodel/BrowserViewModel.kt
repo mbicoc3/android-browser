@@ -5,11 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.common.UrlUtils
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.BrowserUiState
+import com.example.feature.browser.model.TabGroupModel
 import com.example.feature.browser.model.WebCommand
 import com.example.feature.browser.repository.BrowserRepository
 import com.example.feature.browser.webview.WebViewCallbacks
 import com.example.feature.sandbox.model.SandboxModel
 import com.example.feature.sandbox.repository.SandboxRepository
+import com.example.feature.snapshots.model.SessionSnapshotModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -41,11 +43,26 @@ class BrowserViewModel(
 
     private val pendingLoadUrls = ConcurrentHashMap<String, String>()
     private var suggestionsJob: Job? = null
+    private var initialRestoreJob: Job? = null
     private val callbackHandler = BrowserWebCallbackHandler(
         scope = viewModelScope,
         uiState = _uiState,
         repository = repository,
         persistTabById = ::persistTabById
+    )
+    private val tabGroupHandler = BrowserTabGroupHandler(
+        scope = viewModelScope,
+        uiState = _uiState,
+        repository = repository,
+        persistTabById = ::persistTabById
+    )
+    private val snapshotHandler = BrowserSessionSnapshotHandler(
+        scope = viewModelScope,
+        uiState = _uiState,
+        repository = repository,
+        pendingLoadUrls = pendingLoadUrls,
+        onClearTabTracking = callbackHandler::clearTabTracking,
+        onEmitWebCommand = { _webCommands.tryEmit(it) }
     )
 
     init {
@@ -67,7 +84,7 @@ class BrowserViewModel(
     private fun observeSpeedDial() {
         viewModelScope.launch {
             repository.ensureDefaultSpeedDial()
-            repository.syncMissingShortcutIcons()
+            launch { repository.syncMissingShortcutIcons() }
             repository.observeSpeedDial().collectLatest { shortcuts ->
                 _uiState.update { it.copy(speedDialItems = shortcuts) }
             }
@@ -101,14 +118,39 @@ class BrowserViewModel(
     fun addSpeedDialShortcut(title: String, rawUrl: String, collectionIndex: Int = 0) {
         if (rawUrl.isBlank()) return
         viewModelScope.launch {
-            val (insertedId, resolvedUrl) = repository.addSpeedDial(
+            val added = repository.addSpeedDial(
                 title = title,
                 rawUrl = rawUrl,
-                searchEngine = _uiState.value.preferences.searchEngine,
                 collectionIndex = collectionIndex
             )
+            if (added == null) {
+                _uiState.update { it.copy(statusBanner = "Enter a valid website URL") }
+                return@launch
+            }
+            val (insertedId, resolvedUrl) = added
             _uiState.update { it.copy(statusBanner = "Added to Speed Dial") }
             repository.refreshSpeedDialIcon(insertedId, resolvedUrl, forceRefresh = false)
+        }
+    }
+
+    fun editSpeedDialShortcut(id: Long, title: String, rawUrl: String, collectionIndex: Int) {
+        if (rawUrl.isBlank()) return
+        viewModelScope.launch {
+            val result = repository.editSpeedDial(
+                id = id,
+                title = title,
+                rawUrl = rawUrl,
+                collectionIndex = collectionIndex
+            )
+            if (result == null) {
+                _uiState.update { it.copy(statusBanner = "Enter a valid website URL") }
+                return@launch
+            }
+            val (resolvedUrl, needsIconRefresh) = result
+            _uiState.update { it.copy(statusBanner = "Shortcut updated") }
+            if (needsIconRefresh) {
+                repository.refreshSpeedDialIcon(id, resolvedUrl, forceRefresh = false)
+            }
         }
     }
 
@@ -198,8 +240,10 @@ class BrowserViewModel(
     }
 
     private fun restoreInitialTabs() {
-        viewModelScope.launch {
+        initialRestoreJob = viewModelScope.launch {
             val saved = repository.loadSavedTabs()
+            val savedGroups = repository.loadTabGroups()
+            val savedGroupIds = savedGroups.map { it.id }.toSet()
             val sandboxMap = sandboxRepository?.getAllSnapshot()?.associateBy { it.id }.orEmpty()
             val earlyTabs = _uiState.value.tabs
             val earlyActiveId = _uiState.value.activeTabId
@@ -212,11 +256,15 @@ class BrowserViewModel(
                 _uiState.update {
                     it.copy(
                         tabs = listOf(firstTab),
+                        tabGroups = emptyList(),
                         activeTabId = firstTab.id,
                         omniboxText = ""
                     )
                 }
-                repository.saveStandardTab(firstTab, isActive = true, position = 0)
+                repository.clearAllTabGroups()
+                if (_uiState.value.tabs.any { it.id == firstTab.id }) {
+                    repository.saveStandardTab(firstTab, isActive = true, position = 0)
+                }
             } else {
                 val mapped = saved.map { entity ->
                     val sb = entity.sandboxId?.let { sandboxMap[it] }
@@ -229,12 +277,17 @@ class BrowserViewModel(
                         sandboxId = sb?.id ?: entity.sandboxId,
                         sandboxName = sb?.name,
                         sandboxProfileName = sb?.profileName,
-                        sandboxColorHex = sb?.colorHex
+                        sandboxColorHex = sb?.colorHex,
+                        groupId = entity.groupId?.takeIf { it in savedGroupIds }
                     )
                 }
                 val savedIds = mapped.map { it.id }.toSet()
                 val preservedEarlyTabs = earlyTabs.filter { it.id !in savedIds }
                 val mergedTabs = mapped + preservedEarlyTabs
+                val activeTabGroupIds = mergedTabs.mapNotNull { it.groupId }.toSet()
+                val mergedGroups = (savedGroups + _uiState.value.tabGroups)
+                    .distinctBy { it.id }
+                    .filter { it.id in activeTabGroupIds }
                 val activeId = preservedEarlyTabs.firstOrNull { it.id == earlyActiveId }?.id
                     ?: preservedEarlyTabs.lastOrNull()?.id
                     ?: saved.firstOrNull { it.isActive }?.id
@@ -243,9 +296,13 @@ class BrowserViewModel(
                 _uiState.update {
                     it.copy(
                         tabs = mergedTabs,
+                        tabGroups = mergedGroups,
                         activeTabId = activeId,
                         omniboxText = if (UrlUtils.isStartPage(activeUrl)) "" else activeUrl
                     )
+                }
+                savedGroups.filter { it.id !in activeTabGroupIds }.forEach {
+                    repository.deleteTabGroup(it.id)
                 }
             }
         }
@@ -270,15 +327,54 @@ class BrowserViewModel(
 
     fun onOmniboxFocusChanged(focused: Boolean) {
         val currentUrl = _uiState.value.activeTab?.url.orEmpty()
+        val isStart = UrlUtils.isStartPage(currentUrl)
         _uiState.update { state ->
-            val updatedText = if (UrlUtils.isStartPage(currentUrl)) "" else currentUrl
+            if (focused) {
+                if (state.isOmniboxFocused) {
+                    state
+                } else {
+                    val updatedText = if (isStart) state.omniboxText else currentUrl
+                    state.copy(
+                        isOmniboxFocused = true,
+                        omniboxText = updatedText
+                    )
+                }
+            } else {
+                if (!state.isOmniboxFocused) {
+                    state
+                } else {
+                    val updatedText = if (isStart) state.omniboxText else currentUrl
+                    state.copy(
+                        isOmniboxFocused = false,
+                        omniboxText = updatedText,
+                        suggestions = emptyList(),
+                        localMatches = emptyList()
+                    )
+                }
+            }
+        }
+    }
+
+    fun editCurrentUrlInOmnibox() {
+        val currentUrl = _uiState.value.activeTab?.url.orEmpty()
+        if (UrlUtils.isStartPage(currentUrl)) return
+        _uiState.update { state ->
             state.copy(
-                isOmniboxFocused = focused,
-                omniboxText = updatedText,
-                suggestions = if (focused) state.suggestions else emptyList(),
-                localMatches = if (focused) state.localMatches else emptyList()
+                isOmniboxFocused = true,
+                omniboxText = currentUrl,
+                omniboxCursorEndRequestId = state.omniboxCursorEndRequestId + 1
             )
         }
+    }
+
+    fun fillOmniboxWithCursorAtEnd(text: String) {
+        _uiState.update { state ->
+            state.copy(
+                omniboxText = text,
+                omniboxCursorEndRequestId = state.omniboxCursorEndRequestId + 1
+            )
+        }
+        onOmniboxTextChanged(text)
     }
 
     fun submitOmnibox(
@@ -348,7 +444,10 @@ class BrowserViewModel(
         }
     }
 
-    fun openUrlInNewTab(url: String, isIncognito: Boolean = false) {
+    fun openUrlInNewTab(url: String, isIncognito: Boolean = false, groupId: String? = null) {
+        val validGroupId = groupId?.takeIf { gid ->
+            _uiState.value.tabGroups.any { it.id == gid && it.isIncognito == isIncognito }
+        }
         val newTab = BrowserTabModel(
             id = UUID.randomUUID().toString(),
             title = if (UrlUtils.isStartPage(url)) "Start Page" else UrlUtils.extractHost(url),
@@ -356,7 +455,8 @@ class BrowserViewModel(
             isIncognito = isIncognito,
             isDesktopMode = _uiState.value.preferences.desktopModeDefault,
             isLoading = !UrlUtils.isStartPage(url),
-            progress = if (UrlUtils.isStartPage(url)) 0 else 10
+            progress = if (UrlUtils.isStartPage(url)) 0 else 10,
+            groupId = validGroupId
         )
         _uiState.update { state ->
             state.copy(
@@ -496,11 +596,13 @@ class BrowserViewModel(
             _uiState.update {
                 it.copy(
                     tabs = listOf(replacement),
+                    tabGroups = emptyList(),
                     activeTabId = replacement.id,
                     omniboxText = ""
                 )
             }
             viewModelScope.launch {
+                repository.clearAllTabGroups()
                 repository.saveStandardTab(replacement, isActive = true, position = 0)
             }
         } else {
@@ -512,6 +614,60 @@ class BrowserViewModel(
                     omniboxText = if (UrlUtils.isStartPage(newActive.url)) "" else newActive.url
                 )
             }
+            tabGroupHandler.pruneEmptyGroupsAfterTabRemoval()
+            viewModelScope.launch {
+                if (!newActive.isIncognito) repository.setActiveStandardTab(newActive.id)
+            }
+        }
+    }
+
+    fun closeTabs(tabIds: Set<String>) {
+        if (tabIds.isEmpty()) return
+        val currentTabs = _uiState.value.tabs
+        val toClose = currentTabs.filter { it.id in tabIds }
+        if (toClose.isEmpty()) return
+        val closedIds = toClose.map { it.id }.toSet()
+        closedIds.forEach { closedId ->
+            pendingLoadUrls.remove(closedId)
+            callbackHandler.clearTabTracking(closedId)
+            _webCommands.tryEmit(WebCommand.DestroyTab(closedId))
+        }
+        viewModelScope.launch {
+            toClose.filter { !it.isIncognito }.forEach { repository.deleteStandardTab(it.id) }
+        }
+
+        val remaining = currentTabs.filterNot { it.id in closedIds }
+        if (remaining.isEmpty()) {
+            val replacement = BrowserTabModel(
+                id = UUID.randomUUID().toString(),
+                isDesktopMode = _uiState.value.preferences.desktopModeDefault
+            )
+            _uiState.update {
+                it.copy(
+                    tabs = listOf(replacement),
+                    tabGroups = emptyList(),
+                    activeTabId = replacement.id,
+                    omniboxText = ""
+                )
+            }
+            viewModelScope.launch {
+                repository.clearAllTabGroups()
+                repository.saveStandardTab(replacement, isActive = true, position = 0)
+            }
+        } else {
+            val newActive = if (_uiState.value.activeTabId in closedIds) {
+                remaining.last()
+            } else {
+                _uiState.value.activeTab?.takeIf { it.id !in closedIds } ?: remaining.last()
+            }
+            _uiState.update {
+                it.copy(
+                    tabs = remaining,
+                    activeTabId = newActive.id,
+                    omniboxText = if (UrlUtils.isStartPage(newActive.url)) "" else newActive.url
+                )
+            }
+            tabGroupHandler.pruneEmptyGroupsAfterTabRemoval()
             viewModelScope.launch {
                 if (!newActive.isIncognito) repository.setActiveStandardTab(newActive.id)
             }
@@ -519,6 +675,7 @@ class BrowserViewModel(
     }
 
     fun closeAllTabs() {
+        initialRestoreJob?.cancel()
         pendingLoadUrls.clear()
         _uiState.value.tabs.forEach {
             callbackHandler.clearTabTracking(it.id)
@@ -531,6 +688,7 @@ class BrowserViewModel(
         _uiState.update {
             it.copy(
                 tabs = listOf(freshTab),
+                tabGroups = emptyList(),
                 activeTabId = freshTab.id,
                 omniboxText = "",
                 findInPageVisible = false
@@ -538,8 +696,51 @@ class BrowserViewModel(
         }
         viewModelScope.launch {
             repository.clearAllStandardTabs()
+            repository.clearAllTabGroups()
             repository.saveStandardTab(freshTab, isActive = true, position = 0)
         }
+    }
+
+    fun createGroupForTab(tabId: String, title: String, colorHex: Long) =
+        tabGroupHandler.createGroupForTab(tabId, title, colorHex)
+
+    fun createGroupForTabs(tabIds: Set<String>, title: String, colorHex: Long) =
+        tabGroupHandler.createGroupForTabs(tabIds, title, colorHex)
+
+    fun assignTabToGroup(tabId: String, groupId: String) =
+        tabGroupHandler.assignTabToGroup(tabId, groupId)
+
+    fun assignTabsToGroup(tabIds: Set<String>, groupId: String) =
+        tabGroupHandler.assignTabsToGroup(tabIds, groupId)
+
+    fun removeTabFromGroup(tabId: String) =
+        tabGroupHandler.removeTabFromGroup(tabId)
+
+    fun removeTabsFromGroups(tabIds: Set<String>) =
+        tabGroupHandler.removeTabsFromGroups(tabIds)
+
+    fun renameAndRecolorGroup(groupId: String, title: String, colorHex: Long) =
+        tabGroupHandler.renameAndRecolorGroup(groupId, title, colorHex)
+
+    fun toggleGroupCollapsed(groupId: String) =
+        tabGroupHandler.toggleGroupCollapsed(groupId)
+
+    fun ungroupAllInGroup(groupId: String) =
+        tabGroupHandler.ungroupAllInGroup(groupId)
+
+    fun closeGroupAndTabs(groupId: String) =
+        tabGroupHandler.closeGroupAndTabs(groupId) { destroyedId ->
+            pendingLoadUrls.remove(destroyedId)
+            callbackHandler.clearTabTracking(destroyedId)
+            _webCommands.tryEmit(WebCommand.DestroyTab(destroyedId))
+        }
+
+    fun autoGroupTabsByDomain(isIncognitoMode: Boolean = false) =
+        tabGroupHandler.autoGroupTabsByDomain(isIncognitoMode)
+
+    fun restoreSessionSnapshot(snapshot: SessionSnapshotModel, replaceCurrent: Boolean) {
+        initialRestoreJob?.cancel()
+        snapshotHandler.restoreSnapshot(snapshot, replaceCurrent)
     }
 
     fun handleWebViewCannotGoBack(tabId: String) {

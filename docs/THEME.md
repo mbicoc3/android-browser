@@ -53,7 +53,7 @@ Orbit follows a **Microsoft Edge Mobile-inspired Clean Neutral & Cobalt Blue** a
 ### Centralized Surface Palette (`OrbitSurfacePalette` / `rememberOrbitSurfacePalette()`)
 - **Light Sheet/Panel/Tile:** `canvas = #FFFFFF`, `panel = #F4F5F7`, `tile = #ECEEF2`, `activeFill = #FFFFFF`, `hairline = #14000000`
 - **Dark Sheet/Panel/Tile:** `canvas = #1F2024`, `panel = #2A2B30`, `tile = #32343A`, `activeFill = #363840`, `hairline = #18FFFFFF`
-- **Semantic Tokens:** `OrbitGradientIndigo`, `OrbitSpeedDialFallbackBg`, `OrbitSpeedDialDarkInk`, `OrbitLightDotInactive`, `OrbitWallpaperScrimTop/Mid/Low/Bottom`
+- **Semantic Tokens:** `OrbitGradientIndigo`, `OrbitSpeedDialFallbackBg`, `OrbitSpeedDialDarkInk`, `OrbitLightDotInactive`, `OrbitWallpaperScrimTop/Mid/Low/Bottom`, `OrbitTabGroupColors`, `DEFAULT_TAB_GROUP_COLOR_HEX`
 
 > **Rule:** Never hardcode raw `Color(0x...)` values inside feature screens. Always read from `MaterialTheme.colorScheme`, `rememberOrbitSurfacePalette()`, or semantic tokens in `Color.kt`.
 

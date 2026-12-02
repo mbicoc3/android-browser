@@ -18,6 +18,9 @@ interface BrowserTabDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTab(tab: BrowserTabEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(tabs: List<BrowserTabEntity>)
+
     @Query("UPDATE browser_tabs SET isActive = (id = :activeTabId)")
     suspend fun setActiveTab(activeTabId: String)
 
@@ -26,6 +29,12 @@ interface BrowserTabDao {
 
     @Query("DELETE FROM browser_tabs WHERE sandboxId = :sandboxId")
     suspend fun deleteTabsBySandbox(sandboxId: String)
+
+    @Query("UPDATE browser_tabs SET groupId = NULL WHERE groupId = :groupId")
+    suspend fun ungroupTabs(groupId: String)
+
+    @Query("DELETE FROM browser_tabs WHERE groupId = :groupId")
+    suspend fun deleteTabsByGroup(groupId: String)
 
     @Query("DELETE FROM browser_tabs")
     suspend fun clearAllStandardTabs()

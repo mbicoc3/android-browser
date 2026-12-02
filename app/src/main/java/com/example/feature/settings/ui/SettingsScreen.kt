@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -78,6 +79,7 @@ fun SettingsScreen(
     val crashDiagnostics by viewModel.crashDiagnostics.collectAsStateWithLifecycle()
     val privateDnsStatus by viewModel.privateDnsStatus.collectAsStateWithLifecycle()
     val dohTestState by viewModel.dohTestState.collectAsStateWithLifecycle()
+    val notificationPermission by viewModel.notificationPermission.collectAsStateWithLifecycle()
     val statusMessage by viewModel.cleanupScheduledMessage.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var adjustInput by remember { mutableStateOf<WallpaperAdjustInput?>(null) }
@@ -101,7 +103,7 @@ fun SettingsScreen(
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.settings_title),
-                subtitle = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · WebKit Engine",
+                subtitle = null,
                 onBackClick = onBack
             )
         }
@@ -351,6 +353,32 @@ fun SettingsScreen(
                     testTag = "setting_tab_previews"
                 )
             }
+            item {
+                OrbitSettingSwitchRow(
+                    title = stringResource(R.string.settings_hide_bars_on_scroll),
+                    icon = Icons.Rounded.UnfoldLess,
+                    checked = prefs.hideBarsOnScroll,
+                    onCheckedChange = viewModel::setHideBarsOnScroll,
+                    testTag = "setting_hide_bars_on_scroll"
+                )
+            }
+
+            item {
+                OrbitSectionHeader(title = stringResource(R.string.settings_notifications))
+            }
+            item {
+                NotificationSettingsSection(
+                    preferences = prefs,
+                    permissionSnapshot = notificationPermission,
+                    onRefreshPermissionStatus = viewModel::refreshNotificationPermission,
+                    onNotificationsEnabledChange = viewModel::setNotificationsEnabled,
+                    onDownloadNotificationsEnabledChange = viewModel::setDownloadNotificationsEnabled,
+                    onPrivateDownloadNotificationsEnabledChange = viewModel::setPrivateDownloadNotificationsEnabled,
+                    onOpenSystemSettings = viewModel::openSystemNotificationSettings,
+                    onSendTestNotification = viewModel::sendTestNotification,
+                    onPermissionResult = viewModel::onNotificationPermissionResult
+                )
+            }
 
             item {
                 OrbitSectionHeader(title = stringResource(R.string.settings_maintenance))
@@ -415,8 +443,7 @@ fun SettingsScreen(
                             )
                         }
                         Text(
-                            text = crashDiagnostics.latestSummary
-                                ?: "No uncaught crashes recorded. Stacktraces stay local in app-private storage (Sentry-compatible format).",
+                            text = crashDiagnostics.latestSummary ?: "None",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

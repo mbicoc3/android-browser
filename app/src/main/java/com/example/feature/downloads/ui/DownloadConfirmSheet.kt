@@ -139,10 +139,10 @@ fun DownloadConfirmSheet(
     OrbitModalBottomSheet(onDismissRequest = onDismiss) {
         OrbitSheetHeader(
             title = stringResource(R.string.downloads_confirm_title),
-            subtitle = if (isValidUrl) buildProbeSummary(isProbing, probeResult) else "Multi-stream WorkManager engine",
+            subtitle = if (isValidUrl) buildProbeSummary(isProbing, probeResult).takeIf { it.isNotBlank() } else null,
             icon = Icons.Rounded.Download,
             trailing = {
-                OrbitSheetStatusPill(text = "${selectedChunks}x boost")
+                OrbitSheetStatusPill(text = "${selectedChunks}x")
             }
         )
 
@@ -332,9 +332,8 @@ fun DownloadConfirmSheet(
 }
 
 private fun buildProbeSummary(isProbing: Boolean, result: DownloadProbeResult?): String {
-    if (isProbing) return "Checking file size & multi-chunk support..."
-    if (result == null || !result.probedSuccessfully) return "Size unknown until download starts"
+    if (isProbing) return "Checking..."
+    if (result == null || !result.probedSuccessfully) return ""
     val sizeStr = if (result.totalBytes > 0L) FormatUtils.formatByteSize(result.totalBytes) else "Unknown size"
-    val modeStr = if (result.supportsRanges) "Multi-chunk range boost ready" else "Single stream"
-    return "$sizeStr · ${result.mimeType} · $modeStr"
+    return "$sizeStr · ${result.mimeType}"
 }

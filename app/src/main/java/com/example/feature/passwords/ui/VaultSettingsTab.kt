@@ -96,7 +96,7 @@ fun VaultSettingsTab(
                                     biometricHelper.authenticate(
                                         activity = activity,
                                         title = "Enable Phone Lock & Biometric Unlock",
-                                        subtitle = "Verify with fingerprint, face, PIN, pattern, or password",
+                                        subtitle = "",
                                         negativeButtonText = "Cancel",
                                         cipher = cipher,
                                         onSuccess = { unlocked ->
@@ -123,6 +123,16 @@ fun VaultSettingsTab(
                 checked = settings.lockOnBackground,
                 onCheckedChange = { checked -> viewModel.updateSecurityPolicies(lockOnBackground = checked) },
                 testTag = "vault_setting_bg_lock"
+            )
+        }
+
+        item {
+            OrbitSettingSwitchRow(
+                title = "Require Auth for Browser Autofill",
+                icon = Icons.Rounded.Key,
+                checked = settings.requireAuthForBrowserAutofill,
+                onCheckedChange = { checked -> viewModel.setRequireAuthForBrowserAutofill(checked) },
+                testTag = "vault_setting_require_auth_autofill"
             )
         }
 
@@ -209,7 +219,7 @@ fun VaultSettingsTab(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OrbitSecondaryButton(
-                        text = "Change Master Password",
+                        text = if (settings.autoVaultWithoutMaster) "Set Master Password" else "Change Master Password",
                         icon = Icons.Rounded.Password,
                         onClick = { showChangeMaster = true },
                         modifier = Modifier.fillMaxWidth()
@@ -231,9 +241,14 @@ fun VaultSettingsTab(
 
     if (showChangeMaster) {
         ChangeMasterPasswordDialog(
+            requiresCurrentPassword = !settings.autoVaultWithoutMaster,
             onConfirm = { oldPw, newPw ->
                 showChangeMaster = false
-                viewModel.changeMasterPassword(oldPw, newPw)
+                if (settings.autoVaultWithoutMaster) {
+                    viewModel.setMasterPasswordFromSession(newPw)
+                } else {
+                    viewModel.changeMasterPassword(oldPw, newPw)
+                }
             },
             onDismiss = { showChangeMaster = false }
         )
@@ -242,7 +257,7 @@ fun VaultSettingsTab(
     if (showResetConfirm) {
         OrbitConfirmDialog(
             title = "Wipe Local Vault?",
-            message = "This permanently erases all stored credentials and folders in the Local Vault.",
+            message = "Delete all stored credentials and folders?",
             confirmText = "Wipe Vault",
             dismissText = "Cancel",
             acknowledgeText = "Confirm permanent deletion",
@@ -267,7 +282,7 @@ internal fun BackupPassphraseDialog(
     OrbitDialog(
         onDismissRequest = onDismiss,
         title = title,
-        subtitle = "Argon2id + AES-256-GCM encrypted backup file",
+        subtitle = null,
         icon = Icons.Rounded.Key,
         actions = {
             OrbitSecondaryButton(
@@ -294,17 +309,19 @@ internal fun BackupPassphraseDialog(
 
 @Composable
 private fun ChangeMasterPasswordDialog(
+    requiresCurrentPassword: Boolean,
     onConfirm: (String, String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var currentPw by remember { mutableStateOf("") }
     var newPw by remember { mutableStateOf("") }
     var confirmPw by remember { mutableStateOf("") }
+    val validCurrent = !requiresCurrentPassword || currentPw.isNotEmpty()
 
     OrbitDialog(
         onDismissRequest = onDismiss,
-        title = "Change Master Password",
-        subtitle = "Re-encrypts the local vault key with your new password",
+        title = if (requiresCurrentPassword) "Change Master Password" else "Set Master Password",
+        subtitle = null,
         icon = Icons.Rounded.Password,
         actions = {
             OrbitSecondaryButton(
@@ -313,19 +330,21 @@ private fun ChangeMasterPasswordDialog(
                 modifier = Modifier.weight(1f)
             )
             OrbitPrimaryButton(
-                text = "Update",
+                text = if (requiresCurrentPassword) "Update" else "Set",
                 onClick = { onConfirm(currentPw, newPw) },
-                enabled = currentPw.isNotEmpty() && newPw.length >= 8 && newPw == confirmPw,
+                enabled = validCurrent && newPw.length >= 8 && newPw == confirmPw,
                 modifier = Modifier.weight(1f)
             )
         }
     ) {
-        OrbitTextField(
-            value = currentPw,
-            onValueChange = { currentPw = it },
-            label = "Current Master Password",
-            visualTransformation = PasswordVisualTransformation()
-        )
+        if (requiresCurrentPassword) {
+            OrbitTextField(
+                value = currentPw,
+                onValueChange = { currentPw = it },
+                label = "Current Master Password",
+                visualTransformation = PasswordVisualTransformation()
+            )
+        }
         OrbitTextField(
             value = newPw,
             onValueChange = { newPw = it },

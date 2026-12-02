@@ -41,6 +41,7 @@ import com.example.feature.passwords.model.WebFormType
 import com.example.feature.passwords.ui.SaveOrUpdateCredentialDialog
 import com.example.feature.shield.ui.AddCustomRuleDialog
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -257,5 +258,55 @@ class OrbitUnifiedControlsAndModalsTest {
 
         composeRule.onNodeWithTag("more_menu_desktop_agent").performClick()
         assertTrue(toggledDesktop)
+    }
+
+    @Test
+    fun editAndActionsSpeedDialDialogs_triggerEditAndDeleteProperly() {
+        val sample = com.example.feature.browser.model.SpeedDialShortcut(
+            id = 42L,
+            title = "GitHub",
+            url = "https://github.com",
+            shortBadge = "G",
+            accentColor = androidx.compose.ui.graphics.Color(0xFF6366F1),
+            collectionIndex = 0
+        )
+        var openedEdit = false
+        var deleted = false
+
+        composeRule.setContent {
+            var showEditor by remember { mutableStateOf(false) }
+            OrbitBrowserTheme(themeMode = AppThemeMode.DARK) {
+                if (!showEditor) {
+                    com.example.feature.browser.ui.SpeedDialShortcutActionsDialog(
+                        shortcut = sample,
+                        collectionNames = listOf("Core", "Dev"),
+                        onEdit = {
+                            openedEdit = true
+                            showEditor = true
+                        },
+                        onMoveToCollection = {},
+                        onRefreshIcon = {},
+                        onDelete = { deleted = true },
+                        onDismiss = {}
+                    )
+                } else {
+                    com.example.feature.browser.ui.EditSpeedDialDialog(
+                        shortcut = sample,
+                        collectionNames = listOf("Core", "Dev"),
+                        onDismiss = { showEditor = false },
+                        onConfirm = { _, _, _ -> showEditor = false }
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("speed_dial_action_delete").assertIsDisplayed()
+        composeRule.onNodeWithTag("speed_dial_action_edit").performClick()
+        composeRule.waitForIdle()
+        assertTrue(openedEdit)
+        composeRule.onNodeWithTag("speed_dial_url_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("speed_dial_editor_confirm").performClick()
+        composeRule.waitForIdle()
+        assertFalse(deleted)
     }
 }

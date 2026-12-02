@@ -95,7 +95,7 @@ fun SandboxesScreen(
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.sandboxes_title),
-                subtitle = "${state.sandboxes.size} profiles",
+                subtitle = null,
                 onBackClick = onBack
             )
         },
@@ -147,7 +147,7 @@ fun SandboxesScreen(
                 item(key = "empty_sandboxes") {
                     OrbitEmptyState(
                         title = stringResource(R.string.sandboxes_empty_title),
-                        subtitle = stringResource(R.string.sandboxes_empty_subtitle),
+                        subtitle = null,
                         actionLabel = stringResource(R.string.sandboxes_new),
                         onActionClick = { showCreateDialog = true },
                         modifier = Modifier.padding(top = 12.dp)
@@ -192,7 +192,7 @@ fun SandboxesScreen(
     confirmClearSandbox?.let { target ->
         OrbitConfirmDialog(
             title = "Clear Session?",
-            message = "Clear cookies and site data for \"${target.name}\".",
+            message = target.name,
             confirmText = "Clear",
             isDestructive = true,
             onConfirm = {
@@ -206,7 +206,7 @@ fun SandboxesScreen(
     confirmDeleteSandbox?.let { target ->
         OrbitConfirmDialog(
             title = "Delete Sandbox?",
-            message = "Remove \"${target.name}\" and its isolated session data.",
+            message = target.name,
             confirmText = "Delete",
             isDestructive = true,
             onConfirm = {

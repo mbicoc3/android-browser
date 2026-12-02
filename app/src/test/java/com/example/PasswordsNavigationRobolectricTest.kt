@@ -38,7 +38,14 @@ class PasswordsNavigationRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("vault_setup_master_input").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("vault_setup_master_input").fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithTag("vault_toggle_master_setup_button").fetchSemanticsNodes().isNotEmpty()
+        }
+        if (composeRule.onAllNodesWithTag("vault_setup_master_input").fetchSemanticsNodes().isEmpty()) {
+            composeRule.onNodeWithTag("vault_toggle_master_setup_button").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodesWithTag("vault_setup_master_input").fetchSemanticsNodes().isNotEmpty()
+            }
         }
 
         composeRule.onNodeWithTag("vault_setup_master_input").performScrollTo().performTextInput("StrongPass123!")
@@ -113,6 +120,7 @@ class PasswordsNavigationRobolectricTest {
         composeRule.onNodeWithTag("settings_open_passwords_button").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag("vault_setup_master_input").fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithTag("vault_setup_device_auth_button").fetchSemanticsNodes().isNotEmpty() ||
                 composeRule.onAllNodesWithTag("vault_unlock_password_input").fetchSemanticsNodes().isNotEmpty()
         }
 
@@ -135,6 +143,7 @@ class PasswordsNavigationRobolectricTest {
         composeRule.onNodeWithTag("hub_module_passwords").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag("vault_setup_master_input").fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithTag("vault_setup_device_auth_button").fetchSemanticsNodes().isNotEmpty() ||
                 composeRule.onAllNodesWithTag("vault_unlock_password_input").fetchSemanticsNodes().isNotEmpty()
         }
 

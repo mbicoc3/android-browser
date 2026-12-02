@@ -127,4 +127,8 @@ class DownloadsViewModel(
     fun setDownloadWifiOnly(wifiOnly: Boolean) {
         viewModelScope.launch { repository.setDownloadWifiOnly(wifiOnly) }
     }
+
+    fun setDownloadNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setDownloadNotificationsEnabled(enabled) }
+    }
 }

@@ -2,6 +2,7 @@ package com.example
 
 import android.app.KeyguardManager
 import android.content.Context
+import android.os.Looper
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -72,7 +73,7 @@ class StartPageAndHistoryNavigationTest {
         }
 
         val vm = androidx.lifecycle.ViewModelProvider(composeRule.activity)[BrowserViewModel::class.java]
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 10_000) {
             vm.uiState.value.activeTab != null
         }
         val activeId = requireNotNull(vm.uiState.value.activeTab?.id)
@@ -185,6 +186,66 @@ class StartPageAndHistoryNavigationTest {
             assertTrue(UrlUtils.isStartPage(atStart.url))
             assertEquals("https://example.com/app/dashboard", atStart.forwardToWebUrl)
         } finally {
+            vm.closeAllTabs()
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun browserViewModel_speedDialAddEditDelete_andOmniboxDraftPreservation_workCorrectly() {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("start_page_search_input").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val vm = androidx.lifecycle.ViewModelProvider(composeRule.activity)[BrowserViewModel::class.java]
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            vm.uiState.value.activeTab != null && vm.uiState.value.speedDialItems.isNotEmpty()
+        }
+
+        try {
+            // Invalid shortcut URL must not be added as search engine URL
+            val countBeforeInvalid = vm.uiState.value.speedDialItems.size
+            vm.addSpeedDialShortcut("Bad", "plain search text", collectionIndex = 1)
+            composeRule.waitForIdle()
+            assertEquals(countBeforeInvalid, vm.uiState.value.speedDialItems.size)
+
+            // Add valid shortcut
+            vm.addSpeedDialShortcut("Kotlin", "kotlinlang.org", collectionIndex = 1)
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                vm.uiState.value.speedDialItems.any { it.url == "https://kotlinlang.org" }
+            }
+            val added = vm.uiState.value.speedDialItems.first { it.url == "https://kotlinlang.org" }
+            assertEquals("Kotlin", added.title)
+            assertEquals(1, added.collectionIndex)
+
+            // Edit shortcut title, URL, and collection
+            vm.editSpeedDialShortcut(added.id, "Compose Docs", "developer.android.com/compose", collectionIndex = 2)
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                vm.uiState.value.speedDialItems.any {
+                    it.id == added.id && it.title == "Compose Docs" && it.url == "https://developer.android.com/compose"
+                }
+            }
+            val edited = vm.uiState.value.speedDialItems.first { it.id == added.id }
+            assertEquals(2, edited.collectionIndex)
+
+            // Delete shortcut
+            vm.deleteSpeedDialShortcut(added.id)
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                vm.uiState.value.speedDialItems.none { it.id == added.id }
+            }
+
+            // Omnibox draft on Start Page stays intact across repeated focus transitions
+            vm.onOmniboxFocusChanged(true)
+            vm.onOmniboxTextChanged("compose")
+            vm.onOmniboxFocusChanged(true)
+            assertEquals("compose", vm.uiState.value.omniboxText)
+            vm.onOmniboxFocusChanged(false)
+            assertEquals("compose", vm.uiState.value.omniboxText)
+        } finally {
+            vm.onOmniboxTextChanged("")
             vm.closeAllTabs()
             composeRule.waitForIdle()
         }

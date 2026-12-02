@@ -250,6 +250,23 @@ class PasswordsViewModel(
         }
     }
 
+    fun unlockAutoVaultIfNoDeviceLock() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true, errorMessage = null) }
+            val result = localVaultRepository.unlockAutoVaultIfNoDeviceLock()
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    errorMessage = result.exceptionOrNull()?.message
+                )
+            }
+        }
+    }
+
+    fun setRequireAuthForBrowserAutofill(required: Boolean) {
+        localVaultRepository.setRequireAuthForBrowserAutofill(required)
+    }
+
     fun enableBiometricWithCipher(cipher: Cipher) {
         viewModelScope.launch {
             val result = localVaultRepository.enableBiometricWithCipher(cipher)
@@ -293,6 +310,20 @@ class PasswordsViewModel(
                     isBusy = false,
                     errorMessage = result.exceptionOrNull()?.message,
                     statusMessage = if (result.isSuccess) "Master password updated" else null
+                )
+            }
+        }
+    }
+
+    fun setMasterPasswordFromSession(newPassword: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true, errorMessage = null) }
+            val result = localVaultRepository.setMasterPasswordFromSession(newPassword.toCharArray())
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    errorMessage = result.exceptionOrNull()?.message,
+                    statusMessage = if (result.isSuccess) "Master password set" else null
                 )
             }
         }

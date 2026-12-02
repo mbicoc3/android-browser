@@ -12,10 +12,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -31,7 +29,6 @@ import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitCheckboxRow
 import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSecondaryButton
-import com.example.core.ui.components.OrbitSectionHeader
 import com.example.core.ui.components.OrbitSlider
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.theme.OrbitEmerald
@@ -211,16 +208,6 @@ fun ProtonPassTab(
                         }
                     }
 
-                    Text(
-                        text = if (status?.isInstalled == true) {
-                            "Proton Pass is installed on this device. Use Android Autofill Services to fill Proton Pass logins directly inside Orbit WebView forms."
-                        } else {
-                            "Proton Pass is not installed. You can continue using Orbit Local Vault offline, or install Proton Pass for cloud sync via Android Autofill."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OrbitBadgeChip(
                             text = if (status?.isInstalled == true) "App Installed" else "Not Installed"
@@ -277,41 +264,5 @@ fun ProtonPassTab(
                 }
             }
         }
-
-        item {
-            OrbitSectionHeader(title = "Capability Separation (Zero-Scraping)")
-        }
-
-        item {
-            OrbitSurfaceCard {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(OrbitSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Strict Provider Isolation", style = MaterialTheme.typography.titleSmall)
-                    }
-                    Text(
-                        text = "Orbit never accesses Proton Pass private storage, session cookies, or internal APIs, and never merges external items into your Local Vault.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                    CapabilityRow("Local Vault", "Full CRUD, Offline Search, Argon2id + AES-GCM, Health Audit, Portable Backup")
-                    CapabilityRow("Proton Pass", "Android Autofill Framework Hand-off Only (delegated by OS)")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CapabilityRow(provider: String, capabilities: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(provider, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Text(capabilities, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -56,7 +56,7 @@ fun ShieldScreen(
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.shield_title),
-                subtitle = stringResource(R.string.shield_subtitle),
+                subtitle = null,
                 onBackClick = onBack
             )
         },
@@ -126,7 +126,7 @@ fun ShieldScreen(
                 item {
                     OrbitSurfaceCard {
                         Text(
-                            text = "No custom rules yet. Tap + to add block (||domain^), exception (@@||domain^), or cosmetic (##.selector) rules.",
+                            text = "No custom rules",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(OrbitSpacing.md)

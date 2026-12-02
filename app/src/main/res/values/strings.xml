@@ -21,6 +21,7 @@
     <string name="action_retry">Retry</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_save">Save</string>
+    <string name="action_rename">Rename</string>
 
     <!-- Start Page -->
     <string name="start_greeting">Explore without clutter</string>
@@ -35,8 +36,10 @@
     <string name="tabs_new_incognito">Incognito</string>
     <string name="tabs_close_all">Close All</string>
     <string name="tabs_standard_section">Standard Tabs</string>
-    <string name="tabs_incognito_section">Private Tabs</string>
+    <string name="tabs_incognito_section">Private</string>
     <string name="tabs_empty_title">No open tabs</string>
+    <string name="tabs_private_empty_title">No private tabs</string>
+    <string name="tabs_search_placeholder">Filter tabs</string>
     <string name="tabs_empty_subtitle">Start a new browsing session or open a private tab.</string>
     <string name="tabs_view_card">Card View</string>
     <string name="tabs_view_list">List View</string>
@@ -46,6 +49,13 @@
     <string name="tabs_badge_active">Active</string>
     <string name="tabs_default_title">Start Page</string>
     <string name="tabs_start_host">orbit://start</string>
+    <string name="tabs_select">Select</string>
+    <string name="tabs_select_all">Select All</string>
+    <string name="tabs_selected_count">%1$d selected</string>
+    <string name="tabs_move_group">Move to Group</string>
+    <string name="tabs_move_single_title">Move Tab</string>
+    <string name="tabs_move_batch_title">Move %1$d Tabs</string>
+    <string name="tabs_ungroup">Ungroup</string>
 
     <!-- Bookmarks -->
     <string name="bookmarks_title">Bookmarks</string>
@@ -158,6 +168,9 @@
     <!-- Multipurpose URL Bar & Direct Image Inspector -->
     <string name="omnibox_image_badge_desc">Direct image dimensions</string>
     <string name="omnibox_action_paste_go">Paste &amp; Go</string>
+    <string name="omnibox_action_paste_search">Paste &amp; Search</string>
+    <string name="omnibox_action_edit_url">Edit URL</string>
+    <string name="omnibox_action_go">Go</string>
     <string name="omnibox_action_copy_url">Copy URL</string>
     <string name="omnibox_action_download">Download</string>
     <string name="omnibox_action_share">Share</string>
@@ -208,8 +221,13 @@
     <string name="msg_save_offline_failed">Could not save this webpage offline</string>
 
     <!-- Speed Dial Collections & Gestures -->
+    <string name="shortcut_add_title">Add Shortcut</string>
+    <string name="shortcut_edit_title">Edit Shortcut</string>
+    <string name="shortcut_actions_edit">Edit</string>
+    <string name="shortcut_actions_refresh_short">Refresh Icon</string>
     <string name="shortcut_actions_move_to">Move to Collection</string>
     <string name="shortcut_actions_refresh_icon">Refresh Website Icon</string>
+    <string name="shortcut_invalid_url">Enter a valid website URL (e.g. github.com)</string>
     <string name="shortcut_collection_empty">Tap + to add shortcuts or long-press any shortcut to move it here.</string>
     <string name="shortcut_rename_collection">Rename Collection</string>
     <string name="gestures_title">Quick Touch Gestures</string>
@@ -243,8 +261,18 @@
     <string name="collections_action_source_page">Source Page</string>
     <string name="collections_collect_image">Collect Image</string>
     <string name="collections_collect_action">Collect</string>
+    <string name="collections_deep_scrape">Deep Scrape</string>
+    <string name="collections_start_scrape">Scrape</string>
+    <string name="collections_scrape_page">Scrape Page Images</string>
+    <string name="collections_field_source_url">Page or Image URL</string>
+    <string name="collections_select_all">All</string>
+    <string name="collections_select_none">None</string>
+    <string name="collections_save_selected">Save (%1$d)</string>
+    <string name="collections_move_to">Move to Collection</string>
+    <string name="collections_retry">Retry</string>
     <string name="collections_download_started">Download queued</string>
     <string name="ctx_collect_image">Save to Collection</string>
+    <string name="ctx_scrape_images">Scrape Images</string>
     <string name="ctx_collect_image_subtitle">Collect image URL with thumbnail preview</string>
     <string name="msg_collected_image">Saved to Image Collections</string>
 
@@ -254,4 +282,42 @@
     <string name="js_dialog_prompt_title">Input Required</string>
     <string name="js_dialog_ok">OK</string>
     <string name="js_dialog_prompt_placeholder">Enter value</string>
+    <string name="settings_hide_bars_on_scroll">Scroll to Hide URL &amp; Control Bar</string>
+
+    <!-- Session Snapshots -->
+    <string name="snapshots_title">Snapshots</string>
+    <string name="snapshots_save_current">Save Snapshot</string>
+    <string name="snapshots_search">Filter snapshots</string>
+    <string name="snapshots_empty_title">No snapshots saved</string>
+    <string name="snapshots_clear_all">Clear All</string>
+    <string name="snapshots_clear_all_title">Clear All Snapshots?</string>
+    <string name="snapshots_field_name">Snapshot Name</string>
+    <string name="snapshots_rename_title">Rename Snapshot</string>
+    <string name="snapshots_restore_replace">Replace</string>
+    <string name="snapshots_restore_merge">Merge</string>
+    <string name="snapshots_update_current">Update with Current Tabs</string>
+    <string name="snapshots_tabs_badge">%1$d tabs</string>
+    <string name="snapshots_groups_badge">%1$d groups</string>
+    <string name="snapshots_saved_msg">Session snapshot saved</string>
+    <string name="snapshots_updated_msg">Snapshot updated</string>
+
+    <!-- Notifications -->
+    <string name="settings_notifications">Notifications</string>
+    <string name="notifications_system_status">System Permission</string>
+    <string name="notifications_status_allowed">Allowed</string>
+    <string name="notifications_status_blocked">Blocked</string>
+    <string name="notifications_allow_action">Allow Permission</string>
+    <string name="notifications_system_settings">System Settings</string>
+    <string name="notifications_test_action">Test</string>
+    <string name="notifications_master_toggle">Enable Notifications</string>
+    <string name="notifications_downloads_toggle">Download Alerts</string>
+    <string name="notifications_private_downloads_toggle">Private Tab Download Alerts</string>
+    <string name="notifications_test_title">Orbit Browser</string>
+    <string name="notifications_test_body">Notifications active</string>
+    <string name="notifications_download_done_title">Download Complete</string>
+    <string name="notifications_download_failed_title">Download Failed</string>
+    <string name="notifications_private_download_done">Private download complete</string>
+    <string name="notifications_private_download_failed">Private download failed</string>
+    <string name="notifications_channel_downloads">Downloads</string>
+    <string name="notifications_channel_general">Browser Alerts</string>
 </resources>

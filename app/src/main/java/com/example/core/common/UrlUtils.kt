@@ -67,16 +67,45 @@ object UrlUtils {
             return trimmed
         }
 
-        val looksLikeDomain = !trimmed.contains(" ") &&
-            (trimmed.contains(".") || trimmed.startsWith("localhost", ignoreCase = true)) &&
-            Patterns.WEB_URL.matcher("https://$trimmed").matches()
-
-        return if (looksLikeDomain) {
+        return if (looksLikeDirectUrl(trimmed)) {
             "https://$trimmed"
         } else {
             val encoded = URLEncoder.encode(trimmed, StandardCharsets.UTF_8.name())
             searchEngine.searchTemplate.replace("%s", encoded)
         }
+    }
+
+    /**
+     * Validates and normalizes a user-entered shortcut destination into an HTTP(S) URL.
+     * Returns null when the input is blank, contains spaces, uses unsupported schemes,
+     * or looks like plain search text / numeric decimals rather than a valid host.
+     */
+    fun normalizeShortcutUrl(rawInput: String): String? {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return null
+        if (trimmed.equals(START_PAGE_URL, ignoreCase = true) ||
+            trimmed.equals("about:blank", ignoreCase = true)
+        ) {
+            return null
+        }
+        if (trimmed.any { it.isWhitespace() }) return null
+
+        val lower = trimmed.lowercase()
+        if (lower.startsWith("http://") || lower.startsWith("https://")) {
+            val schemeLen = if (lower.startsWith("http://")) 7 else 8
+            val normalizedScheme = if (lower.startsWith("http://")) "http://" else "https://"
+            val rest = trimmed.substring(schemeLen)
+            return if (isValidWebHostAndPath(rest)) normalizedScheme + rest else null
+        }
+        if (trimmed.contains("://") ||
+            lower.startsWith("javascript:") ||
+            lower.startsWith("data:") ||
+            lower.startsWith("mailto:") ||
+            lower.startsWith("about:")
+        ) {
+            return null
+        }
+        return if (isValidWebHostAndPath(trimmed)) "https://$trimmed" else null
     }
 
     fun extractHost(url: String?): String {
@@ -142,16 +171,66 @@ object UrlUtils {
 
     fun looksLikeDirectUrl(rawInput: String): Boolean {
         val trimmed = rawInput.trim()
-        if (trimmed.isEmpty() || trimmed.contains(" ")) return false
-        if (trimmed.startsWith("http://", ignoreCase = true) ||
-            trimmed.startsWith("https://", ignoreCase = true) ||
-            trimmed.startsWith("file://", ignoreCase = true) ||
-            trimmed.startsWith("orbit://", ignoreCase = true)
-        ) {
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return false
+        val lower = trimmed.lowercase()
+        if (lower.startsWith("http://") || lower.startsWith("https://")) {
+            val schemeLen = if (lower.startsWith("http://")) 7 else 8
+            return isValidWebHostAndPath(trimmed.substring(schemeLen))
+        }
+        if (lower.startsWith("file://") || lower.startsWith("orbit://")) {
             return true
         }
-        return (trimmed.contains(".") || trimmed.startsWith("localhost", ignoreCase = true)) &&
-            Patterns.WEB_URL.matcher("https://$trimmed").matches()
+        return isValidWebHostAndPath(trimmed)
+    }
+
+    private fun isValidWebHostAndPath(hostAndPath: String): Boolean {
+        if (hostAndPath.isBlank()) return false
+        val authority = hostAndPath.substringBefore('/').substringBefore('?').substringBefore('#')
+        if (authority.isBlank()) return false
+
+        if (authority.startsWith("[")) {
+            val endBracket = authority.indexOf(']')
+            if (endBracket <= 1) return false
+            val ipv6 = authority.substring(1, endBracket)
+            if (!ipv6.contains(':')) return false
+            val portPart = authority.substring(endBracket + 1)
+            return portPart.isEmpty() ||
+                (portPart.startsWith(':') && portPart.substring(1).toIntOrNull() in 1..65535)
+        }
+
+        val colonCount = authority.count { it == ':' }
+        if (colonCount > 1) return false
+        val host = if (colonCount == 1) authority.substringBefore(':') else authority
+        if (colonCount == 1) {
+            val port = authority.substringAfter(':').toIntOrNull() ?: return false
+            if (port !in 1..65535) return false
+        }
+
+        if (host.equals("localhost", ignoreCase = true)) return true
+        if (isIpv4Host(host)) return true
+
+        if (!host.contains('.') || host.startsWith('.') || host.endsWith('.')) return false
+        val labels = host.split('.')
+        if (labels.any { label ->
+                label.isEmpty() ||
+                    label.length > 63 ||
+                    label.startsWith('-') ||
+                    label.endsWith('-') ||
+                    !label.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }
+            }
+        ) {
+            return false
+        }
+        val tld = labels.last()
+        return tld.length >= 2 && tld.any { it in 'a'..'z' || it in 'A'..'Z' }
+    }
+
+    private fun isIpv4Host(host: String): Boolean {
+        val parts = host.split('.')
+        if (parts.size != 4) return false
+        return parts.all { part ->
+            part.isNotEmpty() && part.all { it.isDigit() } && (part.toIntOrNull() in 0..255)
+        }
     }
 
     fun isLikelyDirectImageUrl(url: String?): Boolean {

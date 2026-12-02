@@ -12,6 +12,7 @@ import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -23,6 +24,8 @@ import kotlin.math.roundToInt
 class FaviconExtractor(
     private val okHttpClient: OkHttpClient
 ) {
+    private val fileWriteLocks = ConcurrentHashMap<String, Any>()
+
     fun getCachedIconPathIfValid(context: Context, pageUrl: String): String? {
         val file = iconFileForUrl(context, pageUrl) ?: return null
         return file.absolutePath.takeIf { file.exists() && file.length() > 100L }
@@ -59,7 +62,11 @@ class FaviconExtractor(
                 val parsed = FaviconHtmlParser.parseHtml(html, htmlUrl)
                 addAll(parsed.iconCandidates)
                 manifestUrls.addAll(parsed.manifestUrls)
-                if (parsed.iconCandidates.isNotEmpty()) break
+                val hasRasterCandidate = parsed.iconCandidates.any { candidate ->
+                    val lower = candidate.url.substringBefore('?').lowercase()
+                    !lower.endsWith(".svg") && !lower.startsWith("data:image/svg+xml")
+                }
+                if (hasRasterCandidate) break
             }
         }
 
@@ -123,9 +130,10 @@ class FaviconExtractor(
         bitmap: Bitmap
     ): String? = withContext(Dispatchers.IO) {
         if (bitmap.isRecycled || bitmap.width < 16 || bitmap.height < 16) return@withContext null
+        if (!hasVisiblePixels(bitmap)) return@withContext null
         val targetFile = iconFileForUrl(context, pageUrl) ?: return@withContext null
-        // Preserve already-saved higher-res icon unless the new live icon is crisp (>= 32px)
-        if (targetFile.exists() && targetFile.length() > 400L && bitmap.width < 32) {
+        // Preserve already-saved crisp cached icon unless the live WebView icon is high resolution
+        if (targetFile.exists() && targetFile.length() > 400L && bitmap.width < 64) {
             return@withContext targetFile.absolutePath
         }
         if (saveBitmapToFile(bitmap, targetFile)) targetFile.absolutePath else null
@@ -153,7 +161,7 @@ class FaviconExtractor(
             BitmapFactory.decodeByteArray(decodeBytes, 0, decodeBytes.size)
         }.getOrNull() ?: return null
 
-        if (bitmap.width < 12 || bitmap.height < 12) {
+        if (bitmap.width < 12 || bitmap.height < 12 || !hasVisiblePixels(bitmap)) {
             bitmap.recycle()
             return null
         }
@@ -176,7 +184,28 @@ class FaviconExtractor(
         val decodeBytes = FaviconHtmlParser.extractLargestIcoImageBytes(raw)
         return runCatching {
             BitmapFactory.decodeByteArray(decodeBytes, 0, decodeBytes.size)
-        }.getOrNull()?.takeIf { it.width >= 12 && it.height >= 12 }
+        }.getOrNull()?.takeIf { decoded ->
+            val ok = decoded.width >= 12 && decoded.height >= 12 && hasVisiblePixels(decoded)
+            if (!ok) decoded.recycle()
+            ok
+        }
+    }
+
+    private fun hasVisiblePixels(bitmap: Bitmap): Boolean {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return false
+        val stepX = (bitmap.width / 8).coerceAtLeast(1)
+        val stepY = (bitmap.height / 8).coerceAtLeast(1)
+        var y = 0
+        while (y < bitmap.height) {
+            var x = 0
+            while (x < bitmap.width) {
+                val alpha = (bitmap.getPixel(x, y) ushr 24) and 0xFF
+                if (alpha > 16) return true
+                x += stepX
+            }
+            y += stepY
+        }
+        return false
     }
 
     private fun fetchTextDocument(url: String, maxChars: Int): String? {
@@ -222,44 +251,63 @@ class FaviconExtractor(
     }
 
     private fun saveBitmapToFile(source: Bitmap, outFile: File): Boolean {
-        return runCatching {
-            outFile.parentFile?.mkdirs()
-            val maxDim = max(source.width, source.height)
-            val normalized = if (maxDim > TARGET_ICON_SIZE) {
-                val scale = TARGET_ICON_SIZE.toFloat() / maxDim.toFloat()
-                val w = (source.width * scale).roundToInt().coerceAtLeast(1)
-                val h = (source.height * scale).roundToInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(source, w, h, true)
-            } else {
-                source
+        val lock = fileWriteLocks.computeIfAbsent(outFile.absolutePath) { Any() }
+        synchronized(lock) {
+            var temp: File? = null
+            return runCatching {
+                outFile.parentFile?.mkdirs()
+                val maxDim = max(source.width, source.height)
+                val normalized = if (maxDim > TARGET_ICON_SIZE) {
+                    val scale = TARGET_ICON_SIZE.toFloat() / maxDim.toFloat()
+                    val w = (source.width * scale).roundToInt().coerceAtLeast(1)
+                    val h = (source.height * scale).roundToInt().coerceAtLeast(1)
+                    Bitmap.createScaledBitmap(source, w, h, true)
+                } else {
+                    source
+                }
+                val candidateTemp = File(outFile.parentFile, "${outFile.name}.${System.nanoTime()}.tmp")
+                temp = candidateTemp
+                val compressed = FileOutputStream(candidateTemp).use { fos ->
+                    normalized.compress(Bitmap.CompressFormat.PNG, 92, fos)
+                }
+                if (normalized !== source) {
+                    normalized.recycle()
+                }
+                if (!compressed || !candidateTemp.exists() || candidateTemp.length() <= 100L) {
+                    candidateTemp.delete()
+                    return@runCatching false
+                }
+                if (candidateTemp.renameTo(outFile)) {
+                    true
+                } else {
+                    if (outFile.exists()) outFile.delete()
+                    candidateTemp.renameTo(outFile)
+                }
+            }.getOrElse {
+                temp?.delete()
+                false
             }
-            val temp = File(outFile.parentFile, "${outFile.name}.tmp")
-            FileOutputStream(temp).use { fos ->
-                normalized.compress(Bitmap.CompressFormat.PNG, 92, fos)
-            }
-            if (normalized !== source) {
-                normalized.recycle()
-            }
-            if (outFile.exists()) outFile.delete()
-            temp.renameTo(outFile)
-        }.getOrDefault(false)
+        }
     }
 
-    private fun iconFileForUrl(context: Context, pageUrl: String): File? {
-        val host = UrlUtils.extractHost(pageUrl).trim().lowercase()
-        if (host.isBlank()) return null
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(host.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-            .take(24)
-        val dir = File(context.filesDir, "shortcut_icons")
-        return File(dir, "$digest.png")
-    }
+    private fun iconFileForUrl(context: Context, pageUrl: String): File? =
+        cachedIconFileForUrl(context, pageUrl)
 
     companion object {
         private const val TARGET_ICON_SIZE = 128
         private const val MAX_ICON_BYTES = 1_500_000
         private const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+        fun cachedIconFileForUrl(context: Context, pageUrl: String): File? {
+            val host = UrlUtils.extractHost(pageUrl).trim().lowercase()
+            if (host.isBlank()) return null
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(host.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+                .take(24)
+            val dir = File(context.filesDir, "shortcut_icons")
+            return File(dir, "$digest.png")
+        }
     }
 }

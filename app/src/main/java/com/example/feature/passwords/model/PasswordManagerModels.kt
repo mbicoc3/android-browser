@@ -64,6 +64,8 @@ data class VaultSecuritySettings(
     val lockOnBackground: Boolean = true,
     val clipboardClearSeconds: Int = VaultMetadataEntity.DEFAULT_CLIPBOARD_CLEAR_SEC,
     val allowHttpAutofill: Boolean = false,
+    val requireAuthForBrowserAutofill: Boolean = false,
+    val autoVaultWithoutMaster: Boolean = false,
     val neverSaveDomains: List<String> = emptyList()
 )
 

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -86,7 +84,7 @@ fun VaultGateScreen(
         topBar = {
             OrbitTopBar(
                 title = "Password Manager",
-                subtitle = "Argon2id + AES-256-GCM Local Vault",
+                subtitle = null,
                 onBackClick = onBack
             )
         }
@@ -115,7 +113,7 @@ fun VaultGateScreen(
                             biometricHelper.authenticate(
                                 activity = act,
                                 title = "Protect Vault with Phone Lock",
-                                subtitle = "Use your phone PIN, pattern, password, fingerprint, or face",
+                                subtitle = "",
                                 negativeButtonText = "Cancel",
                                 cipher = cipher,
                                 onSuccess = { unlockedCipher ->
@@ -137,14 +135,18 @@ fun VaultGateScreen(
                             val useDeviceGate = biometricHelper.hasDeviceGateKey()
                             val cipher = if (useDeviceGate) null else viewModel.prepareBiometricUnlockCipher()
                             if (cipher == null && !useDeviceGate) {
-                                viewModel.reportError("Phone lock / biometric key invalidated. Unlock using Master Password or reset vault.")
+                                viewModel.reportError("Phone lock verification failed")
                                 return@VaultLockedCard
                             }
                             biometricHelper.authenticate(
                                 activity = act,
-                                title = "Unlock Orbit Password Vault",
-                                subtitle = "Use your fingerprint, face, PIN, pattern, or phone password",
-                                negativeButtonText = "Use Master Password",
+                                title = "Unlock Password Vault",
+                                subtitle = "",
+                                negativeButtonText = if (uiState.settings.autoVaultWithoutMaster) {
+                                    "Cancel"
+                                } else {
+                                    "Use Master Password"
+                                },
                                 cipher = cipher,
                                 onSuccess = { unlockedCipher ->
                                     if (unlockedCipher != null) {
@@ -156,6 +158,7 @@ fun VaultGateScreen(
                                 onError = { msg -> viewModel.reportError(msg) }
                             )
                         },
+                        onUnlockAutoDevice = { viewModel.unlockAutoVaultIfNoDeviceLock() },
                         onResetVault = { viewModel.resetVault() }
                     )
                 }
@@ -176,6 +179,7 @@ private fun VaultOnboardingCard(
     var masterPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    var showMasterSetup by remember(canUseDeviceAuth) { mutableStateOf(!canUseDeviceAuth) }
 
     val strength = remember(masterPassword) { PasswordGenerator.evaluateStrength(masterPassword) }
     val mismatch = confirmPassword.isNotEmpty() && masterPassword != confirmPassword
@@ -203,139 +207,95 @@ private fun VaultOnboardingCard(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(28.dp)
                 )
-                Column {
-                    Text("Set Up Local Vault", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "Zero-cloud · Offline-first encrypted storage",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text("Set Up Local Vault", style = MaterialTheme.typography.titleLarge)
             }
 
             if (canUseDeviceAuth) {
-                OrbitSurfaceCard {
-                    Column(
-                        modifier = Modifier.padding(OrbitSpacing.md),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text("Quick Phone Lock Setup", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            text = "Use your phone's screen lock (Fingerprint, Face, PIN, Pattern, or Password) to lock and unlock the vault.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OrbitPrimaryButton(
-                            text = "Use Phone Lock & Biometrics",
-                            icon = Icons.Rounded.Fingerprint,
-                            enabled = !isBusy,
-                            onClick = onSetupWithDeviceAuth,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("vault_setup_device_auth_button")
-                        )
-                    }
-                }
+                OrbitPrimaryButton(
+                    text = "Use Phone Lock & Biometrics",
+                    icon = Icons.Rounded.Fingerprint,
+                    enabled = !isBusy,
+                    onClick = onSetupWithDeviceAuth,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("vault_setup_device_auth_button")
+                )
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(vertical = 2.dp)
-                ) {
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                    Text(
-                        "OR MASTER PASSWORD",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                }
-            } else {
-                OrbitSurfaceCard {
-                    Row(
-                        modifier = Modifier.padding(OrbitSpacing.sm),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "Your Master Password is never stored or uploaded anywhere. If you forget it without an encrypted backup file, vault data cannot be recovered.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                OrbitGhostButton(
+                    text = if (showMasterSetup) "Hide Master Password" else "Use Master Password",
+                    onClick = { showMasterSetup = !showMasterSetup },
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .testTag("vault_toggle_master_setup_button")
+                )
             }
 
-            OrbitTextField(
-                value = masterPassword,
-                onValueChange = { masterPassword = it },
-                label = "Master Password (min 8 characters)",
-                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
-                trailingIcon = {
-                    IconButton(onClick = { showPassword = !showPassword }) {
-                        Icon(
-                            imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                            contentDescription = "Toggle visibility"
-                        )
-                    }
-                },
-                modifier = Modifier.testTag("vault_setup_master_input")
-            )
-
-            if (masterPassword.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LinearProgressIndicator(
-                        progress = { strength.strength.scorePercent / 100f },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = when (strength.strength) {
-                            PasswordStrength.WEAK -> MaterialTheme.colorScheme.error
-                            PasswordStrength.FAIR -> MaterialTheme.colorScheme.tertiary
-                            PasswordStrength.GOOD -> MaterialTheme.colorScheme.primary
-                            PasswordStrength.STRONG -> OrbitEmerald
+            if (showMasterSetup) {
+                OrbitTextField(
+                    value = masterPassword,
+                    onValueChange = { masterPassword = it },
+                    label = "Master Password (min 8 chars)",
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
+                    trailingIcon = {
+                        IconButton(onClick = { showPassword = !showPassword }) {
+                            Icon(
+                                imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = "Toggle visibility"
+                            )
                         }
-                    )
-                    Text(
-                        text = "Strength: ${strength.strength.label} (${strength.entropyBits} bits)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+                    },
+                    modifier = Modifier.testTag("vault_setup_master_input")
+                )
 
-            OrbitTextField(
-                value = confirmPassword,
-                onValueChange = { confirmPassword = it },
-                label = "Confirm Master Password",
-                isError = mismatch,
-                supportingText = if (mismatch) {
-                    { Text("Passwords do not match") }
-                } else null,
-                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (canCreate) onCreateVault(masterPassword) }),
-                modifier = Modifier.testTag("vault_setup_confirm_input")
-            )
+                if (masterPassword.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LinearProgressIndicator(
+                            progress = { strength.strength.scorePercent / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = when (strength.strength) {
+                                PasswordStrength.WEAK -> MaterialTheme.colorScheme.error
+                                PasswordStrength.FAIR -> MaterialTheme.colorScheme.tertiary
+                                PasswordStrength.GOOD -> MaterialTheme.colorScheme.primary
+                                PasswordStrength.STRONG -> OrbitEmerald
+                            }
+                        )
+                        Text(
+                            text = "${strength.strength.label} (${strength.entropyBits} bits)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                OrbitTextField(
+                    value = confirmPassword,
+                    onValueChange = { confirmPassword = it },
+                    label = "Confirm Master Password",
+                    isError = mismatch,
+                    supportingText = if (mismatch) {
+                        { Text("Passwords do not match") }
+                    } else null,
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (canCreate) onCreateVault(masterPassword) }),
+                    modifier = Modifier.testTag("vault_setup_confirm_input")
+                )
+
+                OrbitPrimaryButton(
+                    text = "Create Encrypted Vault",
+                    onClick = { onCreateVault(masterPassword) },
+                    enabled = canCreate,
+                    isLoading = isBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("vault_setup_create_button")
+                )
+            }
 
             errorMessage?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-
-            OrbitPrimaryButton(
-                text = "Create Encrypted Vault",
-                onClick = { onCreateVault(masterPassword) },
-                enabled = canCreate,
-                isLoading = isBusy,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("vault_setup_create_button")
-            )
         }
     }
 }
@@ -346,8 +306,11 @@ private fun VaultLockedCard(
     canUseBiometric: Boolean,
     onUnlockPassword: (String) -> Unit,
     onUnlockBiometric: () -> Unit,
+    onUnlockAutoDevice: () -> Unit,
     onResetVault: () -> Unit
 ) {
+    val hasMasterPassword = !uiState.settings.autoVaultWithoutMaster
+    val isUnsecuredAutoVault = !canUseBiometric && uiState.settings.autoVaultWithoutMaster
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var showResetStep1 by remember { mutableStateOf(false) }
@@ -394,12 +357,6 @@ private fun VaultLockedCard(
             }
 
             if (canUseBiometric) {
-                Text(
-                    text = "Verify with your phone's Fingerprint, Face, PIN, Pattern, or Password to decrypt stored credentials.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
                 OrbitPrimaryButton(
                     text = "Unlock with Phone Lock / Biometrics",
                     icon = Icons.Rounded.Fingerprint,
@@ -410,76 +367,88 @@ private fun VaultLockedCard(
                         .testTag("vault_biometric_unlock_button")
                 )
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(vertical = 2.dp)
-                ) {
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                    Text(
-                        "OR MASTER PASSWORD",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                if (hasMasterPassword) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(vertical = 2.dp)
+                    ) {
+                        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        Text(
+                            "OR MASTER PASSWORD",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                    }
+                }
+            } else if (isUnsecuredAutoVault) {
+                OrbitPrimaryButton(
+                    text = "Open Password Vault",
+                    onClick = onUnlockAutoDevice,
+                    enabled = !uiState.isBusy,
+                    isLoading = uiState.isBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("vault_open_auto_button")
+                )
+            }
+
+            if (hasMasterPassword) {
+                OrbitTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = "Master Password",
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onDone = { if (password.isNotEmpty() && !uiState.isBusy) onUnlockPassword(password) }
+                    ),
+                    trailingIcon = {
+                        IconButton(onClick = { showPassword = !showPassword }) {
+                            Icon(
+                                imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = "Toggle password"
+                            )
+                        }
+                    },
+                    modifier = Modifier.testTag("vault_unlock_password_input")
+                )
+
+                uiState.errorMessage?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+
+                if (canUseBiometric) {
+                    OrbitSecondaryButton(
+                        text = "Unlock with Master Password",
+                        onClick = { onUnlockPassword(password) },
+                        enabled = password.isNotEmpty() && !uiState.isBusy,
+                        isLoading = uiState.isBusy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("vault_unlock_button")
                     )
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                } else {
+                    OrbitPrimaryButton(
+                        text = "Unlock Vault",
+                        onClick = { onUnlockPassword(password) },
+                        enabled = password.isNotEmpty() && !uiState.isBusy,
+                        isLoading = uiState.isBusy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("vault_unlock_button")
+                    )
                 }
             } else {
-                Text(
-                    text = "Enter your Master Password to decrypt stored credentials in memory.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            OrbitTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = "Master Password",
-                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = { if (password.isNotEmpty() && !uiState.isBusy) onUnlockPassword(password) }
-                ),
-                trailingIcon = {
-                    IconButton(onClick = { showPassword = !showPassword }) {
-                        Icon(
-                            imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                            contentDescription = "Toggle password"
-                        )
-                    }
-                },
-                modifier = Modifier.testTag("vault_unlock_password_input")
-            )
-
-            uiState.errorMessage?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-
-            if (canUseBiometric) {
-                OrbitSecondaryButton(
-                    text = "Unlock with Master Password",
-                    onClick = { onUnlockPassword(password) },
-                    enabled = password.isNotEmpty() && !uiState.isBusy,
-                    isLoading = uiState.isBusy,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("vault_unlock_button")
-                )
-            } else {
-                OrbitPrimaryButton(
-                    text = "Unlock Vault",
-                    onClick = { onUnlockPassword(password) },
-                    enabled = password.isNotEmpty() && !uiState.isBusy,
-                    isLoading = uiState.isBusy,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("vault_unlock_button")
-                )
+                uiState.errorMessage?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
             }
 
             Spacer(modifier = Modifier.height(2.dp))
             OrbitGhostButton(
-                text = "Forgot Master Password? Reset Vault",
+                text = "Reset Vault",
                 isDestructive = true,
                 onClick = {
                     resetAcknowledge = false
@@ -494,11 +463,11 @@ private fun VaultLockedCard(
 
     if (showResetStep1) {
         OrbitConfirmDialog(
-            title = "Reset & Wipe Local Vault?",
-            message = "Because Orbit cannot recover forgotten Master Passwords, resetting the vault permanently deletes all saved logins, folders, and password history from this device.",
+            title = "Reset Local Vault?",
+            message = "Delete all saved logins and folders from this device?",
             confirmText = "Wipe Vault",
             dismissText = "Cancel",
-            acknowledgeText = "I understand all encrypted vault entries will be permanently erased.",
+            acknowledgeText = "Confirm permanent deletion",
             acknowledged = resetAcknowledge,
             onAcknowledgedChange = { resetAcknowledge = it },
             onConfirm = {

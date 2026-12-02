@@ -36,6 +36,8 @@ import com.example.feature.settings.ui.SettingsScreen
 import com.example.feature.settings.viewmodel.SettingsViewModel
 import com.example.feature.shield.ui.ShieldScreen
 import com.example.feature.shield.viewmodel.ShieldViewModel
+import com.example.feature.snapshots.ui.SessionSnapshotsScreen
+import com.example.feature.snapshots.viewmodel.SessionSnapshotsViewModel
 import com.example.feature.sitedata.ui.SiteDataScreen
 import com.example.feature.sitedata.viewmodel.SiteDataViewModel
 import com.example.feature.tabs.ui.TabsScreen
@@ -106,7 +108,7 @@ fun OrbitNavHost(
                         container.downloadRepository.setConfirmBeforeDownload(enabled)
                     }
                 },
-                onEnqueueDownload = { url, fileName, mimeType, chunkCount, folderUri, folderLabel, wifiOnly ->
+                onEnqueueDownload = { url, fileName, mimeType, chunkCount, folderUri, folderLabel, wifiOnly, isPrivateTab ->
                     coroutineScope.launch {
                         container.downloadRepository.enqueueDownload(
                             url = url,
@@ -115,9 +117,13 @@ fun OrbitNavHost(
                             chunkCountOverride = chunkCount,
                             targetFolderUriOverride = folderUri,
                             targetFolderLabelOverride = folderLabel,
-                            wifiOnlyOverride = wifiOnly
+                            wifiOnlyOverride = wifiOnly,
+                            isPrivateTab = isPrivateTab
                         )
                     }
+                },
+                onScrapeImages = { targetUrl ->
+                    navController.navigate(BrowserRoutes.imageCollectionsRoute(targetUrl))
                 },
                 onNavigateToRoute = { route -> navController.navigate(route) },
                 onOpenTabs = { navController.navigate(BrowserRoutes.TABS) }
@@ -125,7 +131,9 @@ fun OrbitNavHost(
         }
 
         composable(BrowserRoutes.TABS) {
-            val (tabs, activeTabId) = tabsStateProvider()
+            val browserState by browserViewModel.uiState.collectAsStateWithLifecycle()
+            val tabs = browserState.tabs.ifEmpty { tabsStateProvider().first }
+            val activeTabId = browserState.activeTabId.ifBlank { tabsStateProvider().second }
             TabsScreen(
                 tabs = tabs,
                 activeTabId = activeTabId,
@@ -147,6 +155,7 @@ fun OrbitNavHost(
                     navController.popBackStack()
                 },
                 onCloseTab = browserViewModel::closeTab,
+                onCloseTabs = browserViewModel::closeTabs,
                 onNewTab = { isIncognito ->
                     browserViewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito)
                     navController.popBackStack()
@@ -156,6 +165,23 @@ fun OrbitNavHost(
                     navController.popBackStack()
                 },
                 onOpenSandboxes = { navController.navigate(BrowserRoutes.SANDBOXES) },
+                onOpenSnapshots = { navController.navigate(BrowserRoutes.SESSION_SNAPSHOTS) },
+                tabGroups = browserState.tabGroups,
+                onNewTabInGroup = { groupId, isIncognito ->
+                    browserViewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito, groupId = groupId)
+                    navController.popBackStack()
+                },
+                onCreateGroupForTab = browserViewModel::createGroupForTab,
+                onCreateGroupForTabs = browserViewModel::createGroupForTabs,
+                onAssignTabToGroup = browserViewModel::assignTabToGroup,
+                onAssignTabsToGroup = browserViewModel::assignTabsToGroup,
+                onRemoveTabFromGroup = browserViewModel::removeTabFromGroup,
+                onRemoveTabsFromGroups = browserViewModel::removeTabsFromGroups,
+                onRenameRecolorGroup = browserViewModel::renameAndRecolorGroup,
+                onToggleGroupCollapsed = browserViewModel::toggleGroupCollapsed,
+                onUngroupTabs = browserViewModel::ungroupAllInGroup,
+                onCloseGroup = browserViewModel::closeGroupAndTabs,
+                onAutoGroupTabs = browserViewModel::autoGroupTabsByDomain,
                 onBack = { navController.popBackStack() }
             )
         }
@@ -172,8 +198,40 @@ fun OrbitNavHost(
             )
         }
 
-        composable(BrowserRoutes.IMAGE_COLLECTIONS) {
-            val vm: ImageCollectionsViewModel = viewModel(factory = container.imageCollectionsViewModelFactory())
+        composable(BrowserRoutes.SESSION_SNAPSHOTS) {
+            val vm: SessionSnapshotsViewModel = viewModel(factory = container.sessionSnapshotsViewModelFactory())
+            val browserState by browserViewModel.uiState.collectAsStateWithLifecycle()
+            SessionSnapshotsScreen(
+                viewModel = vm,
+                liveTabs = browserState.tabs,
+                liveGroups = browserState.tabGroups,
+                liveActiveTabId = browserState.activeTabId,
+                onRestoreSnapshot = { snapshot, replaceCurrent ->
+                    browserViewModel.restoreSessionSnapshot(snapshot, replaceCurrent)
+                    navController.popBackStack(BrowserRoutes.BROWSER, inclusive = false)
+                },
+                onOpenSingleUrl = { url ->
+                    browserViewModel.openUrlInNewTab(url, isIncognito = false)
+                    navController.popBackStack(BrowserRoutes.BROWSER, inclusive = false)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = BrowserRoutes.IMAGE_COLLECTIONS_PATTERN,
+            arguments = listOf(
+                navArgument("scrapeUrl") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { backStackEntry ->
+            val scrapeUrlArg = backStackEntry.arguments?.getString("scrapeUrl")
+            val vm: ImageCollectionsViewModel = viewModel(
+                factory = container.imageCollectionsViewModelFactory(scrapeUrlArg)
+            )
             ImageCollectionsScreen(
                 viewModel = vm,
                 onOpenUrl = { url ->

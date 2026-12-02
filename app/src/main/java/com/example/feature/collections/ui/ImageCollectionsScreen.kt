@@ -1,5 +1,9 @@
 package com.example.feature.collections.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,10 +20,16 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -53,8 +64,10 @@ import com.example.core.ui.components.OrbitFloatingActionButton
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTopBar
+import com.example.core.ui.components.rememberOrbitSurfacePalette
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.browser.ui.copyTextToClipboard
+import com.example.feature.collections.model.CollectionScrapeState
 import com.example.feature.collections.viewmodel.ImageCollectionsViewModel
 import kotlinx.coroutines.launch
 
@@ -66,42 +79,99 @@ fun ImageCollectionsScreen(
     onBack: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val scrapeState by viewModel.scrapeState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var showAddDialog by remember { mutableStateOf(false) }
+    var showManualScrapeSheet by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
+    var showBulkMoveDialog by remember { mutableStateOf(false) }
     var inspectingItem by remember { mutableStateOf<ImageCollectionEntity?>(null) }
+
+    val selectionActive = state.selectedIds.isNotEmpty()
+    if (selectionActive) {
+        BackHandler { viewModel.clearSelection() }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            OrbitTopBar(
-                title = stringResource(R.string.collections_title),
-                subtitle = stringResource(R.string.collections_subtitle_count, state.items.size),
-                onBackClick = onBack,
-                actions = {
-                    if (state.totalCount > 0) {
+            if (selectionActive) {
+                OrbitTopBar(
+                    title = "${state.selectedIds.size}",
+                    subtitle = null,
+                    onBackClick = viewModel::clearSelection,
+                    backIcon = Icons.Rounded.Close,
+                    actions = {
                         IconButton(
-                            onClick = { showClearDialog = true },
-                            modifier = Modifier.testTag("collections_clear_all_button")
+                            onClick = viewModel::selectAllVisible,
+                            modifier = Modifier.testTag("collections_bulk_select_all")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.DeleteSweep,
-                                contentDescription = stringResource(R.string.collections_clear_all)
+                                imageVector = Icons.Rounded.SelectAll,
+                                contentDescription = stringResource(R.string.collections_select_all)
+                            )
+                        }
+                        IconButton(
+                            onClick = { showBulkMoveDialog = true },
+                            modifier = Modifier.testTag("collections_bulk_move")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
+                                contentDescription = stringResource(R.string.collections_move_to)
+                            )
+                        }
+                        IconButton(
+                            onClick = viewModel::deleteSelected,
+                            modifier = Modifier.testTag("collections_bulk_delete")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = stringResource(R.string.action_delete)
                             )
                         }
                     }
-                }
-            )
+                )
+            } else {
+                OrbitTopBar(
+                    title = stringResource(R.string.collections_title),
+                    subtitle = null,
+                    onBackClick = onBack,
+                    actions = {
+                        IconButton(
+                            onClick = { showManualScrapeSheet = true },
+                            modifier = Modifier.testTag("collections_scrape_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = stringResource(R.string.collections_deep_scrape)
+                            )
+                        }
+                        if (state.totalCount > 0) {
+                            IconButton(
+                                onClick = { showClearDialog = true },
+                                modifier = Modifier.testTag("collections_clear_all_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteSweep,
+                                    contentDescription = stringResource(R.string.collections_clear_all)
+                                )
+                            }
+                        }
+                    }
+                )
+            }
         },
         floatingActionButton = {
-            OrbitFloatingActionButton(
-                onClick = { showAddDialog = true },
-                icon = Icons.Rounded.Add,
-                contentDescription = stringResource(R.string.collections_add),
-                modifier = Modifier.testTag("add_collection_image_fab")
-            )
+            if (!selectionActive) {
+                OrbitFloatingActionButton(
+                    onClick = { showAddDialog = true },
+                    icon = Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.collections_add),
+                    modifier = Modifier.testTag("add_collection_image_fab")
+                )
+            }
         }
     ) { innerPadding ->
         Column(
@@ -122,9 +192,13 @@ fun ImageCollectionsScreen(
                     contentPadding = PaddingValues(horizontal = OrbitSpacing.md, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
                 ) {
-                    items(state.collections) { folder ->
+                    items(
+                        items = state.collections,
+                        key = { it }
+                    ) { folder ->
+                        val count = state.folderCounts[folder] ?: 0
                         OrbitSegmentPill(
-                            label = folder,
+                            label = if (count > 0) "$folder ($count)" else folder,
                             selected = folder == state.selectedCollection,
                             onClick = { viewModel.onCollectionSelected(folder) },
                             modifier = Modifier.testTag("collection_folder_pill_$folder")
@@ -136,25 +210,44 @@ fun ImageCollectionsScreen(
             if (state.items.isEmpty()) {
                 OrbitEmptyState(
                     title = stringResource(R.string.collections_empty_title),
-                    subtitle = stringResource(R.string.collections_empty_subtitle),
+                    subtitle = null,
                     actionLabel = stringResource(R.string.collections_add),
                     onActionClick = { showAddDialog = true },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Adaptive(minSize = 156.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("collections_grid"),
-                    contentPadding = PaddingValues(OrbitSpacing.md),
+                    contentPadding = PaddingValues(
+                        start = OrbitSpacing.md,
+                        end = OrbitSpacing.md,
+                        top = OrbitSpacing.sm,
+                        bottom = 88.dp
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm),
                     verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
                 ) {
-                    items(state.items, key = { it.id }) { item ->
+                    items(
+                        items = state.items,
+                        key = { it.id },
+                        contentType = { "collection_card" }
+                    ) { item ->
+                        val isSelected = item.id in state.selectedIds
                         CollectedImageCard(
                             item = item,
-                            onClick = { inspectingItem = item },
+                            isSelected = isSelected,
+                            selectionMode = selectionActive,
+                            onClick = {
+                                if (selectionActive) {
+                                    viewModel.toggleItemSelection(item.id)
+                                } else {
+                                    inspectingItem = item
+                                }
+                            },
+                            onLongClick = { viewModel.toggleItemSelection(item.id) },
                             onDelete = { viewModel.deleteItem(item.id) }
                         )
                     }
@@ -167,6 +260,11 @@ fun ImageCollectionsScreen(
         AddCollectedImageDialog(
             existingCollections = state.collections,
             onDismiss = { showAddDialog = false },
+            onDeepScrape = { rawUrl ->
+                showAddDialog = false
+                showManualScrapeSheet = false
+                viewModel.scrapeUrl(rawUrl)
+            },
             onConfirm = { title, imageUrl, collectionName ->
                 viewModel.addImageUrl(
                     title = title,
@@ -175,6 +273,37 @@ fun ImageCollectionsScreen(
                 )
                 showAddDialog = false
             }
+        )
+    }
+
+    if (showManualScrapeSheet || scrapeState !is CollectionScrapeState.Idle) {
+        ScrapeImagesSheet(
+            scrapeState = scrapeState,
+            existingCollections = state.collections,
+            onStartScrape = { url ->
+                showManualScrapeSheet = false
+                viewModel.scrapeUrl(url)
+            },
+            onRetryScrape = { url -> viewModel.scrapeUrl(url) },
+            onSaveSelected = { candidates, folder ->
+                showManualScrapeSheet = false
+                viewModel.saveScrapedCandidates(candidates, folder)
+            },
+            onDismiss = {
+                showManualScrapeSheet = false
+                viewModel.dismissScrapeResults()
+            }
+        )
+    }
+
+    if (showBulkMoveDialog) {
+        MoveCollectionDialog(
+            existingCollections = state.collections,
+            onConfirm = { folder ->
+                showBulkMoveDialog = false
+                viewModel.moveSelectedToCollection(folder)
+            },
+            onDismiss = { showBulkMoveDialog = false }
         )
     }
 
@@ -213,15 +342,29 @@ fun ImageCollectionsScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CollectedImageCard(
     item: ImageCollectionEntity,
+    isSelected: Boolean,
+    selectionMode: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val palette = rememberOrbitSurfacePalette()
+    val hostLabel = remember(item.imageUrl) {
+        UrlUtils.extractHost(item.imageUrl).ifBlank { item.imageUrl }
+    }
+
     OrbitSurfaceCard(
-        onClick = onClick,
-        modifier = Modifier.testTag("collection_item_${item.id}")
+        selected = isSelected,
+        modifier = Modifier
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+            .testTag("collection_item_${item.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -232,7 +375,7 @@ private fun CollectedImageCard(
                 TemporaryThumbnailPreview(
                     imageUrl = item.imageUrl,
                     contentDescription = item.title,
-                    maxDimensionPx = 320,
+                    maxDimensionPx = 280,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -242,6 +385,29 @@ private fun CollectedImageCard(
                         .align(Alignment.TopStart)
                         .padding(6.dp)
                 )
+                if (selectionMode) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.primary
+                                else palette.canvas.copy(alpha = 0.8f)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             Row(
@@ -260,7 +426,7 @@ private fun CollectedImageCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = UrlUtils.extractHost(item.imageUrl).ifBlank { item.imageUrl },
+                        text = hostLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

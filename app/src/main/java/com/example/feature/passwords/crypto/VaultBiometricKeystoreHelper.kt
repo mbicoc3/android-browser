@@ -21,7 +21,8 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class VaultBiometricKeystoreHelper(
     private val keyAlias: String = BIOMETRIC_KEY_ALIAS,
-    private val deviceGateAlias: String = DEVICE_GATE_KEY_ALIAS
+    private val deviceGateAlias: String = DEVICE_GATE_KEY_ALIAS,
+    private val browserSessionAlias: String = BROWSER_SESSION_KEY_ALIAS
 ) {
     private val keyStore: KeyStore? by lazy {
         runCatching {
@@ -127,6 +128,34 @@ class VaultBiometricKeystoreHelper(
         cipher.doFinal(wrappedKey.encryptedKey)
     }.getOrNull()
 
+    fun wrapWithBrowserSessionKey(dek: ByteArray): WrappedKey? = runCatching {
+        val key = getOrCreateUnauthenticatedKey(browserSessionAlias, regenerate = false)
+        val cipher = Cipher.getInstance(TRANSFORMATION).apply {
+            init(Cipher.ENCRYPT_MODE, key)
+        }
+        WrappedKey(encryptedKey = cipher.doFinal(dek), nonce = cipher.iv)
+    }.getOrElse {
+        runCatching {
+            val freshKey = getOrCreateUnauthenticatedKey(browserSessionAlias, regenerate = true)
+            val cipher = Cipher.getInstance(TRANSFORMATION).apply {
+                init(Cipher.ENCRYPT_MODE, freshKey)
+            }
+            WrappedKey(encryptedKey = cipher.doFinal(dek), nonce = cipher.iv)
+        }.getOrNull()
+    }
+
+    fun unwrapWithBrowserSessionKey(wrappedKey: WrappedKey): ByteArray? = runCatching {
+        val key = getExistingSecretKey(browserSessionAlias) ?: return null
+        val cipher = Cipher.getInstance(TRANSFORMATION).apply {
+            init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, wrappedKey.nonce))
+        }
+        cipher.doFinal(wrappedKey.encryptedKey)
+    }.getOrNull()
+
+    fun deleteBrowserSessionKey() {
+        deleteEntry(browserSessionAlias)
+    }
+
     fun deleteKey() {
         deleteEntry(keyAlias)
         deleteEntry(deviceGateAlias)
@@ -168,44 +197,35 @@ class VaultBiometricKeystoreHelper(
                 BiometricManager.BIOMETRIC_SUCCESS
 
             if (cipher != null) {
+                val builder = BiometricPrompt.PromptInfo.Builder().setTitle(title)
+                if (subtitle.isNotBlank()) builder.setSubtitle(subtitle)
                 val promptInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsDeviceCredential) {
-                    BiometricPrompt.PromptInfo.Builder()
-                        .setTitle(title)
-                        .setSubtitle(subtitle)
-                        .setAllowedAuthenticators(
-                            BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                                BiometricManager.Authenticators.DEVICE_CREDENTIAL
-                        )
-                        .build()
+                    builder.setAllowedAuthenticators(
+                        BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                    ).build()
                 } else {
-                    BiometricPrompt.PromptInfo.Builder()
-                        .setTitle(title)
-                        .setSubtitle(subtitle)
+                    builder
                         .setNegativeButtonText(negativeButtonText)
                         .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                         .build()
                 }
                 prompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipher))
             } else {
+                val builder = BiometricPrompt.PromptInfo.Builder().setTitle(title)
+                if (subtitle.isNotBlank()) builder.setSubtitle(subtitle)
                 val promptInfo = if (supportsDeviceCredential) {
-                    BiometricPrompt.PromptInfo.Builder()
-                        .setTitle(title)
-                        .setSubtitle(subtitle)
-                        .setAllowedAuthenticators(
-                            BiometricManager.Authenticators.BIOMETRIC_WEAK or
-                                BiometricManager.Authenticators.DEVICE_CREDENTIAL
-                        )
-                        .build()
+                    builder.setAllowedAuthenticators(
+                        BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                    ).build()
                 } else {
-                    BiometricPrompt.PromptInfo.Builder()
-                        .setTitle(title)
-                        .setSubtitle(subtitle)
+                    builder
                         .setNegativeButtonText(negativeButtonText)
                         .setAllowedAuthenticators(
                             BiometricManager.Authenticators.BIOMETRIC_STRONG or
                                 BiometricManager.Authenticators.BIOMETRIC_WEAK
-                        )
-                        .build()
+                        ).build()
                 }
                 prompt.authenticate(promptInfo)
             }
@@ -258,18 +278,21 @@ class VaultBiometricKeystoreHelper(
         return keyGenerator.generateKey()
     }
 
-    private fun getOrCreateDeviceGateKey(regenerate: Boolean): SecretKey {
+    private fun getOrCreateDeviceGateKey(regenerate: Boolean): SecretKey =
+        getOrCreateUnauthenticatedKey(deviceGateAlias, regenerate)
+
+    private fun getOrCreateUnauthenticatedKey(alias: String, regenerate: Boolean): SecretKey {
         if (regenerate) {
-            deleteEntry(deviceGateAlias)
+            deleteEntry(alias)
         } else {
-            getExistingSecretKey(deviceGateAlias)?.let { return it }
+            getExistingSecretKey(alias)?.let { return it }
         }
         val keyGenerator = KeyGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_AES,
             ANDROID_KEYSTORE
         )
         val spec = KeyGenParameterSpec.Builder(
-            deviceGateAlias,
+            alias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
         )
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -284,6 +307,7 @@ class VaultBiometricKeystoreHelper(
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val BIOMETRIC_KEY_ALIAS = "orbit_password_vault_bio_dek_v1"
         private const val DEVICE_GATE_KEY_ALIAS = "orbit_password_vault_device_gate_dek_v1"
+        private const val BROWSER_SESSION_KEY_ALIAS = "orbit_password_vault_browser_session_v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_TAG_BITS = 128
     }

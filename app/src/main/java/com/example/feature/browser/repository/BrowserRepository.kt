@@ -8,9 +8,11 @@ import com.example.core.common.UrlUtils
 import com.example.core.database.dao.BrowserTabDao
 import com.example.core.database.dao.SiteRecordDao
 import com.example.core.database.dao.SpeedDialDao
+import com.example.core.database.dao.TabGroupDao
 import com.example.core.database.entity.BrowserTabEntity
 import com.example.core.database.entity.SiteRecordEntity
 import com.example.core.database.entity.SpeedDialEntity
+import com.example.core.database.entity.TabGroupEntity
 import com.example.core.datastore.BrowserPreferences
 import com.example.core.datastore.BrowserPreferencesDataStore
 import com.example.core.network.FaviconExtractor
@@ -19,14 +21,18 @@ import com.example.core.network.SearchSuggestionApi
 import com.example.feature.bookmarks.repository.BookmarkRepository
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.SpeedDialShortcut
+import com.example.feature.browser.model.TabGroupModel
 import com.example.feature.downloads.repository.DownloadRepository
 import com.example.feature.history.repository.HistoryRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -41,16 +47,21 @@ class BrowserRepository(
     private val downloadRepository: DownloadRepository,
     private val preferencesDataStore: BrowserPreferencesDataStore,
     private val suggestionApi: SearchSuggestionApi,
-    private val faviconExtractor: FaviconExtractor
+    private val faviconExtractor: FaviconExtractor,
+    private val tabGroupDao: TabGroupDao? = null
 ) {
     val preferencesFlow: Flow<BrowserPreferences> = preferencesDataStore.preferencesFlow
     private val inFlightIconIds = ConcurrentHashMap.newKeySet<Long>()
     private val attemptedHosts = ConcurrentHashMap.newKeySet<String>()
+    private val iconCacheRevision = MutableStateFlow(0L)
+    private val tabWriteMutex = Mutex()
 
     fun observeSpeedDial(): Flow<List<SpeedDialShortcut>> =
-        speedDialDao.observeAll().map { entities ->
+        combine(speedDialDao.observeAll(), iconCacheRevision) { entities, revision ->
             entities.map { entity ->
-                val validIconPath = entity.iconPath.takeIf { it.isNotBlank() && File(it).exists() }.orEmpty()
+                val validFile = entity.iconPath.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() && it.length() > 100L }
+                val validIconPath = validFile?.absolutePath.orEmpty()
+                val iconVersion = if (validFile != null) (validFile.lastModified() xor revision) else 0L
                 SpeedDialShortcut(
                     id = entity.id,
                     title = entity.title,
@@ -58,6 +69,7 @@ class BrowserRepository(
                     shortBadge = FaviconHtmlParser.extractFirstLetterBadge(entity.title, entity.url),
                     accentColor = Color(entity.accentColorHex),
                     iconPath = validIconPath,
+                    iconUpdatedAt = iconVersion,
                     collectionIndex = entity.collectionIndex.coerceIn(0, 3)
                 )
             }
@@ -90,6 +102,7 @@ class BrowserRepository(
             val cached = faviconExtractor.getCachedIconPathIfValid(appContext, entity.url)
             if (cached != null) {
                 speedDialDao.updateIconPath(entity.id, cached)
+                iconCacheRevision.value += 1L
                 return@forEach
             }
             if (!attemptedHosts.add(host) || !inFlightIconIds.add(entity.id)) return@forEach
@@ -98,7 +111,12 @@ class BrowserRepository(
                     try {
                         val extracted = faviconExtractor.extractAndCacheIcon(appContext, entity.url)
                         if (!extracted.isNullOrBlank()) {
-                            speedDialDao.updateIconPath(entity.id, extracted)
+                            if (speedDialDao.getById(entity.id) != null) {
+                                speedDialDao.updateIconPath(entity.id, extracted)
+                                iconCacheRevision.value += 1L
+                            }
+                        } else {
+                            attemptedHosts.remove(host)
                         }
                     } finally {
                         inFlightIconIds.remove(entity.id)
@@ -111,15 +129,16 @@ class BrowserRepository(
     suspend fun addSpeedDial(
         title: String,
         rawUrl: String,
-        searchEngine: SearchEngine,
         collectionIndex: Int = 0
-    ): Pair<Long, String> {
-        val resolved = UrlUtils.resolveInputToUrl(rawUrl, searchEngine)
-        val cleanTitle = title.ifBlank { UrlUtils.extractHost(resolved).removePrefix("www.") }
+    ): Pair<Long, String>? {
+        val resolved = UrlUtils.normalizeShortcutUrl(rawUrl) ?: return null
+        val host = UrlUtils.extractHost(resolved).lowercase()
+        if (host.isNotBlank()) attemptedHosts.remove(host)
+        val cleanTitle = title.trim().ifBlank { UrlUtils.extractHost(resolved).removePrefix("www.") }
         val badge = FaviconHtmlParser.extractFirstLetterBadge(cleanTitle, resolved)
         val colorHex = FaviconHtmlParser.pickAccentColorHex(cleanTitle, resolved)
         val cachedIcon = faviconExtractor.getCachedIconPathIfValid(appContext, resolved).orEmpty()
-        val position = speedDialDao.count()
+        val position = speedDialDao.nextPosition()
         val insertedId = speedDialDao.insert(
             SpeedDialEntity(
                 title = cleanTitle,
@@ -131,15 +150,59 @@ class BrowserRepository(
                 collectionIndex = collectionIndex.coerceIn(0, 3)
             )
         )
+        iconCacheRevision.value += 1L
         return insertedId to resolved
     }
 
+    suspend fun editSpeedDial(
+        id: Long,
+        title: String,
+        rawUrl: String,
+        collectionIndex: Int
+    ): Pair<String, Boolean>? {
+        val existing = speedDialDao.getById(id) ?: return null
+        val resolved = UrlUtils.normalizeShortcutUrl(rawUrl) ?: return null
+        val oldHost = UrlUtils.extractHost(existing.url).lowercase()
+        val newHost = UrlUtils.extractHost(resolved).lowercase()
+        val hostChanged = !oldHost.equals(newHost, ignoreCase = true)
+
+        if (newHost.isNotBlank()) attemptedHosts.remove(newHost)
+        val cleanTitle = title.trim().ifBlank { UrlUtils.extractHost(resolved).removePrefix("www.") }
+        val badge = FaviconHtmlParser.extractFirstLetterBadge(cleanTitle, resolved)
+        val colorHex = if (hostChanged) {
+            FaviconHtmlParser.pickAccentColorHex(cleanTitle, resolved)
+        } else {
+            existing.accentColorHex
+        }
+        val iconPath = if (hostChanged) {
+            faviconExtractor.getCachedIconPathIfValid(appContext, resolved).orEmpty()
+        } else {
+            existing.iconPath.takeIf { it.isNotBlank() && File(it).exists() }
+                ?: faviconExtractor.getCachedIconPathIfValid(appContext, resolved).orEmpty()
+        }
+
+        speedDialDao.updateShortcut(
+            id = id,
+            title = cleanTitle,
+            url = resolved,
+            shortBadge = badge,
+            accentColorHex = colorHex,
+            iconPath = iconPath,
+            collectionIndex = collectionIndex.coerceIn(0, 3)
+        )
+        iconCacheRevision.value += 1L
+        return resolved to (hostChanged || iconPath.isBlank())
+    }
+
     suspend fun refreshSpeedDialIcon(id: Long, url: String, forceRefresh: Boolean = true): Boolean {
+        val host = UrlUtils.extractHost(url).lowercase()
+        if (host.isNotBlank()) attemptedHosts.remove(host)
         if (!inFlightIconIds.add(id)) return false
         return try {
             val path = faviconExtractor.extractAndCacheIcon(appContext, url, forceRefresh = forceRefresh)
-            if (!path.isNullOrBlank()) {
+            if (!path.isNullOrBlank() && speedDialDao.getById(id) != null) {
                 speedDialDao.updateIconPath(id, path)
+                iconCacheRevision.value += 1L
                 true
             } else {
                 false
@@ -176,15 +239,21 @@ class BrowserRepository(
         val targetHost = UrlUtils.extractHost(pageUrl).lowercase()
         if (targetHost.isBlank()) return
         val shortcuts = speedDialDao.getAllSnapshot()
+        var updatedAny = false
         shortcuts.filter { UrlUtils.extractHost(it.url).equals(targetHost, ignoreCase = true) }
             .forEach { entity ->
                 if (entity.iconPath != iconPath) {
                     speedDialDao.updateIconPath(entity.id, iconPath)
                 }
+                updatedAny = true
             }
+        if (updatedAny) {
+            iconCacheRevision.value += 1L
+        }
     }
 
     suspend fun deleteSpeedDial(id: Long) {
+        inFlightIconIds.remove(id)
         speedDialDao.deleteById(id)
     }
 
@@ -211,31 +280,170 @@ class BrowserRepository(
 
     suspend fun saveStandardTab(tab: BrowserTabModel, isActive: Boolean, position: Int) {
         if (tab.isIncognito) return
-        tabDao.upsertTab(
-            BrowserTabEntity(
-                id = tab.id,
-                title = tab.title,
-                url = tab.url,
-                isIncognito = false,
-                isDesktopMode = tab.isDesktopMode,
-                isActive = isActive,
-                position = position,
-                updatedAt = System.currentTimeMillis(),
-                sandboxId = tab.sandboxId
+        tabWriteMutex.withLock {
+            tabDao.upsertTab(
+                BrowserTabEntity(
+                    id = tab.id,
+                    title = tab.title,
+                    url = tab.url,
+                    isIncognito = false,
+                    isDesktopMode = tab.isDesktopMode,
+                    isActive = isActive,
+                    position = position,
+                    updatedAt = System.currentTimeMillis(),
+                    sandboxId = tab.sandboxId,
+                    groupId = tab.groupId
+                )
             )
-        )
+        }
     }
 
     suspend fun setActiveStandardTab(tabId: String) {
-        tabDao.setActiveTab(tabId)
+        tabWriteMutex.withLock {
+            tabDao.setActiveTab(tabId)
+        }
     }
 
     suspend fun deleteStandardTab(tabId: String) {
-        tabDao.deleteTab(tabId)
+        tabWriteMutex.withLock {
+            tabDao.deleteTab(tabId)
+        }
     }
 
     suspend fun clearAllStandardTabs() {
-        tabDao.clearAllStandardTabs()
+        tabWriteMutex.withLock {
+            tabDao.clearAllStandardTabs()
+        }
+    }
+
+    suspend fun loadTabGroups(): List<TabGroupModel> =
+        tabGroupDao?.getAllSnapshot().orEmpty().map { entity ->
+            TabGroupModel(
+                id = entity.id,
+                title = entity.title,
+                colorHex = entity.colorHex,
+                isCollapsed = entity.isCollapsed,
+                isIncognito = false,
+                position = entity.position
+            )
+        }
+
+    suspend fun saveTabGroup(group: TabGroupModel) {
+        if (group.isIncognito) return
+        val now = System.currentTimeMillis()
+        tabWriteMutex.withLock {
+            tabGroupDao?.upsertGroup(
+                TabGroupEntity(
+                    id = group.id,
+                    title = group.title,
+                    colorHex = group.colorHex,
+                    isCollapsed = group.isCollapsed,
+                    position = group.position,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+        }
+    }
+
+    suspend fun deleteTabGroup(groupId: String) {
+        tabWriteMutex.withLock {
+            tabGroupDao?.deleteGroup(groupId)
+        }
+    }
+
+    suspend fun clearAllTabGroups() {
+        tabWriteMutex.withLock {
+            tabGroupDao?.clearAll()
+        }
+    }
+
+    suspend fun replaceStandardSession(
+        tabs: List<BrowserTabModel>,
+        activeTabId: String,
+        groups: List<TabGroupModel>
+    ) {
+        tabWriteMutex.withLock {
+            val now = System.currentTimeMillis()
+            tabDao.clearAllStandardTabs()
+            tabGroupDao?.clearAll()
+            if (groups.isNotEmpty()) {
+                tabGroupDao?.upsertAll(
+                    groups.filter { !it.isIncognito }.map { group ->
+                        TabGroupEntity(
+                            id = group.id,
+                            title = group.title,
+                            colorHex = group.colorHex,
+                            isCollapsed = group.isCollapsed,
+                            position = group.position,
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    }
+                )
+            }
+            val tabEntities = tabs.filter { !it.isIncognito }.mapIndexed { idx, tab ->
+                BrowserTabEntity(
+                    id = tab.id,
+                    title = tab.title,
+                    url = tab.url,
+                    isIncognito = false,
+                    isDesktopMode = tab.isDesktopMode,
+                    isActive = tab.id == activeTabId,
+                    position = idx,
+                    updatedAt = now,
+                    sandboxId = tab.sandboxId,
+                    groupId = tab.groupId
+                )
+            }
+            if (tabEntities.isNotEmpty()) {
+                tabDao.upsertAll(tabEntities)
+            }
+        }
+    }
+
+    suspend fun appendStandardSession(
+        tabs: List<BrowserTabModel>,
+        startPosition: Int,
+        activeTabId: String,
+        groups: List<TabGroupModel>
+    ) {
+        tabWriteMutex.withLock {
+            val now = System.currentTimeMillis()
+            if (groups.isNotEmpty()) {
+                tabGroupDao?.upsertAll(
+                    groups.filter { !it.isIncognito }.map { group ->
+                        TabGroupEntity(
+                            id = group.id,
+                            title = group.title,
+                            colorHex = group.colorHex,
+                            isCollapsed = group.isCollapsed,
+                            position = group.position,
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    }
+                )
+            }
+            val tabEntities = tabs.filter { !it.isIncognito }.mapIndexed { idx, tab ->
+                BrowserTabEntity(
+                    id = tab.id,
+                    title = tab.title,
+                    url = tab.url,
+                    isIncognito = false,
+                    isDesktopMode = tab.isDesktopMode,
+                    isActive = false,
+                    position = startPosition + idx,
+                    updatedAt = now,
+                    sandboxId = tab.sandboxId,
+                    groupId = tab.groupId
+                )
+            }
+            if (tabEntities.isNotEmpty()) {
+                tabDao.upsertAll(tabEntities)
+            }
+            tabDao.setActiveTab(activeTabId)
+        }
     }
 
     suspend fun recordHistoryIfAllowed(title: String, url: String, isIncognito: Boolean) {
@@ -262,8 +470,8 @@ class BrowserRepository(
         return bookmarkRepository.toggleBookmark(title, url)
     }
 
-    suspend fun enqueueDownload(url: String, fileName: String?) {
-        downloadRepository.enqueueDownload(url, fileName)
+    suspend fun enqueueDownload(url: String, fileName: String?, isPrivateTab: Boolean = false) {
+        downloadRepository.enqueueDownload(url, fileName, isPrivateTab = isPrivateTab)
     }
 
     suspend fun searchLocalMatches(query: String): List<com.example.feature.browser.model.OmniboxLocalMatch> {
@@ -272,8 +480,25 @@ class BrowserRepository(
         val seenUrls = LinkedHashSet<String>()
         val results = mutableListOf<com.example.feature.browser.model.OmniboxLocalMatch>()
 
+        runCatching { speedDialDao.getAllSnapshot() }.getOrDefault(emptyList())
+            .filter {
+                it.title.contains(trimmed, ignoreCase = true) ||
+                    it.url.contains(trimmed, ignoreCase = true)
+            }
+            .take(2)
+            .forEach { s ->
+                if (seenUrls.add(s.url)) {
+                    results += com.example.feature.browser.model.OmniboxLocalMatch(
+                        title = s.title.ifBlank { UrlUtils.extractHost(s.url) },
+                        url = s.url,
+                        isBookmark = false,
+                        isShortcut = true
+                    )
+                }
+            }
+
         runCatching { bookmarkRepository.searchQuick(trimmed) }.getOrDefault(emptyList()).forEach { b ->
-            if (seenUrls.add(b.url)) {
+            if (seenUrls.add(b.url) && results.size < 6) {
                 results += com.example.feature.browser.model.OmniboxLocalMatch(
                     title = b.title.ifBlank { UrlUtils.extractHost(b.url) },
                     url = b.url,
@@ -282,7 +507,7 @@ class BrowserRepository(
             }
         }
         runCatching { historyRepository.searchQuick(trimmed) }.getOrDefault(emptyList()).forEach { h ->
-            if (seenUrls.add(h.url) && results.size < 5) {
+            if (seenUrls.add(h.url) && results.size < 6) {
                 results += com.example.feature.browser.model.OmniboxLocalMatch(
                     title = h.title.ifBlank { UrlUtils.extractHost(h.url) },
                     url = h.url,
@@ -290,7 +515,7 @@ class BrowserRepository(
                 )
             }
         }
-        return results.take(5)
+        return results.take(6)
     }
 
     suspend fun fetchSearchSuggestions(query: String): List<String> {

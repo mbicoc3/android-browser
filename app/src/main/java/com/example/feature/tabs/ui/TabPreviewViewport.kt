@@ -22,32 +22,46 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.AppThemeMode
 import com.example.core.datastore.StartBackgroundMode
+import com.example.core.network.FaviconExtractor
 import com.example.core.ui.theme.OrbitDarkSolidStartBg
 import com.example.core.ui.theme.OrbitIncognitoPurple
 import com.example.core.ui.theme.OrbitLightSolidStartBg
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.core.ui.theme.isOrbitDarkTheme
 import com.example.feature.browser.model.BrowserTabModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 
 @Composable
 internal fun TabPreviewViewport(
@@ -57,7 +71,8 @@ internal fun TabPreviewViewport(
     themeMode: AppThemeMode,
     startBackgroundMode: StartBackgroundMode,
     startWallpaperUri: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     when {
         isStartPage -> {
@@ -66,7 +81,7 @@ internal fun TabPreviewViewport(
                 themeMode = themeMode,
                 backgroundMode = startBackgroundMode,
                 wallpaperUri = startWallpaperUri,
-                compact = false,
+                compact = compact,
                 modifier = modifier
             )
         }
@@ -75,6 +90,7 @@ internal fun TabPreviewViewport(
             Image(
                 bitmap = imageBitmap,
                 contentDescription = tab.title,
+                alignment = Alignment.TopCenter,
                 contentScale = ContentScale.Crop,
                 modifier = modifier
             )
@@ -86,8 +102,8 @@ internal fun TabPreviewViewport(
                 modifier = modifier.background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            accent.copy(alpha = 0.14f),
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                            accent.copy(alpha = if (compact) 0.16f else 0.13f),
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
                         )
                     )
                 ),
@@ -95,23 +111,15 @@ internal fun TabPreviewViewport(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(horizontal = OrbitSpacing.sm)
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+                    modifier = Modifier.padding(horizontal = OrbitSpacing.xs)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = accent.copy(alpha = 0.16f),
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (tab.isIncognito) Icons.Rounded.Security else Icons.Rounded.Public,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                    TabFaviconAvatar(
+                        tab = tab,
+                        isStartPage = false,
+                        accentColor = accent,
+                        size = if (compact) 26.dp else 36.dp
+                    )
                     Text(
                         text = host,
                         style = MaterialTheme.typography.labelSmall,
@@ -120,6 +128,70 @@ internal fun TabPreviewViewport(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TabFaviconAvatar(
+    tab: BrowserTabModel,
+    isStartPage: Boolean,
+    accentColor: Color,
+    size: Dp = 20.dp,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val cachedIconFile by produceState<File?>(initialValue = null, tab.url, isStartPage, tab.isIncognito) {
+        value = if (isStartPage || tab.isIncognito) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                FaviconExtractor.cachedIconFileForUrl(context, tab.url)
+                    ?.takeIf { it.exists() && it.length() > 100L }
+            }
+        }
+    }
+    var iconLoadFailed by remember(cachedIconFile?.absolutePath) { mutableStateOf(false) }
+
+    if (cachedIconFile != null && !iconLoadFailed) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface,
+            modifier = modifier.size(size)
+        ) {
+            AsyncImage(
+                model = remember(cachedIconFile?.absolutePath) {
+                    ImageRequest.Builder(context)
+                        .data(cachedIconFile)
+                        .crossfade(false)
+                        .build()
+                },
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onError = { iconLoadFailed = true },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+            )
+        }
+    } else {
+        Surface(
+            shape = CircleShape,
+            color = accentColor.copy(alpha = 0.14f),
+            modifier = modifier.size(size)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = when {
+                        tab.isIncognito -> Icons.Rounded.Security
+                        isStartPage -> Icons.Rounded.Home
+                        else -> Icons.Rounded.Public
+                    },
+                    contentDescription = null,
+                    tint = if (tab.isIncognito) OrbitIncognitoPurple else accentColor,
+                    modifier = Modifier.size(size * 0.62f)
+                )
             }
         }
     }
@@ -163,31 +235,33 @@ internal fun StartPageMiniPreview(
         } else {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(horizontal = 16.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(horizontal = 14.dp)
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(22.dp)
+                        .height(26.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(12.dp)
+                            modifier = Modifier.size(13.dp)
                         )
                         Text(
                             text = if (isIncognito) "Private Search" else "Search",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -195,9 +269,9 @@ internal fun StartPageMiniPreview(
                     repeat(4) {
                         Box(
                             modifier = Modifier
-                                .size(12.dp)
+                                .size(14.dp)
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.80f))
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.84f))
                         )
                     }
                 }
@@ -209,29 +283,37 @@ internal fun StartPageMiniPreview(
 @Composable
 internal fun TabCloseButton(
     tabId: String,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    borderless: Boolean = true
 ) {
-    androidx.compose.runtime.CompositionLocalProvider(
-        androidx.compose.material3.LocalMinimumInteractiveComponentSize provides androidx.compose.ui.unit.Dp.Unspecified
-    ) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         IconButton(
             onClick = onClose,
             modifier = Modifier
                 .size(28.dp)
                 .testTag("close_tab_$tabId")
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                modifier = Modifier.size(22.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.action_close),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(13.dp)
-                    )
+            if (borderless) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.action_close),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            } else {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    modifier = Modifier.size(22.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.action_close),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
                 }
             }
         }

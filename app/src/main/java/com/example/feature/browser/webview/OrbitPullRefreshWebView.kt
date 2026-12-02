@@ -56,6 +56,36 @@ object OrbitPullRefreshMath {
     fun shouldTriggerRefresh(fraction: Float): Boolean = fraction >= 1f
 }
 
+object OrbitScrollBarMath {
+    /**
+     * Computes whether scrolling gesture should toggle toolbar/bottom-bar visibility.
+     * Returns true to show bars, false to hide bars, or null when no state change is needed.
+     */
+    fun evaluateGestureTransition(
+        accumDy: Float,
+        currentlyHidden: Boolean,
+        canScrollPage: Boolean,
+        scrollY: Int,
+        hideThresholdPx: Float,
+        showThresholdPx: Float,
+        topSafePx: Float
+    ): Boolean? {
+        if (!canScrollPage && scrollY <= topSafePx) {
+            return if (currentlyHidden) true else null
+        }
+        if (scrollY <= topSafePx && accumDy > 0f) {
+            return if (currentlyHidden) true else null
+        }
+        if (!currentlyHidden && accumDy <= -hideThresholdPx && canScrollPage) {
+            return false
+        }
+        if (currentlyHidden && accumDy >= showThresholdPx) {
+            return true
+        }
+        return null
+    }
+}
+
 /**
  * [WebView] subclass supporting native pull-down-to-refresh ONLY when Chromium itself
  * confirms the page (and any inner scrollable DOM containers) cannot scroll up further
@@ -75,18 +105,44 @@ class OrbitPullRefreshWebView(context: Context) : WebView(context) {
 
     var pullRefreshCallbacks: PullRefreshCallbacks? = null
     var onVisualContentInvalidated: (() -> Unit)? = null
+    var scrollToHideEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                barAccumDy = 0f
+                if (!value && barsCurrentlyHidden) {
+                    barsCurrentlyHidden = false
+                }
+            }
+        }
+    var onScrollBarsVisibilityChanged: ((visible: Boolean) -> Unit)? = null
+
+    fun syncBarsHiddenState(hidden: Boolean) {
+        if (barsCurrentlyHidden != hidden) {
+            barsCurrentlyHidden = hidden
+            barAccumDy = 0f
+            lastBarToggleUptimeMs = android.os.SystemClock.uptimeMillis()
+        }
+    }
 
     private val density = resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val triggerThresholdPx = 112f * density
     private val overscrollActivationThresholdPx = 6f * density
     private val maxGestureLeadBeforeOverscrollPx = 56f * density
+    private val hideBarsThresholdPx = 30f * density
+    private val showBarsThresholdPx = 18f * density
+    private val topRevealSafePx = 10f * density
 
     private var downRawX = 0f
     private var downRawY = 0f
     private var lastMoveRawX = 0f
     private var lastMoveRawY = 0f
     private var pullOriginRawY = 0f
+    private var barTrackLastRawY = 0f
+    private var barAccumDy = 0f
+    private var barsCurrentlyHidden = false
+    private var lastBarToggleUptimeMs = 0L
 
     private var isPointerDown = false
     private var canEnterPullThisGesture = false
@@ -106,8 +162,18 @@ class OrbitPullRefreshWebView(context: Context) : WebView(context) {
         if (t > 0 || t != oldt) {
             canEnterPullThisGesture = false
         }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (scrollToHideEnabled &&
+            barsCurrentlyHidden &&
+            t <= topRevealSafePx &&
+            (t < oldt || now - lastBarToggleUptimeMs >= BAR_TOGGLE_COOLDOWN_MS)
+        ) {
+            barsCurrentlyHidden = false
+            barAccumDy = 0f
+            lastBarToggleUptimeMs = now
+            onScrollBarsVisibilityChanged?.invoke(true)
+        }
         if (l != oldl || t != oldt) {
-            val now = android.os.SystemClock.uptimeMillis()
             if (now - lastVisualScrollNotifyMs >= 350L) {
                 lastVisualScrollNotifyMs = now
                 onVisualContentInvalidated?.invoke()
@@ -176,6 +242,8 @@ class OrbitPullRefreshWebView(context: Context) : WebView(context) {
                 downRawY = event.rawY
                 lastMoveRawX = event.rawX
                 lastMoveRawY = event.rawY
+                barTrackLastRawY = event.rawY
+                barAccumDy = 0f
                 isPointerDown = true
                 canEnterPullThisGesture = (scrollY == 0 && !canScrollVertically(-1))
                 isPullActive = false
@@ -186,6 +254,7 @@ class OrbitPullRefreshWebView(context: Context) : WebView(context) {
 
             MotionEvent.ACTION_POINTER_DOWN -> {
                 canEnterPullThisGesture = false
+                barAccumDy = 0f
                 if (isPullActive) {
                     resetPullState(notifyCancel = true)
                 }
@@ -194,6 +263,7 @@ class OrbitPullRefreshWebView(context: Context) : WebView(context) {
             MotionEvent.ACTION_MOVE -> {
                 if (event.pointerCount > 1) {
                     canEnterPullThisGesture = false
+                    barAccumDy = 0f
                     if (isPullActive) {
                         resetPullState(notifyCancel = true)
                     }
@@ -230,6 +300,8 @@ class OrbitPullRefreshWebView(context: Context) : WebView(context) {
                     canEnterPullThisGesture = false
                 }
 
+                trackScrollBarsVisibility(event.rawY, totalDx, totalDy)
+
                 val handled = super.onTouchEvent(event)
                 if (isPullActive && !sentCancelToSuper) {
                     sendCancelToSuper(event)
@@ -240,6 +312,7 @@ class OrbitPullRefreshWebView(context: Context) : WebView(context) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 isPointerDown = false
                 canEnterPullThisGesture = false
+                barAccumDy = 0f
                 if (isPullActive) {
                     val shouldTrigger = event.actionMasked == MotionEvent.ACTION_UP &&
                         OrbitPullRefreshMath.shouldTriggerRefresh(currentFraction)
@@ -262,6 +335,53 @@ class OrbitPullRefreshWebView(context: Context) : WebView(context) {
         }
 
         return super.onTouchEvent(event)
+    }
+
+    private fun trackScrollBarsVisibility(rawY: Float, totalDx: Float, totalDy: Float) {
+        if (!scrollToHideEnabled) {
+            barTrackLastRawY = rawY
+            barAccumDy = 0f
+            return
+        }
+        val now = android.os.SystemClock.uptimeMillis()
+        val stepDy = rawY - barTrackLastRawY
+        barTrackLastRawY = rawY
+        if (now - lastBarToggleUptimeMs < BAR_TOGGLE_COOLDOWN_MS) {
+            barAccumDy = 0f
+            return
+        }
+        if (abs(totalDx) > abs(totalDy) * 1.15f && abs(totalDx) > touchSlop) {
+            barAccumDy = 0f
+            return
+        }
+        if ((stepDy > 0f && barAccumDy < 0f) || (stepDy < 0f && barAccumDy > 0f)) {
+            barAccumDy = stepDy
+        } else {
+            barAccumDy += stepDy
+        }
+        val canScrollPage = canScrollVertically(1) ||
+            canScrollVertically(-1) ||
+            scrollY > 0 ||
+            @Suppress("DEPRECATION") (contentHeight * scale > height * 1.04f)
+        val transition = OrbitScrollBarMath.evaluateGestureTransition(
+            accumDy = barAccumDy,
+            currentlyHidden = barsCurrentlyHidden,
+            canScrollPage = canScrollPage,
+            scrollY = scrollY,
+            hideThresholdPx = hideBarsThresholdPx,
+            showThresholdPx = showBarsThresholdPx,
+            topSafePx = topRevealSafePx
+        )
+        if (transition != null) {
+            barsCurrentlyHidden = !transition
+            barAccumDy = 0f
+            lastBarToggleUptimeMs = now
+            onScrollBarsVisibilityChanged?.invoke(transition)
+        }
+    }
+
+    companion object {
+        private const val BAR_TOGGLE_COOLDOWN_MS = 320L
     }
 
     private fun sendCancelToSuper(source: MotionEvent) {

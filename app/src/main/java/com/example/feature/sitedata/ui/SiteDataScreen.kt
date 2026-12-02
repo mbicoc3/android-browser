@@ -70,11 +70,7 @@ fun SiteDataScreen(
                 } else {
                     stringResource(R.string.site_data_title)
                 },
-                subtitle = if (isInDetail) {
-                    "Site Cookies, Storage, IndexedDB & Cache"
-                } else {
-                    stringResource(R.string.site_data_subtitle)
-                },
+                subtitle = null,
                 onBackClick = {
                     if (isInDetail) {
                         viewModel.closeSiteDetail()
@@ -183,7 +179,7 @@ fun SiteDataScreen(
                             item {
                                 OrbitEmptyState(
                                     title = stringResource(R.string.site_data_empty_title),
-                                    subtitle = stringResource(R.string.site_data_empty_subtitle)
+                                    subtitle = null
                                 )
                             }
                         } else {
@@ -207,7 +203,7 @@ fun SiteDataScreen(
     if (confirmGlobalClear) {
         OrbitConfirmDialog(
             title = "Clear Selected Data?",
-            message = "This will permanently clear the ${state.globalSelection.selectedCount} selected storage categories across Orbit Browser.",
+            message = "${state.globalSelection.selectedCount} categories",
             confirmText = "Clear Now",
             dismissText = stringResource(R.string.action_cancel),
             onConfirm = {
@@ -221,7 +217,7 @@ fun SiteDataScreen(
     pendingClearSiteOrigin?.let { targetOrigin ->
         OrbitConfirmDialog(
             title = "Clear All Site Data?",
-            message = "Delete all Cookies, LocalStorage, SessionStorage, IndexedDB, and Cache data stored by ${UrlUtils.extractHost(targetOrigin)}?",
+            message = UrlUtils.extractHost(targetOrigin),
             confirmText = "Clear All",
             dismissText = stringResource(R.string.action_cancel),
             onConfirm = {

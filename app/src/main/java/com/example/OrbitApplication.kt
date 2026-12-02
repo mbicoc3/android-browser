@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.work.Configuration
 import com.example.core.di.AppContainer
 import com.example.core.network.NetworkClientFactory
+import com.example.core.notifications.OrbitNotificationManager
 import com.example.core.telemetry.OrbitCrashReporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ class OrbitApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         OrbitCrashReporter.install(this)
+        OrbitNotificationManager.ensureChannels(this)
         container = AppContainer(this)
         container.schedulePeriodicMaintenance()
         appScope.launch {

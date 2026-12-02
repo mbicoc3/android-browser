@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.example.BuildConfig
 import com.example.R
 import com.example.core.registry.BrowserFeatureModule
 import com.example.core.registry.BrowserToolRegistry
@@ -50,7 +49,7 @@ fun ToolsHubScreen(
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.tools_hub_title),
-                subtitle = "${stringResource(R.string.tools_hub_subtitle)} · v${BuildConfig.VERSION_NAME}",
+                subtitle = null,
                 onBackClick = onBack
             )
         }

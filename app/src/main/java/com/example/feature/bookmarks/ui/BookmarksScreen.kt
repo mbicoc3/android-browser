@@ -64,7 +64,7 @@ fun BookmarksScreen(
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.bookmarks_title),
-                subtitle = "${state.bookmarks.size} saved",
+                subtitle = null,
                 onBackClick = onBack
             )
         },
@@ -108,7 +108,7 @@ fun BookmarksScreen(
             if (state.bookmarks.isEmpty()) {
                 OrbitEmptyState(
                     title = stringResource(R.string.bookmarks_empty_title),
-                    subtitle = stringResource(R.string.bookmarks_empty_subtitle),
+                    subtitle = null,
                     actionLabel = stringResource(R.string.bookmarks_add),
                     onActionClick = { showAddDialog = true },
                     modifier = Modifier.fillMaxSize()

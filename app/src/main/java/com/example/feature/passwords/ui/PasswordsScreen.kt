@@ -75,7 +75,7 @@ fun PasswordsScreen(
         topBar = {
             OrbitTopBar(
                 title = "Password Manager",
-                subtitle = "${uiState.credentials.size} encrypted in Local Vault",
+                subtitle = null,
                 onBackClick = onBack,
                 actions = {
                     IconButton(

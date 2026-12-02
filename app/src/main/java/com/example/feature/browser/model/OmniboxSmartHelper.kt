@@ -70,7 +70,10 @@ object OmniboxSmartHelper {
     }
 
     fun formatImageSummary(info: DirectImageInfo): String {
-        if (!info.hasValidDimensions) return formatMimeLabel(info.mimeType)
+        val sizeText = info.fileSizeLabel
+        if (!info.hasValidDimensions) {
+            return listOfNotNull(sizeText, formatMimeLabel(info.mimeType)).joinToString(" · ")
+        }
         val g = gcd(info.width, info.height)
         val rw = info.width / g
         val rh = info.height / g
@@ -81,7 +84,13 @@ object OmniboxSmartHelper {
         }
         val mp = (info.width.toLong() * info.height.toLong()) / 1_000_000.0
         val mpText = if (mp >= 0.1) String.format(Locale.US, "%.1f MP", mp) else "${info.width * info.height} px"
-        return "${info.width} × ${info.height} px · $ratioText · $mpText · ${formatMimeLabel(info.mimeType)}"
+        return buildList {
+            add("${info.width} × ${info.height} px")
+            sizeText?.let(::add)
+            add(ratioText)
+            add(mpText)
+            add(formatMimeLabel(info.mimeType))
+        }.joinToString(" · ")
     }
 
     fun formatMimeLabel(mimeType: String): String {
@@ -135,7 +144,7 @@ object OmniboxSmartHelper {
         return OmniboxSmartAnswer(
             title = "Calculator",
             value = formatted,
-            subtitle = "$exprInput = $formatted (Tap to copy)"
+            subtitle = "$exprInput = $formatted"
         )
     }
 

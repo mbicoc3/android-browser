@@ -13,5 +13,6 @@ data class BrowserTabEntity(
     val isActive: Boolean = false,
     val position: Int = 0,
     val sandboxId: String? = null,
+    val groupId: String? = null,
     val updatedAt: Long = System.currentTimeMillis()
 )

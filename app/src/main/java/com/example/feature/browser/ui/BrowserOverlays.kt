@@ -61,6 +61,7 @@ internal fun BrowserOverlaysHost(
     onToggleCosmeticFiltering: (Boolean) -> Unit,
     onSaveBookmark: (title: String, url: String) -> Unit,
     onCollectImage: (title: String, imageUrl: String, sourcePageUrl: String) -> Unit = { _, _, _ -> },
+    onScrapeImages: (String) -> Unit = {},
     onBeforeTabLeave: () -> Unit = {},
     onDownloadFolderPicked: (Uri) -> Unit,
     onConfirmBeforeDownloadChanged: (Boolean) -> Unit,
@@ -72,7 +73,8 @@ internal fun BrowserOverlaysHost(
         chunkCount: Int,
         folderUri: String,
         folderLabel: String,
-        wifiOnly: Boolean
+        wifiOnly: Boolean,
+        isPrivateTab: Boolean
     ) -> Unit,
     onModuleAction: (BrowserFeatureModule) -> Unit,
     passwordCoordinator: BrowserPasswordCoordinator,
@@ -84,7 +86,6 @@ internal fun BrowserOverlaysHost(
     val autofillPrompt by passwordCoordinator.autofillPrompt.collectAsStateWithLifecycle()
     val pendingSavePrompt by passwordCoordinator.pendingSavePrompt.collectAsStateWithLifecycle()
     val vaultSecuritySettings by localVaultRepository.securitySettings.collectAsStateWithLifecycle()
-    val vaultLockState by localVaultRepository.lockState.collectAsStateWithLifecycle()
 
     if (showToolsSheet) {
         ToolsMenuSheet(
@@ -105,7 +106,10 @@ internal fun BrowserOverlaysHost(
         WebContextMenuSheet(
             target = target,
             onOpenInCurrentTab = { url -> viewModel.loadUrlInActiveTab(url) },
-            onOpenInNewTab = { url, isIncognito -> viewModel.openUrlInNewTab(url, isIncognito) },
+            onOpenInNewTab = { url, isIncognito ->
+                val inheritedGroupId = if (activeTab?.isIncognito == isIncognito) activeTab?.groupId else null
+                viewModel.openUrlInNewTab(url, isIncognito, groupId = inheritedGroupId)
+            },
             onSelectText = {
                 webViewPool.getIfPresent(target.tabId)?.let { webView ->
                     WebHitTestHelper.selectTextAtPoint(webView, target.touchX, target.touchY)
@@ -125,6 +129,7 @@ internal fun BrowserOverlaysHost(
             onCollectImage = { title, imageUrl ->
                 onCollectImage(title, imageUrl, activeTab?.url.orEmpty())
             },
+            onScrapeImages = onScrapeImages,
             onPinToHome = { title, url ->
                 viewModel.addSpeedDialShortcut(title, url)
             },
@@ -152,7 +157,8 @@ internal fun BrowserOverlaysHost(
                     chunkCount,
                     folderUri,
                     folderLabel,
-                    wifiOnly
+                    wifiOnly,
+                    activeTab?.isIncognito == true
                 )
                 onDismissPendingDownload()
                 coroutineScope.launch {
@@ -253,10 +259,6 @@ internal fun BrowserOverlaysHost(
     pendingSavePrompt?.let { saveRequest ->
         SaveOrUpdateCredentialDialog(
             request = saveRequest,
-            lockState = vaultLockState,
-            localVaultRepository = localVaultRepository,
-            biometricHelper = biometricHelper,
-            biometricEnabled = vaultSecuritySettings.biometricEnabled,
             onConfirmSave = { title, saveAsNew ->
                 passwordCoordinator.confirmSave(title, saveAsNew)
                 coroutineScope.launch {

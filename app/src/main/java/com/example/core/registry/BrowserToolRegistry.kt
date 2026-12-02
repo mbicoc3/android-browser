@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.OfflinePin
+import androidx.compose.material.icons.rounded.RestorePage
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
@@ -79,6 +80,14 @@ object BrowserToolRegistry {
             subtitle = "Manage standard & private tabs",
             route = BrowserRoutes.TABS,
             icon = Icons.Rounded.Tab,
+            category = ToolCategory.NAVIGATION
+        ),
+        BrowserFeatureModule(
+            id = "session_snapshots",
+            title = "Snapshots",
+            subtitle = "",
+            route = BrowserRoutes.SESSION_SNAPSHOTS,
+            icon = Icons.Rounded.RestorePage,
             category = ToolCategory.NAVIGATION
         ),
         BrowserFeatureModule(

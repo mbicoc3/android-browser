@@ -176,4 +176,30 @@ class BrowserReliabilityRobolectricTest {
         assertNull(pool.getPreviewBitmap(tab.id, "https://example.com/two"))
         pool.destroyAll()
     }
+
+    @Test
+    fun browserViewModel_liveWebsiteTabNavigatesToNewTypedUrlAndKeepsItAcrossBlur() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val container = AppContainer(context)
+        val viewModel = BrowserViewModel(
+            repository = container.browserRepository,
+            sandboxRepository = container.sandboxRepository
+        )
+        viewModel.openUrlInNewTab("https://old-site.example/page")
+        val tabId = requireNotNull(viewModel.uiState.value.activeTab).id
+        assertEquals("https://old-site.example/page", viewModel.consumePendingLoad(tabId))
+
+        // User taps the URL bar on an active website tab, types a new URL, and submits before clearFocus
+        viewModel.onOmniboxFocusChanged(true)
+        viewModel.onOmniboxTextChanged("new-destination.org")
+        viewModel.submitOmnibox("new-destination.org")
+        // Duplicate focus-loss callback fires after submit (isOmniboxFocused is already false)
+        viewModel.onOmniboxFocusChanged(false)
+
+        val updatedTab = viewModel.uiState.value.activeTab
+        assertEquals("https://new-destination.org", updatedTab?.url)
+        assertEquals("https://new-destination.org", viewModel.uiState.value.omniboxText)
+        assertEquals("https://new-destination.org", viewModel.consumePendingLoad(tabId))
+        viewModel.closeAllTabs()
+    }
 }

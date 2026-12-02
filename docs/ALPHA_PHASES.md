@@ -1,7 +1,7 @@
 # Orbit Browser — Alpha Version Roadmap & Phase Checklists
 
-**Current Active Phase:** `Alpha 0.4 — Extensible Browser Tools` (`v0.4.1-alpha`, Build `5`)
-**Baseline Build:** Alpha 0.1 – 0.3 Complete · Tab Previews & Image Collections Added
+**Current Active Phase:** `Alpha 0.4 — Extensible Browser Tools` (`v0.4.7-alpha`, Build `11`)
+**Baseline Build:** Alpha 0.1 – 0.3 Complete · Batch & Single Tab Selection/Move-to-Group, Live-Tab Omnibox URL Submit Fix, Opera-style Portrait Tab Grid Cards & 2×2 Group Cards, Deep Image Scraping Collections, Direct Image Size Inspector, Notification Management, Phone-Lock Vault, Smart Tab Groups & Session Snapshots Added
 
 ---
 
@@ -23,7 +23,7 @@
 - [x] Build `StartPageContent` (hero banner, quick-search pill, Speed Dial, registered tools strip)
 - [x] Build `BrowserOmniboxBar`, `BrowserBottomBar`, `FindInPageBar`, and `ToolsMenuSheet`
 - [x] Integrate Retrofit + OkHttp + Moshi (`SearchSuggestionApi`) for debounced omnibox suggestions
-- [x] Build `TabsScreen` supporting Standard tabs (persisted in Room) and Incognito tabs (ephemeral in memory)
+- [x] Build `TabsScreen` supporting Standard tabs (persisted in Room) and Incognito tabs (ephemeral in memory) with portrait tab cards & 2×2 group cards
 - [x] Build `BookmarksScreen` with folder filter chips and add/delete flows
 - [x] Build `HistoryScreen` with chronological date buckets, search, and clear-all confirmation
 
@@ -40,17 +40,23 @@
 
 ---
 
-## Alpha 0.4 — Extensible Browser Tools (Active — Add One by One)
+## Alpha 0.4 — Extensible Browser Tools (Active — Ready for Beta Promotion)
 **Goal:** Incrementally add specialized browser tools into `feature/<tool>/` and register each in `BrowserToolRegistry`.
 - [x] **Tool 1: Site Data Manager & Cookie/Storage Inspector** — Granular global and per-site management for Cookies (`CookieManagerCompat`), Local Storage, Session Storage, IndexedDB, and Cache/Service Workers (`WebStorageCompat` + offline same-origin probe)
-- [ ] **Tool 2: Reader Mode** — Clean distraction-free article extraction view with font size & reading theme controls
+- [ ] **Tool 2: Reader Mode** — Deferred (optional for Beta)
 - [x] **Tool 3: Ad/Tracker & Cosmetic Shield (`feature/shield/`)** — EasyPrivacy, AdGuard, Peter Lowe's WorkManager sync, cosmetic CSS element hiding, user-editable ABP rules in Room, `WebEngineSession` engine abstraction, and optional Brave `adblock-rust` JNI bridge + GitHub Actions CI & Renovate
 - [x] **Tool 4: Offline Saved Pages (WebArchive)** — Save active pages via `WebView.saveWebArchive` and read offline (`feature/offline/`)
-- [ ] **Tool 5: QR Code Link Scanner & Share Generator** — Scan URLs via CameraX/ML Kit or generate shareable QR links
-- [ ] **Tool 6: Tab Groups & Session Snapshots** — Group open tabs by workspace and save/restore named tab collections
-- [ ] **Alpha Stability & Robolectric Tests** — Add unit + Robolectric CUJ tests for `UrlUtils`, `KeystoreCryptoManager`, repositories, and navigation flows
+- [ ] **Tool 5: QR Code Link Scanner & Share Generator** — Deferred (optional for Beta)
+- [x] **Tool 6: Smart Tab Groups & Session Snapshots** — Opera-style 2×2 group grid cards, bottom-sheet group deck, domain auto-grouping, in-browser group tab switcher bar (`BrowserGroupBar`), and full Room/Moshi Session Snapshots (`feature/snapshots/`) supporting save, inspect, replace, merge, rename, and delete
+- [x] **Alpha Stability & Robolectric Tests** — Add unit + Robolectric CUJ tests for `UrlUtils`, `KeystoreCryptoManager`, repositories, migrations, tab groups, and navigation flows
 
 ---
+
+## Planned Beta 0.5 Scope (`Beta`)
+1. **Optional Tools (if selected):** Distraction-free **Reader Mode** & **QR Code Scanner / Share Generator**.
+2. **Adaptive Large-Screen & Foldable UI:** `WindowSizeClass` `NavigationRail` & List-Detail pane layouts for tablets and foldables.
+3. **Autofill & Media Polish:** Android system `AutofillService` / Credential Manager integration hooks, Picture-in-Picture & media playback notification controls.
+4. **Release Hardening & Play Audit:** R8/ProGuard release optimization, startup/memory profiling, and full Google Play policy compliance verification.
 
 ## Exit Criteria for Alpha -> Beta Promotion
 - Every file remains modular (<550 lines unless explicitly justified).

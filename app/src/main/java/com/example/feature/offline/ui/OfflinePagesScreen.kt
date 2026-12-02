@@ -59,11 +59,7 @@ fun OfflinePagesScreen(
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.offline_pages_title),
-                subtitle = if (state.pages.isEmpty()) {
-                    stringResource(R.string.offline_pages_subtitle)
-                } else {
-                    "${state.pages.size} saved"
-                },
+                subtitle = null,
                 onBackClick = onBack,
                 actions = {
                     if (state.pages.isNotEmpty()) {
@@ -97,7 +93,7 @@ fun OfflinePagesScreen(
             if (state.pages.isEmpty()) {
                 OrbitEmptyState(
                     title = stringResource(R.string.offline_pages_empty_title),
-                    subtitle = stringResource(R.string.offline_pages_empty_subtitle),
+                    subtitle = null,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
@@ -124,7 +120,7 @@ fun OfflinePagesScreen(
     if (showClearDialog) {
         OrbitConfirmDialog(
             title = stringResource(R.string.offline_pages_clear_all),
-            message = "Delete all saved offline webpage archives from device storage?",
+            message = "${state.pages.size} pages",
             confirmText = stringResource(R.string.action_delete),
             dismissText = stringResource(R.string.action_cancel),
             onConfirm = {

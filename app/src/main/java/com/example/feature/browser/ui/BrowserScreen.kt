@@ -1,21 +1,25 @@
 package com.example.feature.browser.ui
 
 import android.net.Uri
-import android.view.ViewGroup
 import android.webkit.URLUtil
 import android.webkit.WebView
-import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,7 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.common.UrlUtils
@@ -41,7 +45,6 @@ import com.example.feature.browser.model.WebCommand
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.browser.viewmodel.BrowserViewModel
 import com.example.feature.browser.webview.OrbitPullRefreshWebView
-import com.example.feature.browser.webview.OrbitWebPullRefreshOverlay
 import com.example.feature.browser.webview.OrbitWebViewPool
 import com.example.feature.browser.webview.PullRefreshCallbacks
 import com.example.feature.downloads.model.PendingDownloadRequest
@@ -63,6 +66,7 @@ fun BrowserScreen(
     onToggleCosmeticFiltering: (Boolean) -> Unit,
     onSaveBookmark: (title: String, url: String) -> Unit,
     onCollectImage: (title: String, imageUrl: String, sourcePageUrl: String) -> Unit = { _, _, _ -> },
+    onScrapeImages: (String) -> Unit = {},
     onSaveOfflinePage: suspend (webView: WebView, title: String, url: String) -> Result<OfflinePageEntity>,
     onDownloadFolderPicked: (Uri) -> Unit,
     onConfirmBeforeDownloadChanged: (Boolean) -> Unit,
@@ -73,7 +77,8 @@ fun BrowserScreen(
         chunkCount: Int,
         folderUri: String,
         folderLabel: String,
-        wifiOnly: Boolean
+        wifiOnly: Boolean,
+        isPrivateTab: Boolean
     ) -> Unit,
     onNavigateToRoute: (String) -> Unit,
     onOpenTabs: () -> Unit
@@ -98,6 +103,16 @@ fun BrowserScreen(
     var pendingDownload by remember { mutableStateOf<PendingDownloadRequest?>(null) }
     var pullRefreshFraction by remember { mutableFloatStateOf(0f) }
     var isPullRefreshing by remember { mutableStateOf(false) }
+    var barsHiddenByScroll by remember { mutableStateOf(false) }
+
+    val canAllowHideBars = state.preferences.hideBarsOnScroll &&
+        !isStartPage &&
+        !state.isOmniboxFocused &&
+        !isQuickPanelOpen &&
+        !state.findInPageVisible &&
+        !isImeVisible &&
+        activeTab?.isLoading != true
+    val showBars = !canAllowHideBars || !barsHiddenByScroll
 
     val latestIsStartPage = rememberUpdatedState(isStartPage)
     val latestActiveTabId = rememberUpdatedState(activeTab?.id)
@@ -146,7 +161,8 @@ fun BrowserScreen(
             prefs.downloadChunkCount,
             prefs.downloadFolderUri,
             prefs.downloadFolderLabel,
-            prefs.downloadWifiOnly
+            prefs.downloadWifiOnly,
+            activeTab?.isIncognito == true
         )
         coroutineScope.launch {
             snackbarHostState.showSnackbar("Download started: $guessed (${prefs.downloadChunkCount}x)")
@@ -177,6 +193,7 @@ fun BrowserScreen(
         onCloseQuickPanel = { isQuickPanelOpen = false },
         onRequestDownload = handleDownloadRequest,
         onCollectImage = onCollectImage,
+        onRequestOmniboxFocus = { omniboxFocusRequester.requestFocus() },
         onBeforeTabSwitch = captureActiveTabPreviewNow,
         onNavigateToRoute = { route ->
             captureActiveTabPreviewNow()
@@ -199,6 +216,10 @@ fun BrowserScreen(
         viewModel = viewModel,
         onSaveOfflinePage = onSaveOfflinePage,
         onCollectImage = onCollectImage,
+        onScrapeImages = { targetUrl ->
+            captureActiveTabPreviewNow()
+            onScrapeImages(targetUrl)
+        },
         onNavigateToRoute = { route ->
             captureActiveTabPreviewNow()
             onNavigateToRoute(route)
@@ -255,6 +276,20 @@ fun BrowserScreen(
         isPullRefreshing = false
     }
 
+    LaunchedEffect(activeTab?.id, activeTab?.url, state.preferences.hideBarsOnScroll) {
+        barsHiddenByScroll = false
+        (activeTab?.id?.let { webViewPool.getIfPresent(it) } as? OrbitPullRefreshWebView)
+            ?.syncBarsHiddenState(false)
+    }
+
+    LaunchedEffect(canAllowHideBars) {
+        if (!canAllowHideBars) {
+            barsHiddenByScroll = false
+            (activeTab?.id?.let { webViewPool.getIfPresent(it) } as? OrbitPullRefreshWebView)
+                ?.syncBarsHiddenState(false)
+        }
+    }
+
     LaunchedEffect(isPullRefreshing, activeTab?.isLoading, isStartPage) {
         if (isStartPage) {
             pullRefreshFraction = 0f
@@ -298,71 +333,93 @@ fun BrowserScreen(
         )
     }
 
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val imeBottomDp = with(density) { imeBottomPx.toDp() }
+        val omniboxPanelMaxHeight = (maxHeight - imeBottomDp - 120.dp).coerceIn(170.dp, 420.dp)
+
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             if (!isStartPage) {
-                Column {
-                    BrowserOmniboxBar(
-                        activeTab = activeTab,
-                        omniboxText = state.omniboxText,
-                        isOmniboxFocused = state.isOmniboxFocused,
-                        isQuickPanelOpen = isQuickPanelOpen,
-                        isBookmarked = state.isCurrentUrlBookmarked,
-                        lastShareComponent = state.preferences.lastShareComponent,
-                        lastShareAppLabel = state.preferences.lastShareAppLabel,
-                        activeSearchEngine = state.preferences.searchEngine,
-                        suggestions = state.suggestions,
-                        localMatches = state.localMatches,
-                        focusRequester = omniboxFocusRequester,
-                        onTextChange = viewModel::onOmniboxTextChanged,
-                        onFocusChange = { focused ->
-                            if (focused) isQuickPanelOpen = false
-                            viewModel.onOmniboxFocusChanged(focused)
-                        },
-                        onToggleQuickPanel = { isQuickPanelOpen = !isQuickPanelOpen },
-                        onSubmit = {
-                            isQuickPanelOpen = false
-                            focusManager.clearFocus()
-                            viewModel.submitOmnibox()
-                        },
-                        onReloadOrStop = viewModel::reloadOrStop,
-                        onOpenTabs = {
-                            captureActiveTabPreviewNow()
-                            onOpenTabs()
-                        },
-                        onSwitchTab = { offset ->
-                            captureActiveTabPreviewNow()
-                            viewModel.switchTabByOffset(offset)
-                        },
-                        onInspectSiteData = {
-                            captureActiveTabPreviewNow()
-                            isQuickPanelOpen = false
-                            val activeOrigin = UrlUtils.extractOrigin(activeTab?.url)
-                            onNavigateToRoute(BrowserRoutes.siteDataRoute(activeOrigin))
-                        },
-                        onDirectImageDownload = {
-                            val img = activeTab?.directImage
-                            val url = img?.url ?: activeTab?.url.orEmpty()
-                            if (url.isNotBlank() && !isStartPage) {
-                                isQuickPanelOpen = false
-                                focusManager.clearFocus()
-                                handleInstantDownload(url, null, img?.mimeType)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsTopHeight(WindowInsets.statusBars),
+                        color = MaterialTheme.colorScheme.surface
+                    ) {}
+                    CollapsibleChromeBar(visible = showBars, fromTop = true, pinnedInsetPx = 0) {
+                        Column {
+                            BrowserOmniboxBar(
+                                activeTab = activeTab,
+                                omniboxText = state.omniboxText,
+                                isOmniboxFocused = state.isOmniboxFocused,
+                                cursorEndRequestId = state.omniboxCursorEndRequestId,
+                                omniboxPanelMaxHeight = omniboxPanelMaxHeight,
+                                isQuickPanelOpen = isQuickPanelOpen,
+                                isBookmarked = state.isCurrentUrlBookmarked,
+                                lastShareComponent = state.preferences.lastShareComponent,
+                                lastShareAppLabel = state.preferences.lastShareAppLabel,
+                                activeSearchEngine = state.preferences.searchEngine,
+                                suggestions = state.suggestions,
+                                localMatches = state.localMatches,
+                                focusRequester = omniboxFocusRequester,
+                                onTextChange = viewModel::onOmniboxTextChanged,
+                                onFocusChange = { focused ->
+                                    if (focused) isQuickPanelOpen = false
+                                    viewModel.onOmniboxFocusChanged(focused)
+                                },
+                                onToggleQuickPanel = { isQuickPanelOpen = !isQuickPanelOpen },
+                                onSubmit = {
+                                    isQuickPanelOpen = false
+                                    viewModel.submitOmnibox()
+                                    focusManager.clearFocus()
+                                },
+                                onSubmitInput = { submittedInput ->
+                                    isQuickPanelOpen = false
+                                    viewModel.submitOmnibox(submittedInput)
+                                    focusManager.clearFocus()
+                                },
+                                onReloadOrStop = viewModel::reloadOrStop,
+                                onOpenTabs = {
+                                    captureActiveTabPreviewNow()
+                                    onOpenTabs()
+                                },
+                                onSwitchTab = { offset ->
+                                    captureActiveTabPreviewNow()
+                                    viewModel.switchTabByOffset(offset)
+                                },
+                                onInspectSiteData = {
+                                    captureActiveTabPreviewNow()
+                                    isQuickPanelOpen = false
+                                    val activeOrigin = UrlUtils.extractOrigin(activeTab?.url)
+                                    onNavigateToRoute(BrowserRoutes.siteDataRoute(activeOrigin))
+                                },
+                                onDirectImageDownload = {
+                                    val img = activeTab?.directImage
+                                    val url = img?.url ?: activeTab?.url.orEmpty()
+                                    if (url.isNotBlank() && !isStartPage) {
+                                        isQuickPanelOpen = false
+                                        focusManager.clearFocus()
+                                        handleInstantDownload(url, null, img?.mimeType)
+                                    }
+                                },
+                                multiPurposeCallbacks = multiPurposeCallbacks,
+                                pageMenuCallbacks = pageMenuCallbacks,
+                                applyStatusBarPadding = false
+                            )
+                            AnimatedVisibility(visible = state.findInPageVisible) {
+                                FindInPageBar(
+                                    query = state.findInPageQuery,
+                                    matchIndex = state.findMatchIndex,
+                                    totalMatches = state.findTotalMatches,
+                                    onQueryChange = viewModel::updateFindQuery,
+                                    onPrevious = { viewModel.findNextMatch(forward = false) },
+                                    onNext = { viewModel.findNextMatch(forward = true) },
+                                    onClose = { viewModel.toggleFindInPage(false) }
+                                )
                             }
-                        },
-                        multiPurposeCallbacks = multiPurposeCallbacks,
-                        pageMenuCallbacks = pageMenuCallbacks
-                    )
-                    AnimatedVisibility(visible = state.findInPageVisible) {
-                        FindInPageBar(
-                            query = state.findInPageQuery,
-                            matchIndex = state.findMatchIndex,
-                            totalMatches = state.findTotalMatches,
-                            onQueryChange = viewModel::updateFindQuery,
-                            onPrevious = { viewModel.findNextMatch(forward = false) },
-                            onNext = { viewModel.findNextMatch(forward = true) },
-                            onClose = { viewModel.toggleFindInPage(false) }
-                        )
+                        }
                     }
                 }
             }
@@ -372,43 +429,78 @@ fun BrowserScreen(
                 val isDark = com.example.core.ui.theme.isOrbitDarkTheme(state.preferences.themeMode)
                 val isLightSolidStart = state.preferences.startBackgroundMode ==
                     com.example.core.datastore.StartBackgroundMode.SOLID && !isDark
-                BrowserBottomBar(
-                    canGoBack = if (isStartPage) activeTab?.backToWebUrl != null else true,
-                    canGoForward = if (isStartPage) {
-                        activeTab?.forwardToWebUrl != null
-                    } else {
-                        activeTab?.canGoForward == true || activeTab?.forwardToStartPage == true
-                    },
-                    tabsCount = state.tabs.size,
-                    isIncognito = activeTab?.isIncognito == true,
-                    isStartPage = isStartPage,
-                    isLightSolidStart = isLightSolidStart,
-                    onBack = { viewModel.goBack() },
-                    onForward = viewModel::goForward,
-                    onNewTab = {
-                        captureActiveTabPreviewNow()
-                        viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL)
-                    },
-                    onGoHome = {
-                        if (!isStartPage) {
-                            captureActiveTabPreviewNow()
-                            viewModel.goHome()
+                val activeGroup = activeTab?.groupId?.let { gid ->
+                    state.tabGroups.firstOrNull { it.id == gid }
+                }
+                val activeGroupTabs = remember(activeGroup?.id, state.tabs) {
+                    if (activeGroup != null) state.tabs.filter { it.groupId == activeGroup.id } else emptyList()
+                }
+                CollapsibleChromeBar(visible = showBars, fromTop = false, pinnedInsetPx = 0) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (activeGroup != null && activeGroupTabs.isNotEmpty()) {
+                            BrowserGroupBar(
+                                group = activeGroup,
+                                groupTabs = activeGroupTabs,
+                                activeTabId = activeTab?.id.orEmpty(),
+                                onSelectTab = { targetTabId ->
+                                    if (targetTabId != activeTab?.id) {
+                                        captureActiveTabPreviewNow()
+                                        viewModel.selectTab(targetTabId)
+                                    }
+                                },
+                                onNewTabInGroup = {
+                                    captureActiveTabPreviewNow()
+                                    viewModel.openUrlInNewTab(
+                                        url = UrlUtils.START_PAGE_URL,
+                                        isIncognito = activeGroup.isIncognito,
+                                        groupId = activeGroup.id
+                                    )
+                                },
+                                onOpenTabs = {
+                                    captureActiveTabPreviewNow()
+                                    onOpenTabs()
+                                }
+                            )
                         }
-                    },
-                    onOpenTabs = {
-                        captureActiveTabPreviewNow()
-                        onOpenTabs()
-                    },
-                    onNewIncognitoTab = {
-                        captureActiveTabPreviewNow()
-                        viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito = true)
-                    },
-                    onSwitchTab = { offset ->
-                        captureActiveTabPreviewNow()
-                        viewModel.switchTabByOffset(offset)
-                    },
-                    onOpenTools = { showToolsSheet = true }
-                )
+                        BrowserBottomBar(
+                            canGoBack = if (isStartPage) activeTab?.backToWebUrl != null else true,
+                            canGoForward = if (isStartPage) {
+                                activeTab?.forwardToWebUrl != null
+                            } else {
+                                activeTab?.canGoForward == true || activeTab?.forwardToStartPage == true
+                            },
+                            tabsCount = state.tabs.size,
+                            isIncognito = activeTab?.isIncognito == true,
+                            isStartPage = isStartPage,
+                            isLightSolidStart = isLightSolidStart,
+                            onBack = { viewModel.goBack() },
+                            onForward = viewModel::goForward,
+                            onNewTab = {
+                                captureActiveTabPreviewNow()
+                                viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL)
+                            },
+                            onGoHome = {
+                                if (!isStartPage) {
+                                    captureActiveTabPreviewNow()
+                                    viewModel.goHome()
+                                }
+                            },
+                            onOpenTabs = {
+                                captureActiveTabPreviewNow()
+                                onOpenTabs()
+                            },
+                            onNewIncognitoTab = {
+                                captureActiveTabPreviewNow()
+                                viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito = true)
+                            },
+                            onSwitchTab = { offset ->
+                                captureActiveTabPreviewNow()
+                                viewModel.switchTabByOffset(offset)
+                            },
+                            onOpenTools = { showToolsSheet = true }
+                        )
+                    }
+                }
             }
         }
     ) { innerPadding ->
@@ -432,54 +524,24 @@ fun BrowserScreen(
                 }
         ) {
             if (activeTab != null && !isStartPage) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        FrameLayout(ctx).apply {
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                        }
-                    },
-                    update = { container ->
-                        val webView = webViewPool.getOrCreate(
-                            context = context,
-                            tab = activeTab,
-                            preferences = state.preferences,
-                            callbacks = viewModel,
-                            onContextMenuRequested = { target ->
-                                contextMenuTarget = target
-                            },
-                            onDownloadRequested = handleDownloadRequest,
-                            webChromeUiHandlers = webChromeState.handlers
-                        )
-                        (webView as? OrbitPullRefreshWebView)?.let { pullWebView ->
-                            pullWebView.pullRefreshEnabled = !isStartPage
-                            pullWebView.pullRefreshCallbacks = pullRefreshCallbacks
-                        }
-                        if (webView.parent !== container) {
-                            (webView.parent as? ViewGroup)?.removeView(webView)
-                            container.removeAllViews()
-                            container.addView(
-                                webView,
-                                FrameLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                            )
-                        }
-                        val pendingUrl = viewModel.consumePendingLoad(activeTab.id)
-                        if (pendingUrl != null && !UrlUtils.isStartPage(pendingUrl)) {
-                            webView.loadUrl(pendingUrl)
-                        } else if (webView.url.isNullOrBlank() && !UrlUtils.isStartPage(activeTab.url)) {
-                            webView.loadUrl(activeTab.url)
-                        }
+                BrowserWebViewport(
+                    context = context,
+                    activeTab = activeTab,
+                    isStartPage = isStartPage,
+                    preferences = state.preferences,
+                    viewModel = viewModel,
+                    webViewPool = webViewPool,
+                    webChromeUiHandlers = webChromeState.handlers,
+                    pullRefreshCallbacks = pullRefreshCallbacks,
+                    canAllowHideBars = canAllowHideBars,
+                    showBars = showBars,
+                    pullRefreshFraction = pullRefreshFraction,
+                    isPullRefreshing = isPullRefreshing,
+                    onContextMenuRequested = { target -> contextMenuTarget = target },
+                    onDownloadRequested = handleDownloadRequest,
+                    onScrollBarsVisibilityChanged = { visible ->
+                        barsHiddenByScroll = !visible
                     }
-                )
-                OrbitWebPullRefreshOverlay(
-                    pullFraction = pullRefreshFraction,
-                    isRefreshing = isPullRefreshing
                 )
             } else {
                 StartPageContent(
@@ -491,6 +553,7 @@ fun BrowserScreen(
                     blockTrackers = state.preferences.blockTrackers,
                     omniboxText = state.omniboxText,
                     isOmniboxFocused = state.isOmniboxFocused,
+                    cursorEndRequestId = state.omniboxCursorEndRequestId,
                     suggestions = state.suggestions,
                     localMatches = state.localMatches,
                     speedDialItems = state.speedDialItems,
@@ -506,6 +569,7 @@ fun BrowserScreen(
                     onCycleSearchEngine = viewModel::cycleSearchEngine,
                     onShortcutClick = { url -> viewModel.loadUrlInActiveTab(url) },
                     onAddShortcut = viewModel::addSpeedDialShortcut,
+                    onEditShortcut = viewModel::editSpeedDialShortcut,
                     onMoveShortcut = viewModel::moveSpeedDialToCollection,
                     onRefreshShortcutIcon = viewModel::refreshSpeedDialIcon,
                     onDeleteShortcut = viewModel::deleteSpeedDialShortcut,
@@ -518,6 +582,7 @@ fun BrowserScreen(
                 )
             }
         }
+    }
     }
 
     BrowserOverlaysHost(
@@ -546,6 +611,10 @@ fun BrowserScreen(
         onToggleCosmeticFiltering = onToggleCosmeticFiltering,
         onSaveBookmark = onSaveBookmark,
         onCollectImage = onCollectImage,
+        onScrapeImages = { targetUrl ->
+            captureActiveTabPreviewNow()
+            onScrapeImages(targetUrl)
+        },
         onBeforeTabLeave = captureActiveTabPreviewNow,
         onDownloadFolderPicked = onDownloadFolderPicked,
         onConfirmBeforeDownloadChanged = onConfirmBeforeDownloadChanged,

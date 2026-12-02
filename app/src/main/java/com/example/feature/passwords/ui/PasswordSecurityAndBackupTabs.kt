@@ -134,7 +134,7 @@ fun SecurityDashboardTab(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(cred.title, style = MaterialTheme.typography.titleSmall)
-                            Text("Tap to strengthen", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                            Text("Weak", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -148,11 +148,6 @@ fun SecurityDashboardTab(
                     modifier = Modifier.padding(OrbitSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "Privacy guarantee: Only the first 5 characters of each password's SHA-1 hash are sent to Have I Been Pwned over HTTPS. Plaintext passwords never leave Orbit.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     OrbitPrimaryButton(
                         text = "Check Known Breaches",
                         icon = Icons.Rounded.Security,
@@ -163,7 +158,7 @@ fun SecurityDashboardTab(
                     )
                     if (uiState.hasCompletedBreachCheck) {
                         if (uiState.breachCountsById.isEmpty()) {
-                            Text("All passwords look clean against HIBP k-Anonymity database.", color = OrbitEmerald, style = MaterialTheme.typography.bodySmall)
+                            Text("No breaches found", color = OrbitEmerald, style = MaterialTheme.typography.bodySmall)
                         } else {
                             uiState.breachCountsById.forEach { (credId, hits) ->
                                 val cred = uiState.credentials.firstOrNull { it.id == credId }
@@ -188,11 +183,6 @@ fun SecurityDashboardTab(
                     modifier = Modifier.padding(OrbitSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "Encrypted directly with a passphrase you choose (Argon2id + AES-256-GCM) so you can restore on another phone independently of Android Keystore.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)) {
                         OrbitPrimaryButton(
                             text = "Export",
@@ -290,9 +280,9 @@ fun SecurityDashboardTab(
 
     if (confirmPlainCsvExport) {
         OrbitConfirmDialog(
-            title = "Export Unencrypted CSV?",
-            message = "CSV exports contain plaintext passwords readable by any app with file access. Use Encrypted Backup (.orbitvault) whenever possible.",
-            confirmText = "Export Plaintext CSV",
+            title = "Export Plaintext CSV?",
+            message = "Unencrypted CSV file",
+            confirmText = "Export CSV",
             dismissText = "Cancel",
             onConfirm = {
                 confirmPlainCsvExport = false

@@ -1,5 +1,8 @@
 package com.example.feature.browser.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -28,9 +31,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -39,6 +44,7 @@ import com.example.R
 import com.example.core.ui.components.rememberOrbitSurfacePalette
 import com.example.core.ui.theme.OrbitSpacing
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun BrowserBottomBar(
@@ -189,5 +195,38 @@ fun BrowserBottomBar(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun CollapsibleChromeBar(
+    visible: Boolean,
+    fromTop: Boolean,
+    pinnedInsetPx: Int = 0,
+    content: @Composable () -> Unit
+) {
+    val progress by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        label = if (fromTop) "top_bar_visibility" else "bottom_bar_visibility"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                val minHeight = pinnedInsetPx.coerceIn(0, placeable.height)
+                val currentHeight = (minHeight + ((placeable.height - minHeight) * progress).roundToInt())
+                    .coerceIn(minHeight, placeable.height)
+                layout(placeable.width, currentHeight) {
+                    if (currentHeight > 0) {
+                        val yOffset = if (fromTop) currentHeight - placeable.height else 0
+                        placeable.placeRelative(0, yOffset)
+                    }
+                }
+            }
+    ) {
+        content()
     }
 }

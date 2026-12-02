@@ -1,10 +1,8 @@
 package com.example.feature.collections.ui
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -25,7 +24,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,16 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.SubcomposeAsyncImage
-import coil.compose.SubcomposeAsyncImageContent
-import coil.request.CachePolicy
-import coil.request.ImageRequest
-import coil.size.Precision
+import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
 import com.example.R
 import com.example.core.database.entity.ImageCollectionEntity
 import com.example.core.ui.components.OrbitConfirmDialog
@@ -59,27 +53,7 @@ import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitTextField
 import com.example.core.ui.components.rememberOrbitSurfacePalette
 import com.example.core.ui.theme.OrbitMonoStyle
-import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.collections.repository.ImageCollectionRepository
-
-@Composable
-internal fun rememberTemporaryThumbnailRequest(
-    imageUrl: String,
-    maxDimensionPx: Int = 320
-): ImageRequest {
-    val context = LocalContext.current
-    return remember(imageUrl, maxDimensionPx, context) {
-        ImageRequest.Builder(context)
-            .data(imageUrl)
-            .size(maxDimensionPx, maxDimensionPx)
-            .precision(Precision.INEXACT)
-            .bitmapConfig(Bitmap.Config.RGB_565)
-            .diskCachePolicy(CachePolicy.DISABLED)
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .crossfade(true)
-            .build()
-    }
-}
 
 @Composable
 internal fun TemporaryThumbnailPreview(
@@ -90,53 +64,34 @@ internal fun TemporaryThumbnailPreview(
     contentScale: ContentScale = ContentScale.Crop
 ) {
     val palette = rememberOrbitSurfacePalette()
-    val request = rememberTemporaryThumbnailRequest(
+    val imageLoader = rememberCollectionThumbnailLoader()
+    val request = rememberOptimizedThumbnailRequest(
         imageUrl = imageUrl,
         maxDimensionPx = maxDimensionPx
     )
+    var isFailed by remember(imageUrl) { mutableStateOf(false) }
+
     Box(
         modifier = modifier.background(palette.tile),
         contentAlignment = Alignment.Center
     ) {
-        SubcomposeAsyncImage(
+        AsyncImage(
             model = request,
+            imageLoader = imageLoader,
             contentDescription = contentDescription,
             contentScale = contentScale,
+            onState = { state ->
+                isFailed = state is AsyncImagePainter.State.Error
+            },
             modifier = Modifier.fillMaxSize()
-        ) {
-            when (painter.state) {
-                is coil.compose.AsyncImagePainter.State.Loading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-                is coil.compose.AsyncImagePainter.State.Error -> {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(OrbitSpacing.sm)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.BrokenImage,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.collections_preview_unavailable),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                else -> SubcomposeAsyncImageContent()
-            }
+        )
+        if (isFailed) {
+            Icon(
+                imageVector = Icons.Rounded.BrokenImage,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }
@@ -145,6 +100,7 @@ internal fun TemporaryThumbnailPreview(
 internal fun AddCollectedImageDialog(
     existingCollections: List<String>,
     onDismiss: () -> Unit,
+    onDeepScrape: (url: String) -> Unit = {},
     onConfirm: (title: String, imageUrl: String, collectionName: String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
@@ -161,9 +117,13 @@ internal fun AddCollectedImageDialog(
         icon = Icons.Rounded.AddPhotoAlternate,
         actions = {
             OrbitSecondaryButton(
-                text = stringResource(R.string.action_cancel),
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f)
+                text = stringResource(R.string.collections_deep_scrape),
+                icon = Icons.Rounded.AutoAwesome,
+                enabled = imageUrl.isNotBlank(),
+                onClick = { onDeepScrape(imageUrl) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("collections_deep_scrape_button")
             )
             OrbitPrimaryButton(
                 text = stringResource(R.string.action_save),
@@ -199,11 +159,66 @@ internal fun AddCollectedImageDialog(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(vertical = 2.dp)
             ) {
-                items(folderSuggestions) { suggestion ->
+                items(folderSuggestions, key = { it }) { suggestion ->
                     OrbitSegmentPill(
                         label = suggestion,
                         selected = collectionName.equals(suggestion, ignoreCase = true),
                         onClick = { collectionName = suggestion }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MoveCollectionDialog(
+    existingCollections: List<String>,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var folderDraft by remember { mutableStateOf(ImageCollectionRepository.DEFAULT_COLLECTION) }
+    val folderSuggestions = remember(existingCollections) {
+        (listOf(ImageCollectionRepository.DEFAULT_COLLECTION) + existingCollections.filter { it != "All" })
+            .distinct()
+    }
+
+    OrbitDialog(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.collections_move_to),
+        icon = Icons.Rounded.CollectionsBookmark,
+        actions = {
+            OrbitSecondaryButton(
+                text = stringResource(R.string.action_cancel),
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f)
+            )
+            OrbitPrimaryButton(
+                text = stringResource(R.string.action_save),
+                onClick = { onConfirm(folderDraft) },
+                enabled = folderDraft.isNotBlank(),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("collections_bulk_move_confirm")
+            )
+        }
+    ) {
+        OrbitTextField(
+            value = folderDraft,
+            onValueChange = { folderDraft = it },
+            label = stringResource(R.string.collections_field_folder),
+            modifier = Modifier.testTag("collections_bulk_move_input")
+        )
+        if (folderSuggestions.isNotEmpty()) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(vertical = 2.dp)
+            ) {
+                items(folderSuggestions, key = { it }) { folder ->
+                    OrbitSegmentPill(
+                        label = folder,
+                        selected = folderDraft.equals(folder, ignoreCase = true),
+                        onClick = { folderDraft = folder }
                     )
                 }
             }
@@ -232,7 +247,6 @@ internal fun ImageCollectionDetailDialog(
     OrbitDialog(
         onDismissRequest = onDismiss,
         title = item.title,
-        subtitle = item.collectionName,
         icon = Icons.Rounded.CollectionsBookmark,
         actions = {
             OrbitSecondaryButton(
@@ -256,7 +270,7 @@ internal fun ImageCollectionDetailDialog(
         TemporaryThumbnailPreview(
             imageUrl = item.imageUrl,
             contentDescription = item.title,
-            maxDimensionPx = 480,
+            maxDimensionPx = 420,
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxWidth()
@@ -268,7 +282,7 @@ internal fun ImageCollectionDetailDialog(
             text = item.imageUrl,
             style = OrbitMonoStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 3,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
 
@@ -331,7 +345,7 @@ internal fun ImageCollectionDetailDialog(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(top = 2.dp)
             ) {
-                items(folderSuggestions) { folder ->
+                items(folderSuggestions, key = { it }) { folder ->
                     OrbitSegmentPill(
                         label = folder,
                         selected = folder.equals(folderDraft, ignoreCase = true),
@@ -353,7 +367,7 @@ internal fun ClearCollectionsConfirmDialog(
 ) {
     OrbitConfirmDialog(
         title = stringResource(R.string.collections_clear_all_title),
-        message = stringResource(R.string.collections_clear_all_message),
+        message = "",
         confirmText = stringResource(R.string.collections_clear_all),
         dismissText = stringResource(R.string.action_cancel),
         isDestructive = true,

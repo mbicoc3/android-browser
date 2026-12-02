@@ -151,8 +151,9 @@ internal class BrowserWebCallbackHandler(
 
     override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) {
         val guessedName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+        val isPrivate = uiState.value.activeTab?.isIncognito == true
         scope.launch {
-            repository.enqueueDownload(url, guessedName)
+            repository.enqueueDownload(url, guessedName, isPrivateTab = isPrivate)
             uiState.update { it.copy(statusBanner = "Download queued: $guessedName") }
         }
     }

@@ -178,23 +178,11 @@ fun SiteDetailContent(
         }
 
         if (inspection != null) {
-            if (!inspection.probeSucceeded) {
-                item {
-                    OrbitSurfaceCard {
-                        Text(
-                            text = "Live DOM probe could not connect for this origin. Showing real CookieManager & WebStorage API metrics.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(OrbitSpacing.md)
-                        )
-                    }
-                }
-            }
             item {
                 SiteCategoryInspectorCard(
                     category = SiteDataCategory.COOKIES,
                     badgeSummary = "${inspection.cookies.size} cookie(s)",
-                    emptyMessage = "No cookies stored for this site.",
+                    emptyMessage = "None",
                     isClearing = isClearing,
                     hasItems = inspection.cookies.isNotEmpty(),
                     onClearAllCategory = { onClearCategory(SiteDataCategory.COOKIES, null) }
@@ -224,7 +212,7 @@ fun SiteDetailContent(
                 SiteCategoryInspectorCard(
                     category = SiteDataCategory.LOCAL_STORAGE,
                     badgeSummary = "${inspection.localStorageEntries.size} keys · ${FormatUtils.formatByteSize(inspection.localStorageTotalBytes)}",
-                    emptyMessage = "LocalStorage is empty for this origin.",
+                    emptyMessage = "Empty",
                     isClearing = isClearing,
                     hasItems = inspection.localStorageEntries.isNotEmpty(),
                     onClearAllCategory = { onClearCategory(SiteDataCategory.LOCAL_STORAGE, null) }
@@ -252,11 +240,7 @@ fun SiteDetailContent(
                     } else {
                         "${inspection.sessionStorageEntries.size} keys · ${FormatUtils.formatByteSize(inspection.sessionStorageTotalBytes)}"
                     },
-                    emptyMessage = if (inspection.openTabsCount == 0) {
-                        "SessionStorage is temporary per-tab memory. Open this site in a tab to inspect live keys."
-                    } else {
-                        "SessionStorage is empty in open tab(s)."
-                    },
+                    emptyMessage = "Empty",
                     isClearing = isClearing,
                     hasItems = inspection.sessionStorageEntries.isNotEmpty(),
                     clearButtonEnabled = inspection.openTabsCount > 0 && !isClearing,
@@ -281,7 +265,7 @@ fun SiteDetailContent(
                 SiteCategoryInspectorCard(
                     category = SiteDataCategory.INDEXED_DB,
                     badgeSummary = "${inspection.indexedDbs.size} database(s)",
-                    emptyMessage = "No IndexedDB databases present for this origin.",
+                    emptyMessage = "None",
                     isClearing = isClearing,
                     hasItems = inspection.indexedDbs.isNotEmpty(),
                     onClearAllCategory = { onClearCategory(SiteDataCategory.INDEXED_DB, null) }
@@ -289,7 +273,7 @@ fun SiteDetailContent(
                     inspection.indexedDbs.forEachIndexed { idx, db ->
                         GranularEntryRow(
                             title = db.name,
-                            subtitle = "IndexedDB v${db.version}",
+                            subtitle = "v${db.version}",
                             onDeleteItem = { onClearCategory(SiteDataCategory.INDEXED_DB, db.name) },
                             enabled = !isClearing,
                             testTag = "del_idb_${db.name}"
@@ -305,7 +289,7 @@ fun SiteDetailContent(
                 SiteCategoryInspectorCard(
                     category = SiteDataCategory.CACHE,
                     badgeSummary = "${inspection.cacheBuckets.size} cache(s) · ${inspection.serviceWorkers.size} SW",
-                    emptyMessage = "No Cache API buckets or Service Workers registered for this origin.",
+                    emptyMessage = "None",
                     isClearing = isClearing,
                     hasItems = inspection.cacheBuckets.isNotEmpty() || inspection.serviceWorkers.isNotEmpty(),
                     onClearAllCategory = { onClearCategory(SiteDataCategory.CACHE, null) }
@@ -313,7 +297,7 @@ fun SiteDetailContent(
                     inspection.cacheBuckets.forEachIndexed { idx, bucket ->
                         GranularEntryRow(
                             title = bucket.name,
-                            subtitle = "CacheStorage · ${bucket.itemCount} cached response(s)",
+                            subtitle = "${bucket.itemCount} item(s)",
                             onDeleteItem = { onClearCategory(SiteDataCategory.CACHE, bucket.name) },
                             enabled = !isClearing,
                             testTag = "del_cache_${bucket.name}"

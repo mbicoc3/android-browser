@@ -43,7 +43,11 @@ class BrowserPreferencesDataStore(private val context: Context) {
             lastShareComponent = prefs[KEY_LAST_SHARE_COMPONENT].orEmpty(),
             lastShareAppLabel = prefs[KEY_LAST_SHARE_APP_LABEL].orEmpty(),
             speedDialCollectionNames = parseCollectionNames(prefs[KEY_SPEED_DIAL_COLLECTIONS]),
-            dohProvider = DohProvider.fromId(prefs[KEY_DOH_PROVIDER])
+            dohProvider = DohProvider.fromId(prefs[KEY_DOH_PROVIDER]),
+            hideBarsOnScroll = prefs[KEY_HIDE_BARS_ON_SCROLL] ?: true,
+            notificationsEnabled = prefs[KEY_NOTIFICATIONS_ENABLED] ?: true,
+            downloadNotificationsEnabled = prefs[KEY_DOWNLOAD_NOTIFICATIONS_ENABLED] ?: true,
+            privateDownloadNotificationsEnabled = prefs[KEY_PRIVATE_DOWNLOAD_NOTIFICATIONS_ENABLED] ?: false
         )
     }
 
@@ -151,6 +155,22 @@ class BrowserPreferencesDataStore(private val context: Context) {
         context.browserDataStore.edit { it[KEY_DOH_PROVIDER] = provider.id }
     }
 
+    suspend fun setHideBarsOnScroll(enabled: Boolean) {
+        context.browserDataStore.edit { it[KEY_HIDE_BARS_ON_SCROLL] = enabled }
+    }
+
+    suspend fun setNotificationsEnabled(enabled: Boolean) {
+        context.browserDataStore.edit { it[KEY_NOTIFICATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setDownloadNotificationsEnabled(enabled: Boolean) {
+        context.browserDataStore.edit { it[KEY_DOWNLOAD_NOTIFICATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setPrivateDownloadNotificationsEnabled(enabled: Boolean) {
+        context.browserDataStore.edit { it[KEY_PRIVATE_DOWNLOAD_NOTIFICATIONS_ENABLED] = enabled }
+    }
+
     private fun parseCollectionNames(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return DEFAULT_SPEED_DIAL_COLLECTIONS
         val parts = raw.split("|")
@@ -183,5 +203,9 @@ class BrowserPreferencesDataStore(private val context: Context) {
         private val KEY_LAST_SHARE_APP_LABEL = stringPreferencesKey("last_share_app_label")
         private val KEY_SPEED_DIAL_COLLECTIONS = stringPreferencesKey("speed_dial_collections")
         private val KEY_DOH_PROVIDER = stringPreferencesKey("doh_provider")
+        private val KEY_HIDE_BARS_ON_SCROLL = booleanPreferencesKey("hide_bars_on_scroll")
+        private val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        private val KEY_DOWNLOAD_NOTIFICATIONS_ENABLED = booleanPreferencesKey("download_notifications_enabled")
+        private val KEY_PRIVATE_DOWNLOAD_NOTIFICATIONS_ENABLED = booleanPreferencesKey("private_download_notifications_enabled")
     }
 }

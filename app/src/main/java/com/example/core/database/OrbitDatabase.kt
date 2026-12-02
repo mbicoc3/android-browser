@@ -16,12 +16,15 @@ import com.example.core.database.dao.ImageCollectionDao
 import com.example.core.database.dao.OfflinePageDao
 import com.example.core.database.dao.PasswordVaultDao
 import com.example.core.database.dao.SandboxDao
+import com.example.core.database.dao.SessionSnapshotDao
 import com.example.core.database.dao.SiteRecordDao
 import com.example.core.database.dao.SpeedDialDao
+import com.example.core.database.dao.TabGroupDao
 import com.example.core.database.dao.VaultNoteDao
 import com.example.core.database.entity.BackupMetadataEntity
 import com.example.core.database.entity.BookmarkEntity
 import com.example.core.database.entity.BrowserTabEntity
+import com.example.core.database.entity.TabGroupEntity
 import com.example.core.database.entity.CredentialEntity
 import com.example.core.database.entity.CredentialFolderEntity
 import com.example.core.database.entity.DownloadEntity
@@ -32,6 +35,7 @@ import com.example.core.database.entity.ImageCollectionEntity
 import com.example.core.database.entity.OfflinePageEntity
 import com.example.core.database.entity.PasswordHistoryEntity
 import com.example.core.database.entity.SandboxEntity
+import com.example.core.database.entity.SessionSnapshotEntity
 import com.example.core.database.entity.SiteRecordEntity
 import com.example.core.database.entity.SpeedDialEntity
 import com.example.core.database.entity.VaultMetadataEntity
@@ -55,9 +59,11 @@ import com.example.core.database.entity.VaultNoteEntity
         PasswordHistoryEntity::class,
         BackupMetadataEntity::class,
         SandboxEntity::class,
-        ImageCollectionEntity::class
+        ImageCollectionEntity::class,
+        TabGroupEntity::class,
+        SessionSnapshotEntity::class
     ],
-    version = 10,
+    version = 12,
     exportSchema = false
 )
 abstract class OrbitDatabase : RoomDatabase() {
@@ -74,6 +80,8 @@ abstract class OrbitDatabase : RoomDatabase() {
     abstract fun passwordVaultDao(): PasswordVaultDao
     abstract fun sandboxDao(): SandboxDao
     abstract fun imageCollectionDao(): ImageCollectionDao
+    abstract fun tabGroupDao(): TabGroupDao
+    abstract fun sessionSnapshotDao(): SessionSnapshotDao
 
     companion object {
         @Volatile
@@ -316,6 +324,48 @@ abstract class OrbitDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `tab_groups` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `colorHex` INTEGER NOT NULL,
+                        `isCollapsed` INTEGER NOT NULL DEFAULT 0,
+                        `position` INTEGER NOT NULL DEFAULT 0,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tab_groups_position` ON `tab_groups` (`position`)")
+                db.execSQL("ALTER TABLE `browser_tabs` ADD COLUMN `groupId` TEXT")
+            }
+        }
+
+        internal val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `session_snapshots` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `tabCount` INTEGER NOT NULL,
+                        `groupCount` INTEGER NOT NULL,
+                        `activeTabTitle` TEXT NOT NULL,
+                        `payloadJson` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_session_snapshots_updatedAt` ON `session_snapshots` (`updatedAt`)")
+            }
+        }
+
         fun getInstance(context: Context): OrbitDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -331,7 +381,9 @@ abstract class OrbitDatabase : RoomDatabase() {
                         MIGRATION_6_7,
                         MIGRATION_7_8,
                         MIGRATION_8_9,
-                        MIGRATION_9_10
+                        MIGRATION_9_10,
+                        MIGRATION_10_11,
+                        MIGRATION_11_12
                     )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()

@@ -109,12 +109,8 @@ fun CredentialsListTab(
 
         if (creds.isEmpty()) {
             OrbitEmptyState(
-                title = if (uiState.credentials.isEmpty()) "Local Vault is empty" else "No matching logins",
-                subtitle = if (uiState.credentials.isEmpty()) {
-                    "Add passwords manually, import from CSV, or save directly when logging into websites."
-                } else {
-                    "Try clearing your search or folder filter."
-                },
+                title = if (uiState.credentials.isEmpty()) "No saved passwords" else "No matching logins",
+                subtitle = null,
                 actionLabel = if (uiState.credentials.isEmpty()) "Add Password" else null,
                 onActionClick = if (uiState.credentials.isEmpty()) onAddClick else null,
                 modifier = Modifier.fillMaxSize()
@@ -140,15 +136,12 @@ fun CredentialsListTab(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Proton Pass Installed", style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        "Managed via Android Autofill Services · Tap to inspect status",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                OrbitBadgeChip(text = "Proton Pass")
+                                Text(
+                                    text = "Proton Pass",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OrbitBadgeChip(text = "Installed")
                             }
                         }
                     }

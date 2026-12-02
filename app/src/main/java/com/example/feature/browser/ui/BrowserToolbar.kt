@@ -19,12 +19,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPasteGo
@@ -94,6 +96,8 @@ fun BrowserOmniboxBar(
     activeTab: BrowserTabModel?,
     omniboxText: String,
     isOmniboxFocused: Boolean,
+    cursorEndRequestId: Int = 0,
+    omniboxPanelMaxHeight: Dp = 420.dp,
     isQuickPanelOpen: Boolean,
     isBookmarked: Boolean,
     lastShareComponent: String,
@@ -106,6 +110,7 @@ fun BrowserOmniboxBar(
     onFocusChange: (Boolean) -> Unit,
     onToggleQuickPanel: () -> Unit,
     onSubmit: () -> Unit,
+    onSubmitInput: (String) -> Unit = { _ -> onSubmit() },
     onReloadOrStop: () -> Unit,
     onOpenTabs: () -> Unit = {},
     onSwitchTab: (Int) -> Unit = {},
@@ -113,6 +118,7 @@ fun BrowserOmniboxBar(
     onDirectImageDownload: () -> Unit = {},
     multiPurposeCallbacks: OmniboxMultiPurposeCallbacks,
     pageMenuCallbacks: BrowserPageMenuCallbacks,
+    applyStatusBarPadding: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val currentUrl = activeTab?.url.orEmpty()
@@ -138,7 +144,13 @@ fun BrowserOmniboxBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
+                .then(
+                    if (applyStatusBarPadding) {
+                        Modifier.windowInsetsPadding(WindowInsets.statusBars)
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             Row(
                 modifier = Modifier
@@ -220,6 +232,16 @@ fun BrowserOmniboxBar(
                             .padding(start = 8.dp, end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        var wasFocused by remember { mutableStateOf(false) }
+                        var lastCursorEndRequestId by remember { mutableStateOf(cursorEndRequestId) }
+                        var focusedFieldValue by remember(activeTab?.id) {
+                            mutableStateOf(
+                                TextFieldValue(
+                                    text = omniboxText,
+                                    selection = TextRange(omniboxText.length)
+                                )
+                            )
+                        }
                         val inspectAction = if (!isStartPage) onInspectSiteData else null
                         Box(
                             modifier = Modifier
@@ -261,17 +283,15 @@ fun BrowserOmniboxBar(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.CenterStart
                         ) {
-                            var wasFocused by remember { mutableStateOf(false) }
-                            var focusedFieldValue by remember(activeTab?.id) {
-                                mutableStateOf(
-                                    TextFieldValue(
+                            LaunchedEffect(isOmniboxFocused, omniboxText, activeTab?.id, cursorEndRequestId) {
+                                val forceCursorEnd = cursorEndRequestId != lastCursorEndRequestId
+                                if (forceCursorEnd) {
+                                    lastCursorEndRequestId = cursorEndRequestId
+                                    focusedFieldValue = TextFieldValue(
                                         text = omniboxText,
                                         selection = TextRange(omniboxText.length)
                                     )
-                                )
-                            }
-                            LaunchedEffect(isOmniboxFocused, omniboxText, activeTab?.id) {
-                                if (isOmniboxFocused) {
+                                } else if (isOmniboxFocused) {
                                     if (!wasFocused) {
                                         focusedFieldValue = TextFieldValue(
                                             text = omniboxText,
@@ -287,6 +307,11 @@ fun BrowserOmniboxBar(
                                             selection = TextRange(omniboxText.length)
                                         )
                                     }
+                                } else if (focusedFieldValue.text != omniboxText) {
+                                    focusedFieldValue = TextFieldValue(
+                                        text = omniboxText,
+                                        selection = TextRange(omniboxText.length)
+                                    )
                                 }
                                 wasFocused = isOmniboxFocused
                             }
@@ -297,9 +322,11 @@ fun BrowserOmniboxBar(
                                 TextFieldValue(unfocusedDisplay, TextRange(unfocusedDisplay.length))
                             }
 
-                            if (omniboxText.isEmpty() && !isOmniboxFocused) {
+                            if ((isOmniboxFocused && focusedFieldValue.text.isEmpty()) ||
+                                (omniboxText.isEmpty() && !isOmniboxFocused)
+                            ) {
                                 Text(
-                                    text = if (isStartPage) {
+                                    text = if (isOmniboxFocused || isStartPage) {
                                         stringResource(R.string.omnibox_placeholder)
                                     } else {
                                         UrlUtils.extractHost(currentUrl)
@@ -325,7 +352,16 @@ fun BrowserOmniboxBar(
                                     keyboardType = KeyboardType.Uri,
                                     imeAction = ImeAction.Go
                                 ),
-                                keyboardActions = KeyboardActions(onGo = { onSubmit() }),
+                                keyboardActions = KeyboardActions(
+                                    onGo = {
+                                        val queryToSubmit = if (isOmniboxFocused) {
+                                            focusedFieldValue.text
+                                        } else {
+                                            omniboxText
+                                        }
+                                        onSubmitInput(queryToSubmit)
+                                    }
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .focusRequester(focusRequester)
@@ -335,9 +371,9 @@ fun BrowserOmniboxBar(
                         }
 
                         if (!isOmniboxFocused && !isStartPage && !activeTab?.sandboxName.isNullOrBlank()) {
-                            val sbColor = Color(activeTab?.sandboxColorHex ?: 0xFF38BDF8)
+                            val sbColor = Color(activeTab.sandboxColorHex ?: 0xFF38BDF8)
                             OrbitBadgeChip(
-                                text = activeTab?.sandboxName.orEmpty(),
+                                text = activeTab.sandboxName,
                                 accentColor = sbColor,
                                 leadingDot = true,
                                 onClick = pageMenuCallbacks.onOpenSandboxPicker,
@@ -347,10 +383,12 @@ fun BrowserOmniboxBar(
                             )
                         } else if (!isOmniboxFocused && !isStartPage && directImage != null) {
                             OrbitBadgeChip(
-                                text = directImage.dimensionLabel,
+                                text = directImage.compactBadgeLabel,
                                 accentColor = MaterialTheme.colorScheme.primary,
                                 leadingIcon = Icons.Rounded.Image,
+                                onClick = onToggleQuickPanel,
                                 modifier = Modifier
+                                    .widthIn(max = 160.dp)
                                     .padding(horizontal = 3.dp)
                                     .testTag("omnibox_image_dimension_badge")
                             )
@@ -380,10 +418,15 @@ fun BrowserOmniboxBar(
 
                         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
                             if (isOmniboxFocused) {
-                                if (omniboxText.isNotEmpty()) {
+                                if (omniboxText.isNotEmpty() || focusedFieldValue.text.isNotEmpty()) {
                                     IconButton(
-                                        onClick = { onTextChange("") },
-                                        modifier = Modifier.size(28.dp)
+                                        onClick = {
+                                            focusedFieldValue = TextFieldValue("")
+                                            onTextChange("")
+                                        },
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .testTag("omnibox_clear_button")
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
@@ -391,12 +434,34 @@ fun BrowserOmniboxBar(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
+                                    IconButton(
+                                        onClick = {
+                                            val queryToSubmit = if (isOmniboxFocused) {
+                                                focusedFieldValue.text
+                                            } else {
+                                                omniboxText
+                                            }
+                                            onSubmitInput(queryToSubmit)
+                                        },
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .testTag("omnibox_go_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                            contentDescription = stringResource(R.string.omnibox_action_go),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
                                 } else {
                                     val clipText = clipboardManager.getText()?.text?.trim().orEmpty()
                                     if (clipText.isNotBlank()) {
                                         IconButton(
                                             onClick = { multiPurposeCallbacks.onPasteAndGo(clipText) },
-                                            modifier = Modifier.size(28.dp)
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .testTag("omnibox_paste_go_button")
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.ContentPasteGo,
@@ -492,6 +557,7 @@ fun BrowserOmniboxBar(
                     localMatches = localMatches,
                     suggestions = suggestions,
                     isInputFocused = isOmniboxFocused,
+                    maxPanelHeight = omniboxPanelMaxHeight,
                     callbacks = multiPurposeCallbacks
                 )
             }

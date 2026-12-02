@@ -1,19 +1,32 @@
 package com.example.feature.passwords.ui
 
 import android.webkit.WebView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,13 +40,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitModalBottomSheet
 import com.example.core.ui.components.OrbitSheetActionRow
 import com.example.core.ui.components.OrbitSheetHairlineDivider
@@ -43,12 +59,13 @@ import com.example.core.ui.components.OrbitSheetPrimaryButton
 import com.example.core.ui.components.OrbitSheetSecondaryButton
 import com.example.core.ui.components.OrbitSheetStatusPill
 import com.example.core.ui.components.OrbitTextField
+import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitMonoStyle
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
 import com.example.feature.passwords.crypto.VaultBiometricKeystoreHelper
 import com.example.feature.passwords.domain.PasswordGenerator
 import com.example.feature.passwords.model.AutofillPromptRequest
-import com.example.feature.passwords.model.CredentialSource
+import com.example.feature.passwords.model.Credential
 import com.example.feature.passwords.model.ProtonPassStatus
 import com.example.feature.passwords.model.WebFormType
 import com.example.feature.passwords.provider.ProtonPassIntegration
@@ -76,14 +93,31 @@ fun BrowserAutofillPromptSheet(
     var unlockError by remember { mutableStateOf<String?>(null) }
     var generatedPassword by remember(request.pageUrl) { mutableStateOf(PasswordGenerator.generate()) }
 
+    var showQuickAdd by remember(request.pageUrl) { mutableStateOf(false) }
+    var quickTitle by remember(request.pageUrl) { mutableStateOf(request.host) }
+    var quickUsername by remember(request.pageUrl) { mutableStateOf("") }
+    var quickPassword by remember(request.pageUrl) { mutableStateOf("") }
+    var showQuickPassword by remember { mutableStateOf(false) }
+
     OrbitModalBottomSheet(onDismissRequest = coordinator::dismissAutofillPrompt) {
         OrbitSheetHeader(
             title = when (request.formType) {
-                WebFormType.REGISTRATION -> "Sign Up · ${request.host}"
-                WebFormType.PASSWORD_CHANGE -> "Change Password · ${request.host}"
-                WebFormType.LOGIN -> "Autofill · ${request.host}"
+                WebFormType.REGISTRATION -> "Sign Up"
+                WebFormType.PASSWORD_CHANGE -> "Change Password"
+                WebFormType.LOGIN -> "Autofill"
             },
-            icon = Icons.Rounded.Key
+            subtitle = request.host,
+            icon = Icons.Rounded.Key,
+            iconTint = MaterialTheme.colorScheme.primary,
+            trailing = {
+                OrbitSheetStatusPill(
+                    text = if (request.matches.isNotEmpty()) {
+                        "${request.matches.size} Saved"
+                    } else {
+                        "AES-256"
+                    }
+                )
+            }
         )
 
         if (request.hasBlockedHttpMatches) {
@@ -98,7 +132,7 @@ fun BrowserAutofillPromptSheet(
                     ) {
                         Icon(Icons.Rounded.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                         Text(
-                            text = "Blocked on HTTP (${request.host})",
+                            text = "Autofill paused on unencrypted HTTP (${request.host})",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -123,7 +157,7 @@ fun BrowserAutofillPromptSheet(
                     ) {
                         Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            text = "Local Vault Locked",
+                            text = "Strict Autofill Lock Enabled",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                         )
                     }
@@ -202,26 +236,15 @@ fun BrowserAutofillPromptSheet(
                     if (index > 0) OrbitSheetHairlineDivider()
                     val cred = candidate.credential
                     val isSandboxPreferred = activeSandbox != null && cred.id == preferredId
-                    OrbitSheetActionRow(
-                        title = cred.title,
-                        subtitle = cred.username?.takeIf { it.isNotBlank() },
-                        icon = Icons.Rounded.Key,
+                    AutofillAccountRow(
+                        credential = cred,
+                        sandboxBadge = if (isSandboxPreferred) activeSandbox.name else null,
                         onClick = {
                             if (activeSandbox != null) {
                                 onCredentialSelectedInSandbox?.invoke(activeSandbox.id, cred.id)
                             }
                             coordinator.fillSelectedCredential(webViewProvider(), cred)
-                        },
-                        trailing = {
-                            OrbitSheetStatusPill(
-                                text = if (isSandboxPreferred) {
-                                    activeSandbox!!.name
-                                } else {
-                                    CredentialSource.LOCAL_VAULT.label
-                                }
-                            )
-                        },
-                        modifier = Modifier.testTag("autofill_candidate_${cred.id}")
+                        }
                     )
                 }
             }
@@ -238,15 +261,21 @@ fun BrowserAutofillPromptSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text(
-                                text = "Generate Strong Password",
+                                text = "Strong Password Suggestion",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                             )
                         }
-                        IconButton(onClick = { generatedPassword = PasswordGenerator.generate() }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Regenerate password")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OrbitBadgeChip(text = "Strong", accentColor = OrbitEmerald, leadingDot = true)
+                            IconButton(onClick = { generatedPassword = PasswordGenerator.generate() }) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "Regenerate password")
+                            }
                         }
                     }
                     Text(
@@ -264,6 +293,77 @@ fun BrowserAutofillPromptSheet(
             }
         }
 
+        if (!request.vaultLockedWithMatches && request.hasPasswordField) {
+            OrbitSheetPanel {
+                OrbitSheetActionRow(
+                    title = "Add & Fill Login for ${request.host}",
+                    icon = Icons.Rounded.Add,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    onClick = { showQuickAdd = !showQuickAdd },
+                    modifier = Modifier.testTag("autofill_quick_add_toggle")
+                )
+                AnimatedVisibility(visible = showQuickAdd) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp)
+                            .padding(bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OrbitTextField(
+                            value = quickTitle,
+                            onValueChange = { quickTitle = it },
+                            label = "Account Title",
+                            modifier = Modifier.testTag("autofill_quick_add_title")
+                        )
+                        OrbitTextField(
+                            value = quickUsername,
+                            onValueChange = { quickUsername = it },
+                            label = "Username or Email",
+                            modifier = Modifier.testTag("autofill_quick_add_username")
+                        )
+                        OrbitTextField(
+                            value = quickPassword,
+                            onValueChange = { quickPassword = it },
+                            label = "Password",
+                            visualTransformation = if (showQuickPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            trailingIcon = {
+                                Row {
+                                    IconButton(onClick = { quickPassword = PasswordGenerator.generate() }) {
+                                        Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Generate password")
+                                    }
+                                    IconButton(onClick = { showQuickPassword = !showQuickPassword }) {
+                                        Icon(
+                                            imageVector = if (showQuickPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                            contentDescription = "Toggle password"
+                                        )
+                                    }
+                                }
+                            },
+                            modifier = Modifier.testTag("autofill_quick_add_password")
+                        )
+                        OrbitSheetPrimaryButton(
+                            text = "Save & Fill",
+                            icon = Icons.Rounded.Check,
+                            enabled = quickPassword.isNotBlank(),
+                            onClick = {
+                                coordinator.quickAddAndFillFromAutofill(
+                                    webView = webViewProvider(),
+                                    title = quickTitle,
+                                    username = quickUsername,
+                                    password = quickPassword
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("autofill_quick_add_submit")
+                        )
+                    }
+                }
+            }
+        }
+
         if (protonStatus.isInstalled) {
             OrbitSheetSecondaryButton(
                 text = "Open Proton Pass",
@@ -277,5 +377,73 @@ fun BrowserAutofillPromptSheet(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+    }
+}
+
+@Composable
+private fun AutofillAccountRow(
+    credential: Credential,
+    sandboxBadge: String?,
+    onClick: () -> Unit
+) {
+    val avatarChar = credential.username?.trim()?.firstOrNull()?.uppercaseChar()
+        ?: credential.title.trim().firstOrNull()?.uppercaseChar()
+        ?: 'O'
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 54.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag("autofill_candidate_${credential.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = avatarChar.toString(),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = credential.title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            credential.username?.takeIf { it.isNotBlank() }?.let { user ->
+                Text(
+                    text = user,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (!sandboxBadge.isNullOrBlank()) {
+            OrbitBadgeChip(text = sandboxBadge, accentColor = MaterialTheme.colorScheme.primary)
+        } else {
+            OrbitBadgeChip(
+                text = "Fill",
+                accentColor = MaterialTheme.colorScheme.primary,
+                leadingIcon = Icons.Rounded.Shield
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+            contentDescription = "Fill credential",
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }

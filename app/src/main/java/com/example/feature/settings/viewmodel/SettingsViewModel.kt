@@ -21,6 +21,8 @@ import com.example.core.network.DohProvider
 import com.example.core.network.NetworkClientFactory
 import com.example.core.network.OrbitPrivateDnsHelper
 import com.example.core.network.PrivateDnsStatus
+import com.example.core.notifications.NotificationPermissionSnapshot
+import com.example.core.notifications.OrbitNotificationManager
 import com.example.feature.browser.repository.WallpaperStorageHelper
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -65,6 +67,12 @@ class SettingsViewModel(
 
     private val _dohTestState = MutableStateFlow(DohTestState())
     val dohTestState: StateFlow<DohTestState> = _dohTestState.asStateFlow()
+
+    private val _notificationPermission = MutableStateFlow(
+        OrbitNotificationManager.getPermissionSnapshot(appContext)
+    )
+    val notificationPermission: StateFlow<NotificationPermissionSnapshot> =
+        _notificationPermission.asStateFlow()
 
     init {
         refreshCrashDiagnostics()
@@ -151,6 +159,49 @@ class SettingsViewModel(
 
     fun setClearHistoryOnExit(enabled: Boolean) {
         viewModelScope.launch { preferencesDataStore.setClearHistoryOnExit(enabled) }
+    }
+
+    fun setHideBarsOnScroll(enabled: Boolean) {
+        viewModelScope.launch { preferencesDataStore.setHideBarsOnScroll(enabled) }
+    }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesDataStore.setNotificationsEnabled(enabled) }
+    }
+
+    fun setDownloadNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesDataStore.setDownloadNotificationsEnabled(enabled) }
+    }
+
+    fun setPrivateDownloadNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesDataStore.setPrivateDownloadNotificationsEnabled(enabled) }
+    }
+
+    fun refreshNotificationPermission() {
+        _notificationPermission.value = OrbitNotificationManager.getPermissionSnapshot(appContext)
+    }
+
+    fun onNotificationPermissionResult(granted: Boolean) {
+        refreshNotificationPermission()
+        _cleanupScheduledMessage.value = if (granted) {
+            "Notifications allowed"
+        } else {
+            "Notifications blocked in system settings"
+        }
+    }
+
+    fun openSystemNotificationSettings() {
+        OrbitNotificationManager.openSystemNotificationSettings(appContext)
+    }
+
+    fun sendTestNotification() {
+        refreshNotificationPermission()
+        val posted = OrbitNotificationManager.postTestNotification(appContext)
+        _cleanupScheduledMessage.value = if (posted) {
+            "Test notification sent"
+        } else {
+            "Allow notification permission first"
+        }
     }
 
     fun setDohProvider(provider: DohProvider) {

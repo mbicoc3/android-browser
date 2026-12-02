@@ -72,3 +72,15 @@ val OrbitWallpaperScrimTop = Color(0x26000000)
 val OrbitWallpaperScrimMid = Color(0x3C000000)
 val OrbitWallpaperScrimLow = Color(0x88141418)
 val OrbitWallpaperScrimBottom = Color(0xAD141418)
+
+const val DEFAULT_TAB_GROUP_COLOR_HEX = 0xFF0078D4L
+
+val OrbitTabGroupColors: List<Pair<String, Long>> = listOf(
+    "Cobalt" to 0xFF0078D4L,
+    "Emerald" to 0xFF10B981L,
+    "Indigo" to 0xFF6366F1L,
+    "Amber" to 0xFFF59E0BL,
+    "Rose" to 0xFFEC4899L,
+    "Teal" to 0xFF14B8A6L
+)
+

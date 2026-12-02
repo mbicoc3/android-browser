@@ -247,7 +247,7 @@ fun SandboxPickerDialog(
 
         if (sortedSandboxes.isEmpty()) {
             Text(
-                text = "No sandboxes yet.",
+                text = "No sandboxes",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

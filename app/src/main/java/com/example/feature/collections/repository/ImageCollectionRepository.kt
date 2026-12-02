@@ -36,13 +36,61 @@ class ImageCollectionRepository(
         )
     }
 
+    suspend fun collectImages(
+        items: List<Triple<String, String, String>>,
+        collectionName: String = DEFAULT_COLLECTION
+    ) {
+        if (items.isEmpty()) return
+        val resolvedFolder = collectionName.trim().ifBlank { DEFAULT_COLLECTION }
+        val deduped = items
+            .mapNotNull { (title, imageUrl, sourcePageUrl) ->
+                val clean = imageUrl.trim()
+                if (clean.isBlank()) null else Triple(title.trim(), clean, sourcePageUrl.trim())
+            }
+            .distinctBy { it.second }
+        if (deduped.isEmpty()) return
+
+        val existingByUrl = deduped.chunked(250)
+            .flatMap { chunk -> dao.getByImageUrls(chunk.map { it.second }) }
+            .associateBy { it.imageUrl }
+
+        val now = System.currentTimeMillis()
+        val entities = deduped.mapIndexed { idx, (title, cleanUrl, sourcePageUrl) ->
+            val existing = existingByUrl[cleanUrl]
+            ImageCollectionEntity(
+                id = existing?.id ?: 0L,
+                title = title.ifBlank { deriveTitleFromUrl(cleanUrl) },
+                imageUrl = cleanUrl,
+                sourcePageUrl = sourcePageUrl.ifBlank { existing?.sourcePageUrl.orEmpty() },
+                collectionName = resolvedFolder,
+                createdAt = existing?.createdAt ?: (now - idx)
+            )
+        }
+        dao.upsertAll(entities)
+    }
+
     suspend fun moveToCollection(id: Long, collectionName: String) {
         val resolved = collectionName.trim().ifBlank { DEFAULT_COLLECTION }
         dao.updateCollectionName(id = id, collectionName = resolved)
     }
 
+    suspend fun moveToCollectionBulk(ids: Collection<Long>, collectionName: String) {
+        if (ids.isEmpty()) return
+        val resolved = collectionName.trim().ifBlank { DEFAULT_COLLECTION }
+        ids.toList().chunked(250).forEach { chunk ->
+            dao.updateCollectionNameForIds(chunk, resolved)
+        }
+    }
+
     suspend fun deleteById(id: Long) {
         dao.deleteById(id)
+    }
+
+    suspend fun deleteByIds(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        ids.toList().chunked(250).forEach { chunk ->
+            dao.deleteByIds(chunk)
+        }
     }
 
     suspend fun deleteAll() {

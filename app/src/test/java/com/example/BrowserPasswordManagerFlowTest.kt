@@ -170,7 +170,7 @@ class BrowserPasswordManagerFlowTest {
         browserCoordinator.confirmSave("GitHub Personal", saveAsNew = false)
         waitUntilCondition { repo.unlockedCredentials.value.size == 2 }
 
-        // 5. Autofill focus shows both accounts, and locked vault unlocks + refreshes matches
+        // 5. Autofill focus shows both accounts, AND even when Vault UI is locked, browser autofill still works seamlessly!
         browserCoordinator.onLoginFieldFocused(
             tabId = "tab-1",
             pageUrl = "https://github.com/login",
@@ -182,6 +182,7 @@ class BrowserPasswordManagerFlowTest {
 
         repo.lock()
         waitUntilCondition { repo.lockState.value == VaultLockState.LOCKED }
+        browserCoordinator.dismissAutofillPrompt()
         browserCoordinator.onLoginFieldFocused(
             tabId = "tab-1",
             pageUrl = "https://github.com/login",
@@ -189,16 +190,14 @@ class BrowserPasswordManagerFlowTest {
             hasUsernameField = true,
             hasPasswordField = true
         )
-        waitUntilCondition { browserCoordinator.autofillPrompt.value?.vaultLockedWithMatches == true }
-
-        val unlockRes = browserCoordinator.unlockWithMasterPassword("VaultMaster!99".toCharArray())
-        assertTrue(unlockRes.isSuccess)
         waitUntilCondition { browserCoordinator.autofillPrompt.value?.matches?.size == 2 }
+        assertTrue(browserCoordinator.autofillPrompt.value?.vaultLockedWithMatches == false)
+        assertEquals(VaultLockState.LOCKED, repo.lockState.value)
     }
 
     @Test
-    fun lockedAndUninitializedSubmissions_stillPromptAndReconcileOnSave() = runBlocking {
-        // 1. Uninitialized vault still prompts & lets SaveOrUpdateCredentialDialog initialize + save
+    fun lockedAndUninitializedSubmissions_saveAndUpdateDirectlyWithoutAuthWhileKeepingVaultLocked() = runBlocking {
+        // 1. Uninitialized vault silently initializes + saves directly from browser while keeping Vault UI locked
         assertEquals(VaultLockState.UNINITIALIZED, repo.lockState.value)
 
         browserCoordinator.onCredentialFormSubmitted(
@@ -212,15 +211,12 @@ class BrowserPasswordManagerFlowTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertNotNull(browserCoordinator.pendingSavePrompt.value)
 
-        // Simulate inline vault creation followed by confirmSave
-        repo.createVault("InlineMaster!9".toCharArray()).getOrThrow()
+        // Confirm Save directly WITHOUT Master Password or Biometric prompt
         browserCoordinator.confirmSave("GitLab", saveAsNew = false)
-        waitUntilCondition { repo.unlockedCredentials.value.size == 1 }
+        waitUntilCondition { repo.findAutofillMatchesForBrowser("https://gitlab.com/users/sign_in").size == 1 }
+        assertEquals(VaultLockState.LOCKED, repo.lockState.value)
 
-        // 2. Lock vault, submit changed password for same user -> reconciles as Update without duplicate
-        repo.lock()
-        waitUntilCondition { repo.lockState.value == VaultLockState.LOCKED }
-
+        // 2. Submit changed password while Vault UI is still LOCKED -> updates existing entry cleanly
         browserCoordinator.onCredentialFormSubmitted(
             tabId = "tab-2",
             pageUrl = "https://gitlab.com/users/sign_in",
@@ -229,15 +225,20 @@ class BrowserPasswordManagerFlowTest {
             password = "RotatedPass#22"
         )
         browserCoordinator.onPageNavigated("tab-2", "https://gitlab.com/projects")
-        shadowOf(Looper.getMainLooper()).idle()
-        assertNotNull(browserCoordinator.pendingSavePrompt.value)
+        waitUntilCondition { browserCoordinator.pendingSavePrompt.value != null }
+        val updatePrompt = browserCoordinator.pendingSavePrompt.value
+        assertNotNull(updatePrompt)
+        assertNotNull("Must detect existing locked entry as an Update", updatePrompt!!.existingCredentialId)
 
-        repo.unlockWithMasterPassword("InlineMaster!9".toCharArray()).getOrThrow()
         browserCoordinator.confirmSave("GitLab", saveAsNew = false)
         waitUntilCondition {
-            repo.unlockedCredentials.value.firstOrNull()?.password == "RotatedPass#22"
+            repo.findAutofillMatchesForBrowser("https://gitlab.com/users/sign_in")
+                .firstOrNull()?.credential?.password == "RotatedPass#22"
         }
+        assertEquals(VaultLockState.LOCKED, repo.lockState.value)
 
+        // Unlock vault explicitly to verify history was recorded properly
+        repo.unlockAutoVaultIfNoDeviceLock().getOrThrow()
         assertEquals(1, repo.unlockedCredentials.value.size)
         val history = repo.getPasswordHistory(repo.unlockedCredentials.value.first().id)
         assertEquals(1, history.size)
@@ -245,7 +246,7 @@ class BrowserPasswordManagerFlowTest {
     }
 
     @Test
-    fun saveOrUpdateDialog_uninitializedInlineMasterSetup_editsAndSaves() {
+    fun saveOrUpdateDialog_uninitialized_editsAndSavesWithoutMasterPasswordPrompt() {
         var capturedTitle = ""
         var capturedUser = ""
         var capturedPass = ""
@@ -285,14 +286,14 @@ class BrowserPasswordManagerFlowTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Save Password?").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("save_credential_master_input").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("save_credential_username_input").performTextInput("pg_reader")
         composeRule.onNodeWithTag("save_credential_title_input").performTextClearance()
         composeRule.onNodeWithTag("save_credential_title_input").performTextInput("Hacker News")
-        composeRule.onNodeWithTag("save_credential_master_input").performTextInput("MasterSetup#123")
         composeRule.onNodeWithTag("save_credential_confirm_button").assertIsEnabled().performClick()
 
-        composeRule.waitUntil(timeoutMillis = 15_000) {
-            repo.lockState.value == VaultLockState.UNLOCKED && capturedUser == "pg_reader"
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            capturedUser == "pg_reader"
         }
 
         assertEquals("Hacker News", capturedTitle)
@@ -302,7 +303,7 @@ class BrowserPasswordManagerFlowTest {
 
     private suspend fun waitUntilCondition(
         timeoutMs: Long = 5_000,
-        condition: () -> Boolean
+        condition: suspend () -> Boolean
     ) {
         val start = System.currentTimeMillis()
         while (!condition()) {

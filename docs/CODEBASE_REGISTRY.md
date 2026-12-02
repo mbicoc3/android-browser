@@ -9,9 +9,10 @@ Orbit is built on a **Feature-Based + Registry-Driven Clean MVVM** architecture 
 - `core/common/` — `UiState`, `UrlUtils`, `SearchEngine`, `FormatUtils`, `OrbitShareHelper`
 - `core/navigation/` — `BrowserRoutes` (single source of truth for navigation keys)
 - `core/registry/` — `BrowserFeatureModule` & `BrowserToolRegistry` (plug-in discovery for tools & modules)
-- `core/database/` — Room `OrbitDatabase` (v10), entities (`BookmarkEntity`, `ImageCollectionEntity`, `HistoryEntity`, `BrowserTabEntity`, `DownloadEntity`, `OfflinePageEntity`, `VaultNoteEntity`, `SpeedDialEntity`, `SiteRecordEntity`, `FilterListEntity`, `FilterRuleEntity`, `PasswordVaultMetadataEntity`, `PasswordCredentialEntity`, `PasswordFolderEntity`, `NeverSaveDomainEntity`, `SandboxEntity`), and DAOs
+- `core/database/` — Room `OrbitDatabase` (v12), entities (`BookmarkEntity`, `ImageCollectionEntity`, `HistoryEntity`, `BrowserTabEntity`, `TabGroupEntity`, `SessionSnapshotEntity`, `DownloadEntity`, `OfflinePageEntity`, `VaultNoteEntity`, `SpeedDialEntity`, `SiteRecordEntity`, `FilterListEntity`, `FilterRuleEntity`, `PasswordVaultMetadataEntity`, `PasswordCredentialEntity`, `PasswordFolderEntity`, `NeverSaveDomainEntity`, `SandboxEntity`), and DAOs (`TabGroupDao`, `SessionSnapshotDao`, etc.)
 - `core/datastore/` — `BrowserPreferences` & `BrowserPreferencesDataStore`
 - `core/network/` — `NetworkClientFactory` (OkHttp + Moshi), `SearchSuggestionApi`, & `FilterListApi` (Retrofit)
+- `core/notifications/` — `OrbitNotificationManager` (`NotificationChannel`, `POST_NOTIFICATIONS` status check, download/test alerts, OS notification settings intent)
 - `core/worker/` — WorkManager `FileDownloadWorker` & `MaintenanceWorker`
 - `core/security/` — `KeystoreCryptoManager` (Android Keystore `AES/GCM/NoPadding`)
 - `core/webengine/` — `WebEngineContracts` (`WebEngineSession`, `ContentBlockerEngine`) & `AndroidWebViewSession`
@@ -21,10 +22,11 @@ Orbit is built on a **Feature-Based + Registry-Driven Clean MVVM** architecture 
 - `core/di/` — `AppContainer` manual dependency container and ViewModel factories
 
 ### 2. `feature/` (Self-Contained Feature Modules)
-- `feature/browser/` — WebView engine (`OrbitPullRefreshWebView`, `OrbitWebViewFactory` + AndroidX WebKit, `OrbitWebViewPool`, `WebHitTestHelper`, `WebMediaInspector`), `WebContextMenuTarget`, `OmniboxSmartHelper`, `WallpaperCropMath`, `WallpaperStorageHelper`, `BrowserRepository`, `BrowserViewModel`, `BrowserScreen`, `BrowserScreenCallbacks`, `BrowserWebChromeDialogs`, `BrowserOverlays`, `BrowserBottomBar`, `BrowserBottomBarButtons`, `StartPageContent`, `StartPageComponents`, `HomeCustomizeSheet`, `WallpaperAdjustDialog`, `BrowserToolbar`, `BrowserPageMoreMenu`, `OmniboxMultiPurposePanel`, `FindInPageBar`, `ToolsMenuSheet`, `WebContextMenuSheet`
-- `feature/tabs/` — `TabPreviewStore` (memory-bounded `RGB_565` `LruCache`), `TabPreviewViewport`, `TabItemCards` (`TabGridCard` + `TabListRow`), `TabsScreen` (Card & List view switcher for Standard & Incognito tabs)
+- `feature/browser/` — WebView engine (`OrbitPullRefreshWebView`, `OrbitWebViewFactory` + AndroidX WebKit, `OrbitWebViewPool`, `WebHitTestHelper`, `WebMediaInspector`), `WebContextMenuTarget`, `OmniboxSmartHelper`, `WallpaperCropMath`, `WallpaperStorageHelper`, `BrowserRepository`, `BrowserViewModel`, `BrowserTabGroupHandler`, `BrowserSessionSnapshotHandler`, `BrowserScreen`, `BrowserGroupBar`, `BrowserScreenCallbacks`, `BrowserWebChromeDialogs`, `BrowserOverlays`, `BrowserBottomBar`, `BrowserBottomBarButtons`, `StartPageContent`, `StartPageComponents`, `SpeedDialDialogs`, `HomeCustomizeSheet`, `WallpaperAdjustDialog`, `BrowserToolbar`, `BrowserPageMoreMenu`, `OmniboxMultiPurposePanel`, `OmniboxMultiPurposeComponents`, `FindInPageBar`, `ToolsMenuSheet`, `WebContextMenuSheet`
+- `feature/tabs/` — `TabPreviewStore` (memory-bounded portrait `RGB_565` `LruCache`), `TabPreviewViewport` (`TabFaviconAvatar`, `StartPageMiniPreview`), `TabItemCards` (Opera-style portrait `TabGridCard` + `TabListRow`), `TabGroupSectionCard` (2×2 mini-grid `TabGroupGridCard` + list `TabGroupSectionCard`), `TabGroupSheets` (`TabGroupDetailSheet`, `TabGroupPickerSheet`, `TabGroupEditorDialog`), `TabSelectionComponents` (batch/single selection top bar, action dock, section header & switcher pills), `TabsScreen` (`Tabs`/`Private` switcher, inline search, batch & single group/close selection, Card & List view)
+- `feature/snapshots/` — `SessionSnapshotModels` (`SessionSnapshotCodec` + Moshi codegen), `SessionSnapshotRepository`, `SessionSnapshotsViewModel`, `SessionSnapshotsScreen`, `SessionSnapshotDialogs` (save, inspect, replace, merge, rename, and delete workspace snapshots)
 - `feature/bookmarks/` — `BookmarkRepository`, `BookmarksViewModel`, `BookmarksScreen`
-- `feature/collections/` — `ImageCollectionRepository`, `ImageCollectionsViewModel`, `ImageCollectionsScreen`, `ImageCollectionDialogs` (URL-only storage + temporary downscaled `RGB_565` RAM thumbnails)
+- `feature/collections/` — `CollectionScrapeModels`, `DeepImageScraper` (BFS nested-link & direct/srcset/JSON-LD scraper), `CollectionThumbnailLoader` (dedicated RAM-only `RGB_565` thumbnail pipeline), `ImageCollectionRepository` (batch Room transactions), `ImageCollectionsViewModel`, `ImageCollectionsScreen`, `ImageCollectionDialogs`, `ScrapeImagesSheet`
 - `feature/history/` — `HistoryRepository`, `HistoryViewModel`, `HistoryScreen`
 - `feature/offline/` — `OfflinePagesRepository`, `OfflinePagesViewModel`, `OfflinePagesScreen` (complete `.mht` web archives)
 - `feature/downloads/` — `DownloadModels`, `DownloadFolderHelper` (SAF + MediaStore + remote HTTP probing), `ChunkedDownloadEngine` (parallel HTTP Range + pause/resume checkpointing), `DownloadRepository`, `DownloadsViewModel`, `DownloadItemCard`, `DownloadConfirmSheet`, `DownloadSettingsSheet`, `DownloadsScreen`
@@ -33,7 +35,7 @@ Orbit is built on a **Feature-Based + Registry-Driven Clean MVVM** architecture 
 - `feature/sitedata/` — `SiteDataModels`, `SiteDataJsScripts`, `OrbitSiteDataBridge`, `WebViewCookieStore`, `WebViewSiteDataExecutor`, `SiteDataRepository`, `SiteDataViewModel`, `SiteDataScreen`, `SiteDataOverviewCards`, `SiteDetailView`
 - `feature/sandbox/` — `SandboxModels`, `SandboxProfileEngine` (AndroidX WebKit `MULTI_PROFILE` / `ProfileStore` isolation), `SandboxRepository`, `SandboxesViewModel`, `SandboxDialogs`, `SandboxesScreen`
 - `feature/passwords/` — Local Argon2id + AES-256-GCM Password Vault, Biometric/Phone Lock gate (`VaultGateScreen`), `PasswordsScreen`, `CredentialsListAndDetail`, `CredentialDialogs`, `PasswordSecurityAndBackupTabs`, `VaultSettingsTab`, `PasswordGeneratorAndProtonTabs`, `BrowserPasswordPrompts`
-- `feature/settings/` — `SettingsViewModel`, `DnsPrivacySection`, `SettingsScreen`
+- `feature/settings/` — `SettingsViewModel`, `DnsPrivacySection`, `NotificationSettingsSection`, `SettingsScreen`
 - `feature/tools/` — `ToolsHubScreen` (renders all registered modules from `BrowserToolRegistry`)
 
 ### 3. `app/`, Native Bridge & CI/CD

@@ -303,7 +303,7 @@ fun SiteSummaryRowCard(
                     val visitSubtitle = if (site.lastVisitedAt > 0L) {
                         "${site.origin} · ${FormatUtils.formatDateBucket(site.lastVisitedAt)}"
                     } else {
-                        "${site.origin} · Storage origin"
+                        site.origin
                     }
                     Text(
                         text = visitSubtitle,
@@ -358,9 +358,6 @@ fun SiteSummaryRowCard(
                         label = "Cache: ${site.cacheStorageCount}",
                         active = true
                     )
-                }
-                if (site.lastInspectedAt == 0L) {
-                    SiteMiniTag(label = "Tap to inspect live", active = false)
                 }
             }
         }

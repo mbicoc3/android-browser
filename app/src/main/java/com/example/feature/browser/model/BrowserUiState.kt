@@ -1,8 +1,10 @@
 package com.example.feature.browser.model
 
 import androidx.compose.ui.graphics.Color
+import com.example.core.common.FormatUtils
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
+import com.example.core.ui.theme.DEFAULT_TAB_GROUP_COLOR_HEX
 import com.example.core.ui.theme.OrbitSpeedDialFallbackBg
 import com.example.feature.sandbox.model.SandboxModel
 
@@ -10,19 +12,34 @@ data class DirectImageInfo(
     val url: String,
     val width: Int,
     val height: Int,
-    val mimeType: String = "image/*"
+    val mimeType: String = "image/*",
+    val fileSizeBytes: Long? = null
 ) {
     val hasValidDimensions: Boolean
         get() = width > 0 && height > 0
 
+    val hasFileSize: Boolean
+        get() = fileSizeBytes != null && fileSizeBytes > 0L
+
     val dimensionLabel: String
         get() = if (hasValidDimensions) "${width}×${height}" else "Image"
+
+    val fileSizeLabel: String?
+        get() = fileSizeBytes?.takeIf { it > 0L }?.let { FormatUtils.formatByteSize(it) }
+
+    val compactBadgeLabel: String
+        get() = when {
+            hasValidDimensions && fileSizeLabel != null -> "$dimensionLabel · $fileSizeLabel"
+            fileSizeLabel != null -> "Image · $fileSizeLabel"
+            else -> dimensionLabel
+        }
 }
 
 data class OmniboxLocalMatch(
     val title: String,
     val url: String,
-    val isBookmark: Boolean
+    val isBookmark: Boolean,
+    val isShortcut: Boolean = false
 )
 
 data class BrowserTabModel(
@@ -41,6 +58,7 @@ data class BrowserTabModel(
     val sandboxName: String? = null,
     val sandboxProfileName: String? = null,
     val sandboxColorHex: Long? = null,
+    val groupId: String? = null,
     val backToWebUrl: String? = null,
     val backToWebTitle: String? = null,
     val backToWebCanGoBack: Boolean = false,
@@ -51,6 +69,15 @@ data class BrowserTabModel(
     val forwardToStartPage: Boolean = false
 )
 
+data class TabGroupModel(
+    val id: String,
+    val title: String,
+    val colorHex: Long = DEFAULT_TAB_GROUP_COLOR_HEX,
+    val isCollapsed: Boolean = false,
+    val isIncognito: Boolean = false,
+    val position: Int = 0
+)
+
 data class SpeedDialShortcut(
     val id: Long = 0L,
     val title: String,
@@ -58,6 +85,7 @@ data class SpeedDialShortcut(
     val shortBadge: String,
     val accentColor: Color,
     val iconPath: String = "",
+    val iconUpdatedAt: Long = 0L,
     val collectionIndex: Int = 0,
     val containerColor: Color = OrbitSpeedDialFallbackBg
 )
@@ -76,9 +104,11 @@ sealed interface WebCommand {
 
 data class BrowserUiState(
     val tabs: List<BrowserTabModel> = emptyList(),
+    val tabGroups: List<TabGroupModel> = emptyList(),
     val activeTabId: String = "",
     val omniboxText: String = "",
     val isOmniboxFocused: Boolean = false,
+    val omniboxCursorEndRequestId: Int = 0,
     val suggestions: List<String> = emptyList(),
     val localMatches: List<OmniboxLocalMatch> = emptyList(),
     val speedDialItems: List<SpeedDialShortcut> = emptyList(),

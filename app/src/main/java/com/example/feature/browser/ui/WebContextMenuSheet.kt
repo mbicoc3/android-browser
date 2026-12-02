@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -76,6 +77,7 @@ fun WebContextMenuSheet(
     onSetAsBackgroundImage: (String) -> Unit,
     onSaveBookmark: (title: String, url: String) -> Unit,
     onCollectImage: (title: String, imageUrl: String) -> Unit = { _, _ -> },
+    onScrapeImages: (String) -> Unit = {},
     onPinToHome: (title: String, url: String) -> Unit,
     onShowMessage: (String) -> Unit,
     onDismiss: () -> Unit
@@ -305,6 +307,16 @@ fun WebContextMenuSheet(
                             onSaveBookmark(copyableText ?: UrlUtils.extractHost(linkUrl), linkUrl)
                             onShowMessage(context.getString(R.string.msg_saved_to_app))
                             onDismiss()
+                        }
+                    )
+                    OrbitSheetHairlineDivider()
+                    OrbitSheetActionRow(
+                        title = stringResource(R.string.ctx_scrape_images),
+                        icon = Icons.Rounded.AutoAwesome,
+                        modifier = Modifier.testTag("ctx_scrape_link_images"),
+                        onClick = {
+                            onDismiss()
+                            onScrapeImages(linkUrl)
                         }
                     )
                     OrbitSheetHairlineDivider()

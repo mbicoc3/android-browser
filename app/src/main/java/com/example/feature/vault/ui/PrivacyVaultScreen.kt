@@ -64,7 +64,7 @@ fun PrivacyVaultScreen(
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.vault_title),
-                subtitle = stringResource(R.string.vault_subtitle),
+                subtitle = null,
                 onBackClick = onBack
             )
         },
@@ -80,7 +80,7 @@ fun PrivacyVaultScreen(
         if (entries.isEmpty()) {
             OrbitEmptyState(
                 title = stringResource(R.string.vault_empty_title),
-                subtitle = stringResource(R.string.vault_empty_subtitle),
+                subtitle = null,
                 actionLabel = stringResource(R.string.vault_add),
                 onActionClick = { showAddDialog = true },
                 modifier = Modifier

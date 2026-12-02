@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
@@ -45,7 +46,8 @@ fun DownloadSettingsSheet(
     onConfirmBeforeDownloadChanged: (Boolean) -> Unit,
     onChunkCountChanged: (Int) -> Unit,
     onWifiOnlyChanged: (Boolean) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onDownloadNotificationsChanged: ((Boolean) -> Unit)? = null
 ) {
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -170,6 +172,17 @@ fun DownloadSettingsSheet(
                 onCheckedChange = onWifiOnlyChanged,
                 testTag = "settings_wifi_only_download_switch"
             )
+            if (onDownloadNotificationsChanged != null) {
+                OrbitSheetHairlineDivider()
+                OrbitSheetSwitchRow(
+                    title = stringResource(R.string.notifications_downloads_toggle),
+                    icon = Icons.Rounded.Notifications,
+                    checked = preferences.notificationsEnabled && preferences.downloadNotificationsEnabled,
+                    onCheckedChange = onDownloadNotificationsChanged,
+                    enabled = preferences.notificationsEnabled,
+                    testTag = "settings_download_notifications_switch"
+                )
+            }
         }
     }
 }

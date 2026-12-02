@@ -97,7 +97,11 @@ class TabPreviewAndCollectionsTest {
         sqlite.close()
 
         val roomDb = Room.databaseBuilder(context, OrbitDatabase::class.java, dbName)
-            .addMigrations(OrbitDatabase.MIGRATION_9_10)
+            .addMigrations(
+                OrbitDatabase.MIGRATION_9_10,
+                OrbitDatabase.MIGRATION_10_11,
+                OrbitDatabase.MIGRATION_11_12
+            )
             .allowMainThreadQueries()
             .build()
         try {
@@ -168,6 +172,7 @@ class TabPreviewAndCollectionsTest {
         store.captureFromWebView(tabId = "tab-1", webView = webView, force = true)
         val firstBitmap = store.getPreview("tab-1")
         assertNotNull(firstBitmap)
+        assertTrue(firstBitmap!!.height > firstBitmap.width)
         assertEquals(1, drawCalls)
         val firstRevision = store.revision.value
 

@@ -151,8 +151,8 @@ class TabPreviewStore {
     }
 
     companion object {
-        private const val MAX_PREVIEW_WIDTH_PX = 360
-        private const val MAX_PREVIEW_HEIGHT_PX = 260
-        private const val PREVIEW_ASPECT_HEIGHT_OVER_WIDTH = 0.68f
+        private const val MAX_PREVIEW_WIDTH_PX = 340
+        private const val MAX_PREVIEW_HEIGHT_PX = 420
+        private const val PREVIEW_ASPECT_HEIGHT_OVER_WIDTH = 1.18f
     }
 }

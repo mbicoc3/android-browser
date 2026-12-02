@@ -45,7 +45,8 @@ class DownloadRepository(
         chunkCountOverride: Int? = null,
         targetFolderUriOverride: String? = null,
         targetFolderLabelOverride: String? = null,
-        wifiOnlyOverride: Boolean? = null
+        wifiOnlyOverride: Boolean? = null,
+        isPrivateTab: Boolean = false
     ): Long {
         val prefs = preferencesDataStore.preferencesFlow.first()
         val rawName = suggestedFileName?.takeIf { it.isNotBlank() }
@@ -77,7 +78,8 @@ class DownloadRepository(
             fileName = fileName,
             chunks = chunks,
             targetFolderUri = folderUri,
-            wifiOnly = wifiOnly
+            wifiOnly = wifiOnly,
+            isPrivateTab = isPrivateTab
         )
         return id
     }
@@ -203,13 +205,18 @@ class DownloadRepository(
         preferencesDataStore.setDownloadWifiOnly(wifiOnly)
     }
 
+    suspend fun setDownloadNotificationsEnabled(enabled: Boolean) {
+        preferencesDataStore.setDownloadNotificationsEnabled(enabled)
+    }
+
     private suspend fun enqueueWorkForDownload(
         id: Long,
         url: String,
         fileName: String,
         chunks: Int,
         targetFolderUri: String,
-        wifiOnly: Boolean
+        wifiOnly: Boolean,
+        isPrivateTab: Boolean = false
     ) {
         val networkType = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
         val request = OneTimeWorkRequestBuilder<FileDownloadWorker>()
@@ -219,7 +226,8 @@ class DownloadRepository(
                     url = url,
                     fileName = fileName,
                     chunkCount = chunks,
-                    targetFolderUri = targetFolderUri
+                    targetFolderUri = targetFolderUri,
+                    isPrivateTab = isPrivateTab
                 )
             )
             .setConstraints(

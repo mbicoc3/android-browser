@@ -67,21 +67,10 @@ fun ShieldEngineSummaryCard(
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = stats.backendLabel,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = if (stats.isNativeRustActive) {
-                                "Native Rust adblock-rust JNI active"
-                            } else {
-                                "Pure Kotlin compiled matcher · adblock-rust JNI ready"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = stats.backendLabel,
+                        style = MaterialTheme.typography.titleMedium
+                    )
                 }
                 OrbitBadgeChip(text = if (stats.isNativeRustActive) "RUST" else "ABP")
             }
@@ -301,11 +290,6 @@ fun AddCustomRuleDialog(
             )
         }
     ) {
-        Text(
-            text = "Supports ABP syntax:\n• ||tracker.example.com^\n• @@||allowed.example.com^\n• ##.ad-banner or site.com##.promo",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
         OrbitTextField(
             value = ruleText,
             onValueChange = { ruleText = it },

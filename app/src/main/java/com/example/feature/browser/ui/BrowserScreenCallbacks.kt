@@ -38,6 +38,7 @@ internal fun rememberOmniboxMultiPurposeCallbacks(
     onCloseQuickPanel: () -> Unit,
     onRequestDownload: (url: String, contentDisposition: String?, mimeType: String?) -> Unit,
     onCollectImage: (title: String, imageUrl: String, sourcePageUrl: String) -> Unit = { _, _, _ -> },
+    onRequestOmniboxFocus: () -> Unit = {},
     onBeforeTabSwitch: () -> Unit = {},
     onNavigateToRoute: (String) -> Unit,
     onOpenTabs: () -> Unit
@@ -45,8 +46,13 @@ internal fun rememberOmniboxMultiPurposeCallbacks(
     OmniboxMultiPurposeCallbacks(
         onPasteAndGo = { clip ->
             onCloseQuickPanel()
-            focusManager.clearFocus()
             viewModel.submitOmnibox(clip)
+            focusManager.clearFocus()
+        },
+        onEditCurrentUrl = {
+            onCloseQuickPanel()
+            viewModel.editCurrentUrlInOmnibox()
+            onRequestOmniboxFocus()
         },
         onCopyCurrentUrl = {
             val url = activeTab?.url.orEmpty()
@@ -128,20 +134,20 @@ internal fun rememberOmniboxMultiPurposeCallbacks(
         },
         onSearchWithEngine = { query, engine ->
             onCloseQuickPanel()
-            focusManager.clearFocus()
             viewModel.submitOmnibox(query, engineOverride = engine)
+            focusManager.clearFocus()
         },
         onLocalMatchClick = { url ->
             onCloseQuickPanel()
-            focusManager.clearFocus()
             viewModel.loadUrlInActiveTab(url)
+            focusManager.clearFocus()
         },
         onSuggestionClick = { suggestion ->
             onCloseQuickPanel()
-            focusManager.clearFocus()
             viewModel.submitOmnibox(suggestion)
+            focusManager.clearFocus()
         },
-        onFillOmniboxText = viewModel::onOmniboxTextChanged,
+        onFillOmniboxText = viewModel::fillOmniboxWithCursorAtEnd,
         onCopyText = { text ->
             copyTextToClipboard(context, "Result", text)
             coroutineScope.launch {
@@ -189,6 +195,7 @@ internal fun rememberBrowserPageMenuCallbacks(
     viewModel: BrowserViewModel,
     onSaveOfflinePage: suspend (webView: WebView, title: String, url: String) -> Result<OfflinePageEntity>,
     onCollectImage: (title: String, imageUrl: String, sourcePageUrl: String) -> Unit = { _, _, _ -> },
+    onScrapeImages: (String) -> Unit = {},
     onNavigateToRoute: (String) -> Unit,
     onOpenSandboxPicker: () -> Unit = {}
 ): BrowserPageMenuCallbacks = remember(
@@ -213,6 +220,12 @@ internal fun rememberBrowserPageMenuCallbacks(
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar(context.getString(R.string.msg_collected_image))
                 }
+            }
+        },
+        onScrapeImages = {
+            val pageUrl = activeTab?.url.orEmpty()
+            if (pageUrl.isNotBlank() && !isStartPage) {
+                onScrapeImages(pageUrl)
             }
         },
         onShare = {

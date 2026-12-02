@@ -94,7 +94,7 @@ fun DownloadsScreen(
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.downloads_title),
-                subtitle = "${downloads.size} items · ${prefs.downloadChunkCount}x Chunk Engine",
+                subtitle = null,
                 onBackClick = onBack,
                 actions = {
                     if (downloads.any {
@@ -208,7 +208,7 @@ fun DownloadsScreen(
             if (filteredDownloads.isEmpty()) {
                 OrbitEmptyState(
                     title = stringResource(R.string.downloads_empty_title),
-                    subtitle = stringResource(R.string.downloads_empty_subtitle),
+                    subtitle = null,
                     actionLabel = stringResource(R.string.downloads_new),
                     onActionClick = { showNewDownloadSheet = true },
                     modifier = Modifier.weight(1f)
@@ -274,6 +274,7 @@ fun DownloadsScreen(
             onConfirmBeforeDownloadChanged = viewModel::setConfirmBeforeDownload,
             onChunkCountChanged = viewModel::setDownloadChunkCount,
             onWifiOnlyChanged = viewModel::setDownloadWifiOnly,
+            onDownloadNotificationsChanged = viewModel::setDownloadNotificationsEnabled,
             onDismiss = { showSettingsSheet = false }
         )
     }

@@ -58,7 +58,7 @@ fun HistoryScreen(
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.history_title),
-                subtitle = "${state.totalCount} visits",
+                subtitle = null,
                 onBackClick = onBack,
                 actions = {
                     if (state.totalCount > 0) {
@@ -90,7 +90,7 @@ fun HistoryScreen(
             if (state.groupedHistory.isEmpty()) {
                 OrbitEmptyState(
                     title = stringResource(R.string.history_empty_title),
-                    subtitle = stringResource(R.string.history_empty_subtitle),
+                    subtitle = null,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
@@ -119,7 +119,7 @@ fun HistoryScreen(
     if (showClearConfirm) {
         OrbitConfirmDialog(
             title = "Clear Browsing History?",
-            message = "This removes all saved browsing timeline records from the local Room database.",
+            message = "${state.totalCount} visits",
             confirmText = stringResource(R.string.action_clear),
             dismissText = stringResource(R.string.action_cancel),
             onConfirm = {

@@ -4,12 +4,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.FormatColorFill
 import androidx.compose.material.icons.rounded.Image
@@ -40,7 +37,6 @@ import com.example.core.ui.components.OrbitGhostButton
 import com.example.core.ui.components.OrbitModalBottomSheet
 import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSecondaryButton
-import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSelectableOptionCard
 import com.example.core.ui.components.OrbitSheetHeader
 import com.example.core.ui.components.OrbitSheetKicker
@@ -229,66 +225,5 @@ private fun SetWallpaperUrlDialog(
             placeholder = "https://...",
             singleLine = true
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun AddSpeedDialDialog(
-    collectionNames: List<String> = com.example.core.datastore.DEFAULT_SPEED_DIAL_COLLECTIONS,
-    defaultCollectionIndex: Int = 0,
-    onDismiss: () -> Unit,
-    onConfirm: (title: String, url: String, collectionIndex: Int) -> Unit
-) {
-    var title by remember { mutableStateOf("") }
-    var url by remember { mutableStateOf("") }
-    var selectedCollection by remember(defaultCollectionIndex) {
-        mutableStateOf(defaultCollectionIndex.coerceIn(0, (collectionNames.size - 1).coerceAtLeast(0)))
-    }
-
-    OrbitDialog(
-        onDismissRequest = onDismiss,
-        title = "Add Shortcut",
-        icon = Icons.Rounded.Add,
-        actions = {
-            OrbitSecondaryButton(
-                text = stringResource(R.string.action_cancel),
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f)
-            )
-            OrbitPrimaryButton(
-                text = stringResource(R.string.action_add),
-                onClick = { onConfirm(title, url, selectedCollection) },
-                enabled = url.isNotBlank(),
-                modifier = Modifier.weight(1f)
-            )
-        }
-    ) {
-        OrbitTextField(
-            value = title,
-            onValueChange = { title = it },
-            label = "Name",
-            placeholder = "GitHub",
-            singleLine = true
-        )
-        OrbitTextField(
-            value = url,
-            onValueChange = { url = it },
-            label = "Website URL",
-            placeholder = "https://github.com",
-            singleLine = true
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            collectionNames.forEachIndexed { idx, name ->
-                OrbitSegmentPill(
-                    label = name,
-                    selected = selectedCollection == idx,
-                    onClick = { selectedCollection = idx }
-                )
-            }
-        }
     }
 }

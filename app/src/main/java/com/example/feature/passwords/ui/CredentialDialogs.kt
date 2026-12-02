@@ -184,8 +184,8 @@ fun CredentialDetailDialog(
 
     if (confirmDelete) {
         OrbitConfirmDialog(
-            title = "Delete Credential?",
-            message = "Permanently remove ${credential.title} from Local Vault?",
+            title = "Delete ${credential.title}?",
+            message = credential.websiteUrl,
             confirmText = "Delete",
             dismissText = "Cancel",
             onConfirm = {
@@ -228,7 +228,7 @@ fun AddEditCredentialDialog(
     OrbitDialog(
         onDismissRequest = onDismiss,
         title = if (initial == null) "Add Password" else "Edit Password",
-        subtitle = "Encrypted locally with AES-256-GCM",
+        subtitle = null,
         icon = if (initial == null) Icons.Rounded.Key else Icons.Rounded.Edit,
         actions = {
             OrbitSecondaryButton(
@@ -360,7 +360,7 @@ fun FolderManagerDialog(
     OrbitDialog(
         onDismissRequest = onDismiss,
         title = "Manage Vault Folders",
-        subtitle = "Organize saved logins by workspace or category",
+        subtitle = null,
         icon = Icons.Rounded.CreateNewFolder,
         actions = {
             OrbitPrimaryButton(
