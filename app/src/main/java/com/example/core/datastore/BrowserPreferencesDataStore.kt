@@ -13,6 +13,7 @@ import com.example.core.common.UrlUtils
 import com.example.core.network.DohProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
 
 private val Context.browserDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "orbit_browser_settings"
@@ -21,10 +22,17 @@ private val Context.browserDataStore: DataStore<Preferences> by preferencesDataS
 class BrowserPreferencesDataStore(private val context: Context) {
 
     val preferencesFlow: Flow<BrowserPreferences> = context.browserDataStore.data.map { prefs ->
+        val rawWallpaper = prefs[KEY_START_WALLPAPER_URI].orEmpty()
+        val activeWallpaper = if (isSupportedWallpaperValue(rawWallpaper)) {
+            rawWallpaper.trim()
+        } else {
+            DEFAULT_START_WALLPAPER_URL
+        }
         BrowserPreferences(
             themeMode = AppThemeMode.fromName(prefs[KEY_THEME_MODE]),
             startBackgroundMode = StartBackgroundMode.fromName(prefs[KEY_START_BG_MODE]),
-            startWallpaperUri = prefs[KEY_START_WALLPAPER_URI] ?: DEFAULT_START_WALLPAPER_URL,
+            startWallpaperUri = activeWallpaper,
+            recentWallpapers = parseRecentWallpapers(prefs[KEY_RECENT_WALLPAPERS]),
             searchEngine = SearchEngine.fromId(prefs[KEY_SEARCH_ENGINE]),
             homepageUrl = prefs[KEY_HOMEPAGE_URL] ?: UrlUtils.START_PAGE_URL,
             javaScriptEnabled = prefs[KEY_JAVASCRIPT_ENABLED] ?: true,
@@ -59,10 +67,61 @@ class BrowserPreferencesDataStore(private val context: Context) {
         context.browserDataStore.edit { it[KEY_START_BG_MODE] = mode.name }
     }
 
-    suspend fun setStartWallpaperUri(uri: String) {
-        context.browserDataStore.edit {
-            it[KEY_START_WALLPAPER_URI] = uri.ifBlank { DEFAULT_START_WALLPAPER_URL }
+    suspend fun setStartWallpaperUri(uri: String): Set<String> {
+        val trimmed = uri.trim()
+        if (trimmed.isNotEmpty() && !isSupportedWallpaperValue(trimmed)) {
+            return emptySet()
         }
+        var keepSet = emptySet<String>()
+        context.browserDataStore.edit { prefs ->
+            val resolved = trimmed.ifBlank { DEFAULT_START_WALLPAPER_URL }
+            prefs[KEY_START_WALLPAPER_URI] = resolved
+            val existing = parseRecentWallpapers(prefs[KEY_RECENT_WALLPAPERS])
+            val updatedRecents = if (trimmed.isNotBlank()) {
+                (listOf(resolved) + existing.filterNot { it == resolved })
+                    .take(MAX_RECENT_WALLPAPERS)
+            } else {
+                existing
+            }
+            prefs[KEY_RECENT_WALLPAPERS] = serializeRecentWallpapers(updatedRecents)
+            keepSet = buildManagedWallpaperKeepSet(resolved, updatedRecents)
+        }
+        return keepSet
+    }
+
+    suspend fun removeRecentWallpaper(uri: String): Set<String> {
+        val target = uri.trim()
+        var keepSet = emptySet<String>()
+        context.browserDataStore.edit { prefs ->
+            val updatedRecents = parseRecentWallpapers(prefs[KEY_RECENT_WALLPAPERS])
+                .filterNot { it == target }
+            prefs[KEY_RECENT_WALLPAPERS] = serializeRecentWallpapers(updatedRecents)
+            val currentActive = prefs[KEY_START_WALLPAPER_URI].orEmpty().trim()
+            val nextActive = if (currentActive == target) {
+                updatedRecents.firstOrNull() ?: DEFAULT_START_WALLPAPER_URL
+            } else {
+                currentActive.ifBlank { DEFAULT_START_WALLPAPER_URL }
+            }
+            prefs[KEY_START_WALLPAPER_URI] = nextActive
+            keepSet = buildManagedWallpaperKeepSet(nextActive, updatedRecents)
+        }
+        return keepSet
+    }
+
+    suspend fun clearRecentWallpapers(): Set<String> {
+        var keepSet = emptySet<String>()
+        context.browserDataStore.edit { prefs ->
+            prefs[KEY_RECENT_WALLPAPERS] = "[]"
+            val currentActive = prefs[KEY_START_WALLPAPER_URI].orEmpty().trim()
+            val nextActive = if (currentActive.startsWith("/")) {
+                DEFAULT_START_WALLPAPER_URL
+            } else {
+                currentActive.ifBlank { DEFAULT_START_WALLPAPER_URL }
+            }
+            prefs[KEY_START_WALLPAPER_URI] = nextActive
+            keepSet = buildManagedWallpaperKeepSet(nextActive, emptyList())
+        }
+        return keepSet
     }
 
     suspend fun setSearchEngine(engine: SearchEngine) {
@@ -184,6 +243,7 @@ class BrowserPreferencesDataStore(private val context: Context) {
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_START_BG_MODE = stringPreferencesKey("start_bg_mode")
         private val KEY_START_WALLPAPER_URI = stringPreferencesKey("start_wallpaper_uri")
+        private val KEY_RECENT_WALLPAPERS = stringPreferencesKey("recent_wallpapers")
         private val KEY_SEARCH_ENGINE = stringPreferencesKey("search_engine")
         private val KEY_HOMEPAGE_URL = stringPreferencesKey("homepage_url")
         private val KEY_JAVASCRIPT_ENABLED = booleanPreferencesKey("javascript_enabled")
@@ -207,5 +267,41 @@ class BrowserPreferencesDataStore(private val context: Context) {
         private val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         private val KEY_DOWNLOAD_NOTIFICATIONS_ENABLED = booleanPreferencesKey("download_notifications_enabled")
         private val KEY_PRIVATE_DOWNLOAD_NOTIFICATIONS_ENABLED = booleanPreferencesKey("private_download_notifications_enabled")
+
+        internal fun parseRecentWallpapers(raw: String?): List<String> {
+            if (raw.isNullOrBlank()) return emptyList()
+            val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+            val result = ArrayList<String>(array.length())
+            val seen = HashSet<String>()
+            for (idx in 0 until array.length()) {
+                val item = array.optString(idx).trim()
+                if (isSupportedWallpaperValue(item) && seen.add(item)) {
+                    result += item
+                    if (result.size >= MAX_RECENT_WALLPAPERS) break
+                }
+            }
+            return result
+        }
+
+        internal fun serializeRecentWallpapers(items: List<String>): String {
+            val array = JSONArray()
+            items.asSequence()
+                .map { it.trim() }
+                .filter { isSupportedWallpaperValue(it) }
+                .distinct()
+                .take(MAX_RECENT_WALLPAPERS)
+                .forEach { array.put(it) }
+            return array.toString()
+        }
+
+        internal fun buildManagedWallpaperKeepSet(
+            activeUri: String,
+            recentUris: List<String>
+        ): Set<String> {
+            return (listOf(activeUri) + recentUris)
+                .map { it.trim() }
+                .filter { it.startsWith("/") }
+                .toSet()
+        }
     }
 }

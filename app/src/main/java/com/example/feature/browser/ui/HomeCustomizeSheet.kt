@@ -20,11 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -32,32 +30,27 @@ import com.example.R
 import com.example.core.datastore.AppThemeMode
 import com.example.core.datastore.DEFAULT_START_WALLPAPER_URL
 import com.example.core.datastore.StartBackgroundMode
-import com.example.core.ui.components.OrbitDialog
 import com.example.core.ui.components.OrbitGhostButton
 import com.example.core.ui.components.OrbitModalBottomSheet
-import com.example.core.ui.components.OrbitPrimaryButton
-import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSelectableOptionCard
 import com.example.core.ui.components.OrbitSheetHeader
 import com.example.core.ui.components.OrbitSheetKicker
 import com.example.core.ui.components.OrbitSheetSecondaryButton
 import com.example.core.ui.components.OrbitSheetSegmentPill
-import com.example.core.ui.components.OrbitTextField
-import com.example.feature.browser.repository.WallpaperStorageHelper
-import kotlinx.coroutines.launch
 
 @Composable
 fun HomeCustomizeSheet(
     themeMode: AppThemeMode,
     backgroundMode: StartBackgroundMode,
     wallpaperUri: String,
+    recentWallpapers: List<String> = emptyList(),
     onThemeModeSelected: (AppThemeMode) -> Unit,
     onBackgroundModeSelected: (StartBackgroundMode) -> Unit,
     onWallpaperUriSelected: (String) -> Unit,
+    onRemoveRecentWallpaper: (String) -> Unit = {},
+    onClearRecentWallpapers: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var showImageUrlDialog by remember { mutableStateOf(false) }
     var adjustInput by remember { mutableStateOf<WallpaperAdjustInput?>(null) }
 
@@ -143,7 +136,7 @@ fun HomeCustomizeSheet(
                     .testTag("customize_pick_wallpaper")
             )
             OrbitSheetSecondaryButton(
-                text = "URL",
+                text = stringResource(R.string.customize_url_label),
                 icon = Icons.Rounded.Link,
                 onClick = { showImageUrlDialog = true },
                 modifier = Modifier
@@ -152,25 +145,43 @@ fun HomeCustomizeSheet(
             )
             if (wallpaperUri != DEFAULT_START_WALLPAPER_URL) {
                 OrbitGhostButton(
-                    text = "Reset",
+                    text = stringResource(R.string.wallpaper_adjust_reset),
                     icon = Icons.Rounded.Refresh,
-                    onClick = {
-                        scope.launch {
-                            WallpaperStorageHelper.cleanupManagedWallpapers(context)
-                            onWallpaperUriSelected("")
-                        }
-                    },
+                    onClick = { onWallpaperUriSelected("") },
                     modifier = Modifier.testTag("customize_reset_wallpaper")
                 )
             }
         }
+
+        RecentWallpapersSection(
+            recentWallpapers = recentWallpapers,
+            activeWallpaperUri = wallpaperUri,
+            backgroundMode = backgroundMode,
+            onSelectRecent = { selected ->
+                onWallpaperUriSelected(selected)
+            },
+            onRemoveRecent = onRemoveRecentWallpaper,
+            onClearAll = onClearRecentWallpapers
+        )
+
+        BuiltInWallpapersSection(
+            activeWallpaperUri = wallpaperUri,
+            backgroundMode = backgroundMode,
+            onSelectPreset = { preset ->
+                onWallpaperUriSelected(preset.imageUrl)
+            }
+        )
     }
 
     if (showImageUrlDialog) {
         SetWallpaperUrlDialog(
-            initialUrl = if (wallpaperUri.startsWith("http")) wallpaperUri else DEFAULT_START_WALLPAPER_URL,
+            initialUrl = wallpaperUri,
             onDismiss = { showImageUrlDialog = false },
-            onConfirm = { newUrl ->
+            onApplyDirectUrl = { newUrl ->
+                showImageUrlDialog = false
+                onWallpaperUriSelected(newUrl)
+            },
+            onCropUrl = { newUrl ->
                 showImageUrlDialog = false
                 adjustInput = WallpaperAdjustInput.WebUrl(newUrl)
             }
@@ -186,44 +197,6 @@ fun HomeCustomizeSheet(
                 onDismiss()
             },
             onDismiss = { adjustInput = null }
-        )
-    }
-}
-
-
-@Composable
-private fun SetWallpaperUrlDialog(
-    initialUrl: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
-) {
-    var url by remember { mutableStateOf(initialUrl) }
-    val isValid = url.trim().startsWith("http://") || url.trim().startsWith("https://")
-
-    OrbitDialog(
-        onDismissRequest = onDismiss,
-        title = "Image URL",
-        icon = Icons.Rounded.Link,
-        actions = {
-            OrbitSecondaryButton(
-                text = stringResource(R.string.action_cancel),
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f)
-            )
-            OrbitPrimaryButton(
-                text = stringResource(R.string.action_save),
-                onClick = { onConfirm(url.trim()) },
-                enabled = isValid,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    ) {
-        OrbitTextField(
-            value = url,
-            onValueChange = { url = it },
-            label = "URL",
-            placeholder = "https://...",
-            singleLine = true
         )
     }
 }

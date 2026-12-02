@@ -213,8 +213,15 @@ internal fun StartPageMiniPreview(
         contentAlignment = Alignment.Center
     ) {
         if (!isIncognito && backgroundMode == StartBackgroundMode.IMAGE && wallpaperUri.isNotBlank()) {
+            val resolvedSource: Any = remember(wallpaperUri) {
+                if (wallpaperUri.startsWith("/")) {
+                    File(wallpaperUri).takeIf { it.exists() } ?: wallpaperUri
+                } else {
+                    wallpaperUri
+                }
+            }
             AsyncImage(
-                model = wallpaperUri,
+                model = resolvedSource,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

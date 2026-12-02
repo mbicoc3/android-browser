@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -9,6 +10,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.database.OrbitDatabase
@@ -33,10 +37,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [33])
 class SandboxFeatureTest {
 
     @get:Rule
@@ -279,6 +284,7 @@ class SandboxFeatureTest {
         val db = Room.inMemoryDatabaseBuilder(context, OrbitDatabase::class.java)
             .allowMainThreadQueries()
             .build()
+        val viewModelStore = ViewModelStore()
         try {
             val repo = SandboxRepository(context, db.sandboxDao(), db.browserTabDao())
             val created = runBlocking {
@@ -288,7 +294,14 @@ class SandboxFeatureTest {
                     colorHex = SandboxPresets.colors[2].colorHex
                 )
             }
-            val vm = SandboxesViewModel(repo)
+            val vm = ViewModelProvider(
+                viewModelStore,
+                object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                        SandboxesViewModel(repo) as T
+                }
+            )[SandboxesViewModel::class.java]
             composeRule.setContent {
                 OrbitBrowserTheme {
                     SandboxesScreen(
@@ -306,6 +319,8 @@ class SandboxFeatureTest {
             composeRule.onNodeWithText("Alt Shopping").assertIsDisplayed()
             composeRule.onNodeWithTag("sandbox_card_${created.id}").assertIsDisplayed()
         } finally {
+            viewModelStore.clear()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
             db.close()
         }
     }

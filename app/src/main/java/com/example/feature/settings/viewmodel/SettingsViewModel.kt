@@ -88,9 +88,36 @@ class SettingsViewModel(
 
     fun applySavedExternalWallpaper(savedExternalPath: String) {
         viewModelScope.launch {
-            preferencesDataStore.setStartWallpaperUri(savedExternalPath)
+            val keepSet = preferencesDataStore.setStartWallpaperUri(savedExternalPath)
             preferencesDataStore.setStartBackgroundMode(StartBackgroundMode.IMAGE)
+            WallpaperStorageHelper.pruneManagedWallpapers(appContext, keepSet)
             _cleanupScheduledMessage.value = "Start Page background image updated"
+        }
+    }
+
+    fun applyWallpaperUrlOrPreset(wallpaperUri: String) {
+        viewModelScope.launch {
+            val keepSet = preferencesDataStore.setStartWallpaperUri(wallpaperUri)
+            preferencesDataStore.setStartBackgroundMode(StartBackgroundMode.IMAGE)
+            WallpaperStorageHelper.pruneManagedWallpapers(appContext, keepSet)
+        }
+    }
+
+    fun removeRecentWallpaper(uri: String) {
+        viewModelScope.launch {
+            val keepSet = preferencesDataStore.removeRecentWallpaper(uri)
+            if (uri.startsWith("/") && uri !in keepSet) {
+                WallpaperStorageHelper.deleteManagedWallpaperFile(appContext, uri)
+            }
+            WallpaperStorageHelper.pruneManagedWallpapers(appContext, keepSet)
+        }
+    }
+
+    fun clearRecentWallpapers() {
+        viewModelScope.launch {
+            val keepSet = preferencesDataStore.clearRecentWallpapers()
+            WallpaperStorageHelper.pruneManagedWallpapers(appContext, keepSet)
+            _cleanupScheduledMessage.value = "Recent backgrounds cleared"
         }
     }
 
@@ -102,8 +129,9 @@ class SettingsViewModel(
         viewModelScope.launch {
             WallpaperStorageHelper.saveFromLocalUri(appContext, uri)
                 .onSuccess { savedExternalPath ->
-                    preferencesDataStore.setStartWallpaperUri(savedExternalPath)
+                    val keepSet = preferencesDataStore.setStartWallpaperUri(savedExternalPath)
                     preferencesDataStore.setStartBackgroundMode(StartBackgroundMode.IMAGE)
+                    WallpaperStorageHelper.pruneManagedWallpapers(appContext, keepSet)
                     _cleanupScheduledMessage.value = "Local background image saved externally"
                 }
                 .onFailure { err ->
@@ -114,9 +142,9 @@ class SettingsViewModel(
 
     fun resetWallpaperToDefault() {
         viewModelScope.launch {
-            WallpaperStorageHelper.cleanupManagedWallpapers(appContext)
-            preferencesDataStore.setStartWallpaperUri("")
+            val keepSet = preferencesDataStore.setStartWallpaperUri("")
             preferencesDataStore.setStartBackgroundMode(StartBackgroundMode.IMAGE)
+            WallpaperStorageHelper.pruneManagedWallpapers(appContext, keepSet)
             _cleanupScheduledMessage.value = "Default background restored"
         }
     }

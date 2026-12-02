@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
@@ -10,14 +11,17 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkManager
 import com.example.core.database.OrbitDatabase
 import com.example.core.datastore.AppThemeMode
 import com.example.core.datastore.BrowserPreferencesDataStore
 import com.example.core.datastore.StartBackgroundMode
 import com.example.core.datastore.TabViewMode
-import com.example.core.di.AppContainer
 import com.example.core.network.FaviconExtractor
 import com.example.core.network.NetworkClientFactory
 import com.example.core.ui.theme.OrbitBrowserTheme
@@ -42,8 +46,9 @@ import com.example.feature.passwords.viewmodel.PasswordsViewModel
 import com.example.feature.tabs.ui.TabsScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -56,10 +61,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [33])
 class TabGroupAndVaultUiTest {
 
     @get:Rule
@@ -72,7 +78,6 @@ class TabGroupAndVaultUiTest {
         val okHttp = NetworkClientFactory.createOkHttpClient()
         val moshi = NetworkClientFactory.createMoshi()
         val prefs = BrowserPreferencesDataStore(context)
-        val container = AppContainer(context)
         val repo = BrowserRepository(
             appContext = context,
             tabDao = db.browserTabDao(),
@@ -83,7 +88,7 @@ class TabGroupAndVaultUiTest {
             downloadRepository = DownloadRepository(
                 appContext = context,
                 downloadDao = db.downloadDao(),
-                workManager = container.workManager,
+                workManager = WorkManager.getInstance(context),
                 preferencesDataStore = prefs
             ),
             preferencesDataStore = prefs,
@@ -166,7 +171,7 @@ class TabGroupAndVaultUiTest {
             awaitCondition { db.tabGroupDao().getAllSnapshot().none { it.id == githubGroup.id } }
             assertTrue(db.tabGroupDao().getAllSnapshot().none { it.id == githubGroup.id })
         } finally {
-            scope.cancel()
+            scope.coroutineContext[Job]?.cancelAndJoin()
             db.close()
         }
     }
@@ -275,12 +280,20 @@ class TabGroupAndVaultUiTest {
             .build()
         val biometricHelper = VaultBiometricKeystoreHelper()
         val localRepo = LocalVaultRepository(context, db.passwordVaultDao(), biometricHelper)
-        val viewModel = PasswordsViewModel(
-            appContext = context,
-            localVaultRepository = localRepo,
-            protonPassIntegration = ProtonPassIntegration(context),
-            okHttpClient = NetworkClientFactory.createOkHttpClient()
-        )
+        val viewModelStore = ViewModelStore()
+        val viewModel = ViewModelProvider(
+            viewModelStore,
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    PasswordsViewModel(
+                        appContext = context,
+                        localVaultRepository = localRepo,
+                        protonPassIntegration = ProtonPassIntegration(context),
+                        okHttpClient = NetworkClientFactory.createOkHttpClient()
+                    ) as T
+            }
+        )[PasswordsViewModel::class.java]
         val fragmentActivity = Robolectric.buildActivity(FragmentActivity::class.java).create().get()
 
         try {
@@ -309,6 +322,9 @@ class TabGroupAndVaultUiTest {
             assertEquals(0, composeRule.onAllNodesWithTag("vault_unlock_password_input").fetchSemanticsNodes().size)
             assertEquals(0, composeRule.onAllNodesWithText("OR MASTER PASSWORD").fetchSemanticsNodes().size)
         } finally {
+            viewModelStore.clear()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            runBlocking { localRepo.closeAndJoin() }
             db.close()
         }
     }
@@ -345,7 +361,7 @@ class TabGroupAndVaultUiTest {
             assertTrue(stateFlow.value.tabs.all { it.groupId == null })
             assertTrue(stateFlow.value.tabGroups.isEmpty())
         } finally {
-            scope.cancel()
+            scope.coroutineContext[Job]?.cancelAndJoin()
             db.close()
         }
     }

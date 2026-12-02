@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FormatColorFill
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -62,6 +63,9 @@ import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTopBar
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.core.webengine.WebEngineBackend
+import com.example.feature.browser.ui.BuiltInWallpapersSection
+import com.example.feature.browser.ui.RecentWallpapersSection
+import com.example.feature.browser.ui.SetWallpaperUrlDialog
 import com.example.feature.browser.ui.WallpaperAdjustDialog
 import com.example.feature.browser.ui.WallpaperAdjustInput
 import com.example.feature.settings.viewmodel.SettingsViewModel
@@ -83,6 +87,7 @@ fun SettingsScreen(
     val statusMessage by viewModel.cleanupScheduledMessage.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var adjustInput by remember { mutableStateOf<WallpaperAdjustInput?>(null) }
+    var showImageUrlDialog by remember { mutableStateOf(false) }
     val wallpaperPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -173,7 +178,7 @@ fun SettingsScreen(
                             OrbitSecondaryButton(
                                 text = "Solid",
                                 icon = Icons.Rounded.FormatColorFill,
-                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
                                 onClick = {
                                     viewModel.setStartBackgroundMode(com.example.core.datastore.StartBackgroundMode.SOLID)
                                 },
@@ -184,7 +189,7 @@ fun SettingsScreen(
                             OrbitSecondaryButton(
                                 text = stringResource(R.string.customize_pick_local_image),
                                 icon = Icons.Rounded.Image,
-                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
                                 onClick = {
                                     wallpaperPicker.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -194,7 +199,31 @@ fun SettingsScreen(
                                     .weight(1f)
                                     .testTag("settings_bg_local_button")
                             )
+                            OrbitSecondaryButton(
+                                text = stringResource(R.string.customize_url_label),
+                                icon = Icons.Rounded.Link,
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                                onClick = { showImageUrlDialog = true },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_bg_url_button")
+                            )
                         }
+                        RecentWallpapersSection(
+                            recentWallpapers = prefs.recentWallpapers,
+                            activeWallpaperUri = prefs.startWallpaperUri,
+                            backgroundMode = prefs.startBackgroundMode,
+                            onSelectRecent = viewModel::applyWallpaperUrlOrPreset,
+                            onRemoveRecent = viewModel::removeRecentWallpaper,
+                            onClearAll = viewModel::clearRecentWallpapers
+                        )
+                        BuiltInWallpapersSection(
+                            activeWallpaperUri = prefs.startWallpaperUri,
+                            backgroundMode = prefs.startBackgroundMode,
+                            onSelectPreset = { preset ->
+                                viewModel.applyWallpaperUrlOrPreset(preset.imageUrl)
+                            }
+                        )
                         if (prefs.startWallpaperUri != com.example.core.datastore.DEFAULT_START_WALLPAPER_URL) {
                             OrbitSecondaryButton(
                                 text = "Reset Default",
@@ -489,6 +518,21 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showImageUrlDialog) {
+        SetWallpaperUrlDialog(
+            initialUrl = prefs.startWallpaperUri,
+            onDismiss = { showImageUrlDialog = false },
+            onApplyDirectUrl = { newUrl ->
+                showImageUrlDialog = false
+                viewModel.applyWallpaperUrlOrPreset(newUrl)
+            },
+            onCropUrl = { newUrl ->
+                showImageUrlDialog = false
+                adjustInput = WallpaperAdjustInput.WebUrl(newUrl)
+            }
+        )
     }
 
     adjustInput?.let { pendingInput ->

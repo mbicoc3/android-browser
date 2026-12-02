@@ -140,16 +140,31 @@ object WallpaperStorageHelper {
         }
 
     suspend fun cleanupManagedWallpapers(context: Context, keepPath: String? = null) {
+        pruneManagedWallpapers(
+            context = context,
+            keepPaths = if (!keepPath.isNullOrBlank()) setOf(keepPath) else emptySet()
+        )
+    }
+
+    suspend fun pruneManagedWallpapers(context: Context, keepPaths: Set<String>) {
+        withContext(Dispatchers.IO) {
+            pruneOtherFilesSync(
+                context = context,
+                dir = getWallpaperDirectory(context),
+                keepPaths = keepPaths
+            )
+        }
+    }
+
+    suspend fun deleteManagedWallpaperFile(context: Context, path: String) {
+        if (!path.startsWith("/")) return
         withContext(Dispatchers.IO) {
             val dir = getWallpaperDirectory(context)
-            dir.listFiles()?.forEach { file ->
-                if (file.isFile && file.name.startsWith(FILE_PREFIX) && file.absolutePath != keepPath) {
-                    runCatching { file.delete() }
-                }
-            }
-            val legacy = File(context.filesDir, LEGACY_INTERNAL_WALLPAPER)
-            if (legacy.exists() && legacy.absolutePath != keepPath) {
-                runCatching { legacy.delete() }
+            val target = File(path)
+            val isManaged = target.parentFile?.absolutePath == dir.absolutePath ||
+                target.absolutePath == File(context.filesDir, LEGACY_INTERNAL_WALLPAPER).absolutePath
+            if (isManaged && target.exists()) {
+                runCatching { target.delete() }
             }
         }
     }
@@ -172,18 +187,30 @@ object WallpaperStorageHelper {
                 bitmap.recycle()
             }
         }
-        cleanupOtherFilesSync(context, dir, keepPath = outFile.absolutePath)
+        trimExcessLocalFilesSync(dir = dir, maxFiles = 10, alwaysKeep = outFile.absolutePath)
         return outFile.absolutePath
     }
 
-    private fun cleanupOtherFilesSync(context: Context, dir: File, keepPath: String) {
+    private fun trimExcessLocalFilesSync(dir: File, maxFiles: Int, alwaysKeep: String) {
+        val managed = dir.listFiles()
+            ?.filter { it.isFile && it.name.startsWith(FILE_PREFIX) }
+            ?.sortedByDescending { it.lastModified() }
+            .orEmpty()
+        managed.drop(maxFiles).forEach { file ->
+            if (file.absolutePath != alwaysKeep) {
+                runCatching { file.delete() }
+            }
+        }
+    }
+
+    private fun pruneOtherFilesSync(context: Context, dir: File, keepPaths: Set<String>) {
         dir.listFiles()?.forEach { file ->
-            if (file.isFile && file.name.startsWith(FILE_PREFIX) && file.absolutePath != keepPath) {
+            if (file.isFile && file.name.startsWith(FILE_PREFIX) && file.absolutePath !in keepPaths) {
                 runCatching { file.delete() }
             }
         }
         val legacy = File(context.filesDir, LEGACY_INTERNAL_WALLPAPER)
-        if (legacy.exists() && legacy.absolutePath != keepPath) {
+        if (legacy.exists() && legacy.absolutePath !in keepPaths) {
             runCatching { legacy.delete() }
         }
     }

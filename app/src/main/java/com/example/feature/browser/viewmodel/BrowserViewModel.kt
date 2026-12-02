@@ -223,6 +223,19 @@ class BrowserViewModel(
         }
     }
 
+    fun removeRecentWallpaper(uri: String) {
+        viewModelScope.launch {
+            repository.removeRecentWallpaper(uri)
+        }
+    }
+
+    fun clearRecentWallpapers() {
+        viewModelScope.launch {
+            repository.clearRecentWallpapers()
+            _uiState.update { it.copy(statusBanner = "Recent backgrounds cleared") }
+        }
+    }
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private fun observeActiveBookmarkState() {
         viewModelScope.launch {

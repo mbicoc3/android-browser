@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -10,6 +11,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.database.OrbitDatabase
@@ -35,12 +39,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [33])
 class DeepImageScraperAndCollectionsTest {
 
     @get:Rule
@@ -245,7 +250,15 @@ class DeepImageScraperAndCollectionsTest {
             .build()
         val repo = ImageCollectionRepository(db.imageCollectionDao())
         val scraper = DeepImageScraper(NetworkClientFactory.createOkHttpClient())
-        val viewModel = ImageCollectionsViewModel(repo, deepImageScraper = scraper)
+        val viewModelStore = ViewModelStore()
+        val viewModel = ViewModelProvider(
+            viewModelStore,
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    ImageCollectionsViewModel(repo, deepImageScraper = scraper) as T
+            }
+        )[ImageCollectionsViewModel::class.java]
 
         try {
             composeRule.setContent {
@@ -283,6 +296,8 @@ class DeepImageScraperAndCollectionsTest {
             val savedCount = runBlocking { repo.observeAll().first().size }
             assertTrue("Expected scraped images persisted in Room, got $savedCount", savedCount >= 5)
         } finally {
+            viewModelStore.clear()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
             db.close()
         }
     }

@@ -270,7 +270,23 @@ class BrowserRepository(
     }
 
     suspend fun setStartWallpaperUri(uri: String) {
-        preferencesDataStore.setStartWallpaperUri(uri)
+        val keepSet = preferencesDataStore.setStartWallpaperUri(uri)
+        if (keepSet.isNotEmpty() || uri.isBlank()) {
+            WallpaperStorageHelper.pruneManagedWallpapers(appContext, keepSet)
+        }
+    }
+
+    suspend fun removeRecentWallpaper(uri: String) {
+        val keepSet = preferencesDataStore.removeRecentWallpaper(uri)
+        if (uri.startsWith("/") && uri !in keepSet) {
+            WallpaperStorageHelper.deleteManagedWallpaperFile(appContext, uri)
+        }
+        WallpaperStorageHelper.pruneManagedWallpapers(appContext, keepSet)
+    }
+
+    suspend fun clearRecentWallpapers() {
+        val keepSet = preferencesDataStore.clearRecentWallpapers()
+        WallpaperStorageHelper.pruneManagedWallpapers(appContext, keepSet)
     }
 
     fun observeIsBookmarked(url: String): Flow<Boolean> =

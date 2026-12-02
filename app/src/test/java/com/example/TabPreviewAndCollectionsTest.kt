@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.os.Looper
 import android.view.View
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
@@ -16,6 +17,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.common.UrlUtils
@@ -43,10 +47,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [33])
 class TabPreviewAndCollectionsTest {
 
     @get:Rule
@@ -293,32 +298,45 @@ class TabPreviewAndCollectionsTest {
             .allowMainThreadQueries()
             .build()
         val repo = ImageCollectionRepository(db.imageCollectionDao())
-        val viewModel = ImageCollectionsViewModel(repo)
-
-        composeRule.setContent {
-            OrbitBrowserTheme(themeMode = AppThemeMode.LIGHT) {
-                ImageCollectionsScreen(
-                    viewModel = viewModel,
-                    onOpenUrl = {},
-                    onDownloadUrl = {},
-                    onBack = {}
-                )
+        val viewModelStore = ViewModelStore()
+        val viewModel = ViewModelProvider(
+            viewModelStore,
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    ImageCollectionsViewModel(repo) as T
             }
+        )[ImageCollectionsViewModel::class.java]
+
+        try {
+            composeRule.setContent {
+                OrbitBrowserTheme(themeMode = AppThemeMode.LIGHT) {
+                    ImageCollectionsScreen(
+                        viewModel = viewModel,
+                        onOpenUrl = {},
+                        onDownloadUrl = {},
+                        onBack = {}
+                    )
+                }
+            }
+
+            composeRule.onNodeWithTag("add_collection_image_fab").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("collections_input_url")
+                .performTextInput("https://example.com/sample-wallpaper.webp")
+            composeRule.onNodeWithTag("collections_input_title")
+                .performTextInput("Sample Wallpaper")
+            composeRule.onNodeWithTag("collections_confirm_add").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodesWithText("Sample Wallpaper").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithText("Sample Wallpaper").assertIsDisplayed()
+        } finally {
+            viewModelStore.clear()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            db.close()
         }
-
-        composeRule.onNodeWithTag("add_collection_image_fab").performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("collections_input_url")
-            .performTextInput("https://example.com/sample-wallpaper.webp")
-        composeRule.onNodeWithTag("collections_input_title")
-            .performTextInput("Sample Wallpaper")
-        composeRule.onNodeWithTag("collections_confirm_add").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("Sample Wallpaper").fetchSemanticsNodes().isNotEmpty()
-        }
-
-        composeRule.onNodeWithText("Sample Wallpaper").assertIsDisplayed()
-        db.close()
     }
 }

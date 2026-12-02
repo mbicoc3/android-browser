@@ -85,6 +85,7 @@ fun StartPageContent(
     themeMode: AppThemeMode,
     backgroundMode: StartBackgroundMode,
     wallpaperUri: String,
+    recentWallpapers: List<String> = emptyList(),
     searchEngine: SearchEngine,
     blockTrackers: Boolean,
     omniboxText: String,
@@ -110,6 +111,8 @@ fun StartPageContent(
     onThemeModeSelected: (AppThemeMode) -> Unit,
     onBackgroundModeSelected: (StartBackgroundMode) -> Unit,
     onWallpaperUriSelected: (String) -> Unit,
+    onRemoveRecentWallpaper: (String) -> Unit = {},
+    onClearRecentWallpapers: () -> Unit = {},
     onNavigateToRoute: (String) -> Unit,
     multiPurposeCallbacks: OmniboxMultiPurposeCallbacks,
     modifier: Modifier = Modifier
@@ -377,9 +380,12 @@ fun StartPageContent(
             themeMode = themeMode,
             backgroundMode = backgroundMode,
             wallpaperUri = wallpaperUri,
+            recentWallpapers = recentWallpapers,
             onThemeModeSelected = onThemeModeSelected,
             onBackgroundModeSelected = onBackgroundModeSelected,
             onWallpaperUriSelected = onWallpaperUriSelected,
+            onRemoveRecentWallpaper = onRemoveRecentWallpaper,
+            onClearRecentWallpapers = onClearRecentWallpapers,
             onDismiss = { showCustomizeSheet = false }
         )
     }

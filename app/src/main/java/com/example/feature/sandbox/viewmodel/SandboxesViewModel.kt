@@ -7,6 +7,7 @@ import com.example.feature.sandbox.repository.SandboxRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -22,9 +23,11 @@ class SandboxesViewModel(
 
     init {
         viewModelScope.launch {
-            repository.observeSandboxes().collectLatest { list ->
-                _uiState.update { it.copy(sandboxes = list) }
-            }
+            repository.observeSandboxes()
+                .catch { }
+                .collectLatest { list ->
+                    _uiState.update { it.copy(sandboxes = list) }
+                }
         }
     }
 

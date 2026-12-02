@@ -441,9 +441,9 @@ fun BrowserScreen(
                             BrowserGroupBar(
                                 group = activeGroup,
                                 groupTabs = activeGroupTabs,
-                                activeTabId = activeTab?.id.orEmpty(),
+                                activeTabId = activeTab.id,
                                 onSelectTab = { targetTabId ->
-                                    if (targetTabId != activeTab?.id) {
+                                    if (targetTabId != activeTab.id) {
                                         captureActiveTabPreviewNow()
                                         viewModel.selectTab(targetTabId)
                                     }
@@ -549,6 +549,7 @@ fun BrowserScreen(
                     themeMode = state.preferences.themeMode,
                     backgroundMode = state.preferences.startBackgroundMode,
                     wallpaperUri = state.preferences.startWallpaperUri,
+                    recentWallpapers = state.preferences.recentWallpapers,
                     searchEngine = state.preferences.searchEngine,
                     blockTrackers = state.preferences.blockTrackers,
                     omniboxText = state.omniboxText,
@@ -577,6 +578,8 @@ fun BrowserScreen(
                     onThemeModeSelected = viewModel::setThemeMode,
                     onBackgroundModeSelected = viewModel::setStartBackgroundMode,
                     onWallpaperUriSelected = viewModel::updateStartWallpaperUri,
+                    onRemoveRecentWallpaper = viewModel::removeRecentWallpaper,
+                    onClearRecentWallpapers = viewModel::clearRecentWallpapers,
                     onNavigateToRoute = onNavigateToRoute,
                     multiPurposeCallbacks = multiPurposeCallbacks
                 )

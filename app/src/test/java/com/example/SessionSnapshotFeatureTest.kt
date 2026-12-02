@@ -17,12 +17,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkManager
 import com.example.core.database.OrbitDatabase
 import com.example.core.datastore.AppThemeMode
 import com.example.core.datastore.BrowserPreferencesDataStore
 import com.example.core.datastore.StartBackgroundMode
 import com.example.core.datastore.TabViewMode
-import com.example.core.di.AppContainer
 import com.example.core.navigation.BrowserRoutes
 import com.example.core.network.FaviconExtractor
 import com.example.core.network.NetworkClientFactory
@@ -46,6 +46,7 @@ import com.example.feature.snapshots.repository.SessionSnapshotRepository
 import com.example.feature.snapshots.ui.SessionSnapshotsScreen
 import com.example.feature.snapshots.viewmodel.SessionSnapshotsViewModel
 import com.example.feature.tabs.ui.TabsScreen
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -64,7 +65,7 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [33])
 class SessionSnapshotFeatureTest {
 
     @get:Rule
@@ -77,7 +78,6 @@ class SessionSnapshotFeatureTest {
         val okHttp = NetworkClientFactory.createOkHttpClient()
         val moshi = NetworkClientFactory.createMoshi()
         val prefs = BrowserPreferencesDataStore(context)
-        val container = AppContainer(context)
         val repo = BrowserRepository(
             appContext = context,
             tabDao = db.browserTabDao(),
@@ -88,7 +88,7 @@ class SessionSnapshotFeatureTest {
             downloadRepository = DownloadRepository(
                 appContext = context,
                 downloadDao = db.downloadDao(),
-                workManager = container.workManager,
+                workManager = WorkManager.getInstance(context),
                 preferencesDataStore = prefs
             ),
             preferencesDataStore = prefs,
@@ -295,7 +295,7 @@ class SessionSnapshotFeatureTest {
             }
         )[BrowserViewModel::class.java]
         val emittedCommands = mutableListOf<WebCommand>()
-        val commandJob = launch {
+        val commandJob = launch(start = CoroutineStart.UNDISPATCHED) {
             vm.webCommands.collect { emittedCommands.add(it) }
         }
 
@@ -396,6 +396,7 @@ class SessionSnapshotFeatureTest {
         } finally {
             commandJob.cancel()
             viewModelStore.clear()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
             db.close()
         }
     }
@@ -415,7 +416,15 @@ class SessionSnapshotFeatureTest {
             .allowMainThreadQueries()
             .build()
         val repo = SessionSnapshotRepository(db.sessionSnapshotDao(), NetworkClientFactory.createMoshi())
-        val viewModel = SessionSnapshotsViewModel(repo)
+        val viewModelStore = ViewModelStore()
+        val viewModel = ViewModelProvider(
+            viewModelStore,
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    SessionSnapshotsViewModel(repo) as T
+            }
+        )[SessionSnapshotsViewModel::class.java]
 
         val liveGroup = TabGroupModel(
             id = "grp-live",
@@ -491,6 +500,8 @@ class SessionSnapshotFeatureTest {
             assertEquals("Alpha Reading", restoredSnapshotName)
             assertEquals(true, restoredReplace)
         } finally {
+            viewModelStore.clear()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
             db.close()
         }
     }

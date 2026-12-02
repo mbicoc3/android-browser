@@ -2,6 +2,10 @@ package com.example
 
 import android.app.Application
 import androidx.work.Configuration
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import com.example.core.di.AppContainer
 import com.example.core.network.NetworkClientFactory
 import com.example.core.notifications.OrbitNotificationManager
@@ -12,7 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-class OrbitApplication : Application(), Configuration.Provider {
+class OrbitApplication : Application(), Configuration.Provider, ImageLoaderFactory {
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().build()
@@ -37,5 +41,24 @@ class OrbitApplication : Application(), Configuration.Provider {
             container.shieldRepository.ensureInitializedAndCompile()
             container.shieldRepository.schedulePeriodicSync()
         }
+    }
+
+    override fun newImageLoader(): ImageLoader {
+        return ImageLoader.Builder(this)
+            .okHttpClient { NetworkClientFactory.createOkHttpClient() }
+            .memoryCache {
+                MemoryCache.Builder(this)
+                    .maxSizePercent(0.20)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("orbit_image_cache"))
+                    .maxSizeBytes(64L * 1024L * 1024L)
+                    .build()
+            }
+            .respectCacheHeaders(false)
+            .crossfade(true)
+            .build()
     }
 }

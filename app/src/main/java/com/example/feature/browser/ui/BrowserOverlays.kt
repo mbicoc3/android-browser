@@ -107,7 +107,7 @@ internal fun BrowserOverlaysHost(
             target = target,
             onOpenInCurrentTab = { url -> viewModel.loadUrlInActiveTab(url) },
             onOpenInNewTab = { url, isIncognito ->
-                val inheritedGroupId = if (activeTab?.isIncognito == isIncognito) activeTab?.groupId else null
+                val inheritedGroupId = if (activeTab?.isIncognito == isIncognito) activeTab.groupId else null
                 viewModel.openUrlInNewTab(url, isIncognito, groupId = inheritedGroupId)
             },
             onSelectText = {

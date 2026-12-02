@@ -17,8 +17,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -311,7 +311,7 @@ internal fun BrowserJsDialogHost(
     }
     val icon = when (request) {
         is WebJsDialogRequest.Alert -> Icons.Rounded.Info
-        is WebJsDialogRequest.Confirm -> Icons.Rounded.HelpOutline
+        is WebJsDialogRequest.Confirm -> Icons.AutoMirrored.Rounded.HelpOutline
         is WebJsDialogRequest.Prompt -> Icons.Rounded.Edit
     }
 
