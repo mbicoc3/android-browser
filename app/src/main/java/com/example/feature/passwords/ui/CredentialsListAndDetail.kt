@@ -113,7 +113,9 @@ fun CredentialsListTab(
                 subtitle = null,
                 actionLabel = if (uiState.credentials.isEmpty()) "Add Password" else null,
                 onActionClick = if (uiState.credentials.isEmpty()) onAddClick else null,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = 72.dp)
             )
         } else {
             LazyColumn(

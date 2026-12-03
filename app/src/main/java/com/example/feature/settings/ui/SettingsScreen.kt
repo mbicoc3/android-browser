@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -104,6 +106,7 @@ fun SettingsScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.settings_title),
@@ -167,7 +170,7 @@ fun SettingsScreen(
                                 prefs.startWallpaperUri == com.example.core.datastore.DEFAULT_START_WALLPAPER_URL ->
                                     "Default Image"
                                 else ->
-                                    "Custom Image URL"
+                                    if (com.example.core.datastore.isBuiltInWallpaperUrl(prefs.startWallpaperUri)) "Built-in Image" else "Custom Image URL"
                             },
                             style = MaterialTheme.typography.titleSmall
                         )
@@ -217,7 +220,11 @@ fun SettingsScreen(
                             onRemoveRecent = viewModel::removeRecentWallpaper,
                             onClearAll = viewModel::clearRecentWallpapers
                         )
-                        if (prefs.startWallpaperUri != com.example.core.datastore.DEFAULT_START_WALLPAPER_URL) {
+                        val hasCustomBackground =
+                            prefs.startBackgroundMode != com.example.core.datastore.StartBackgroundMode.IMAGE ||
+                                (prefs.startWallpaperUri.isNotBlank() &&
+                                    prefs.startWallpaperUri != com.example.core.datastore.DEFAULT_START_WALLPAPER_URL)
+                        if (hasCustomBackground) {
                             OrbitSecondaryButton(
                                 text = "Reset Default",
                                 icon = Icons.Rounded.Refresh,

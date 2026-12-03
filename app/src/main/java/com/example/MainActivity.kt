@@ -6,6 +6,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,6 +31,7 @@ class MainActivity : FragmentActivity() {
         )
     }
     private lateinit var browserViewModel: BrowserViewModel
+    private var externalOpenRequestId by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,7 +44,7 @@ class MainActivity : FragmentActivity() {
         )[BrowserViewModel::class.java]
 
         if (savedInstanceState == null) {
-            handleIncomingIntent(intent)
+            handleIncomingIntent(intent, popToBrowser = false)
         }
 
         setContent {
@@ -64,7 +67,8 @@ class MainActivity : FragmentActivity() {
                     container = appContainer,
                     browserViewModel = browserViewModel,
                     tabsStateProvider = { uiState.tabs to uiState.activeTabId },
-                    webViewPool = webViewPool
+                    webViewPool = webViewPool,
+                    externalOpenRequestId = externalOpenRequestId
                 )
             }
         }
@@ -72,14 +76,18 @@ class MainActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleIncomingIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent, popToBrowser = true)
     }
 
-    private fun handleIncomingIntent(intent: Intent?) {
+    private fun handleIncomingIntent(intent: Intent?, popToBrowser: Boolean) {
         if (intent?.action == Intent.ACTION_VIEW) {
             val dataUrl = intent.dataString
             if (!dataUrl.isNullOrBlank()) {
                 browserViewModel.openUrlInNewTab(dataUrl)
+                if (popToBrowser) {
+                    externalOpenRequestId++
+                }
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.example.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,12 +54,24 @@ fun OrbitNavHost(
     container: AppContainer,
     browserViewModel: BrowserViewModel,
     tabsStateProvider: () -> Pair<List<com.example.feature.browser.model.BrowserTabModel>, String>,
-    webViewPool: OrbitWebViewPool
+    webViewPool: OrbitWebViewPool,
+    externalOpenRequestId: Int = 0
 ) {
     val preferences by container.preferencesDataStore.preferencesFlow
         .collectAsStateWithLifecycle(initialValue = BrowserPreferences())
     val previewVersions by webViewPool.previewStore.tabVersions.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
+    val navigateSingleTop: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            launchSingleTop = true
+        }
+    }
+
+    LaunchedEffect(externalOpenRequestId) {
+        if (externalOpenRequestId > 0) {
+            navController.popBackStack(BrowserRoutes.BROWSER, inclusive = false)
+        }
+    }
 
     NavHost(
         navController = navController,
@@ -124,10 +137,10 @@ fun OrbitNavHost(
                     }
                 },
                 onScrapeImages = { targetUrl ->
-                    navController.navigate(BrowserRoutes.imageCollectionsRoute(targetUrl))
+                    navigateSingleTop(BrowserRoutes.imageCollectionsRoute(targetUrl))
                 },
-                onNavigateToRoute = { route -> navController.navigate(route) },
-                onOpenTabs = { navController.navigate(BrowserRoutes.TABS) }
+                onNavigateToRoute = navigateSingleTop,
+                onOpenTabs = { navigateSingleTop(BrowserRoutes.TABS) }
             )
         }
 
@@ -165,8 +178,8 @@ fun OrbitNavHost(
                     browserViewModel.closeAllTabs()
                     navController.popBackStack()
                 },
-                onOpenSandboxes = { navController.navigate(BrowserRoutes.SANDBOXES) },
-                onOpenSnapshots = { navController.navigate(BrowserRoutes.SESSION_SNAPSHOTS) },
+                onOpenSandboxes = { navigateSingleTop(BrowserRoutes.SANDBOXES) },
+                onOpenSnapshots = { navigateSingleTop(BrowserRoutes.SESSION_SNAPSHOTS) },
                 tabGroups = browserState.tabGroups,
                 onNewTabInGroup = { groupId, isIncognito ->
                     browserViewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito, groupId = groupId)
@@ -352,10 +365,10 @@ fun OrbitNavHost(
             val vm: SettingsViewModel = viewModel(factory = container.settingsViewModelFactory())
             SettingsScreen(
                 viewModel = vm,
-                onOpenSiteData = { navController.navigate(BrowserRoutes.SITE_DATA) },
-                onOpenShield = { navController.navigate(BrowserRoutes.SHIELD) },
-                onOpenDownloads = { navController.navigate(BrowserRoutes.DOWNLOADS) },
-                onOpenPasswords = { navController.navigate(BrowserRoutes.PASSWORDS) },
+                onOpenSiteData = { navigateSingleTop(BrowserRoutes.SITE_DATA) },
+                onOpenShield = { navigateSingleTop(BrowserRoutes.SHIELD) },
+                onOpenDownloads = { navigateSingleTop(BrowserRoutes.DOWNLOADS) },
+                onOpenPasswords = { navigateSingleTop(BrowserRoutes.PASSWORDS) },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -377,7 +390,7 @@ fun OrbitNavHost(
 
         composable(BrowserRoutes.TOOLS_HUB) {
             ToolsHubScreen(
-                onOpenRoute = { route -> navController.navigate(route) },
+                onOpenRoute = navigateSingleTop,
                 onTriggerInPageTool = { module ->
                     when (module.id) {
                         BrowserToolRegistry.ACTION_TOGGLE_INCOGNITO -> {

@@ -5,10 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -61,6 +64,7 @@ fun BookmarksScreen(
     var showAddDialog by remember { mutableStateOf(false) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.bookmarks_title),
@@ -81,6 +85,7 @@ fun BookmarksScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
         ) {
             OrbitFilterField(
                 query = state.filterQuery,
@@ -105,18 +110,41 @@ fun BookmarksScreen(
                 }
             }
 
+            val isFiltered = state.filterQuery.isNotBlank() || state.selectedFolder != "All"
             if (state.bookmarks.isEmpty()) {
                 OrbitEmptyState(
-                    title = stringResource(R.string.bookmarks_empty_title),
+                    title = if (isFiltered) {
+                        stringResource(R.string.bookmarks_filter_empty_title)
+                    } else {
+                        stringResource(R.string.bookmarks_empty_title)
+                    },
                     subtitle = null,
-                    actionLabel = stringResource(R.string.bookmarks_add),
-                    onActionClick = { showAddDialog = true },
-                    modifier = Modifier.fillMaxSize()
+                    actionLabel = if (isFiltered) {
+                        stringResource(R.string.action_clear_filters)
+                    } else {
+                        stringResource(R.string.bookmarks_add)
+                    },
+                    onActionClick = {
+                        if (isFiltered) {
+                            viewModel.onQueryChange("")
+                            viewModel.onFolderSelected("All")
+                        } else {
+                            showAddDialog = true
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = 72.dp)
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(OrbitSpacing.md),
+                    contentPadding = PaddingValues(
+                        start = OrbitSpacing.md,
+                        end = OrbitSpacing.md,
+                        top = OrbitSpacing.sm,
+                        bottom = 96.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
                 ) {
                     items(state.bookmarks, key = { it.id }) { bookmark ->

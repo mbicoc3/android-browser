@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -95,6 +98,7 @@ fun ImageCollectionsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             if (selectionActive) {
@@ -178,6 +182,7 @@ fun ImageCollectionsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
         ) {
             OrbitFilterField(
                 query = state.filterQuery,
@@ -207,13 +212,31 @@ fun ImageCollectionsScreen(
                 }
             }
 
+            val isFiltered = state.filterQuery.isNotBlank() || state.selectedCollection != "All"
             if (state.items.isEmpty()) {
                 OrbitEmptyState(
-                    title = stringResource(R.string.collections_empty_title),
+                    title = if (isFiltered) {
+                        stringResource(R.string.collections_filter_empty_title)
+                    } else {
+                        stringResource(R.string.collections_empty_title)
+                    },
                     subtitle = null,
-                    actionLabel = stringResource(R.string.collections_add),
-                    onActionClick = { showAddDialog = true },
-                    modifier = Modifier.fillMaxSize()
+                    actionLabel = if (isFiltered) {
+                        stringResource(R.string.action_clear_filters)
+                    } else {
+                        stringResource(R.string.collections_add)
+                    },
+                    onActionClick = {
+                        if (isFiltered) {
+                            viewModel.onQueryChange("")
+                            viewModel.onCollectionSelected("All")
+                        } else {
+                            showAddDialog = true
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = 72.dp)
                 )
             } else {
                 LazyVerticalGrid(

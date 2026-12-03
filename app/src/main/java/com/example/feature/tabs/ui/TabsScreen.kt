@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -113,9 +114,14 @@ fun TabsScreen(
         }
     }
 
-    BackHandler(enabled = selectionMode) {
-        selectionMode = false
-        selectedTabIds = emptySet()
+    BackHandler(enabled = selectionMode || searchExpanded) {
+        if (selectionMode) {
+            selectionMode = false
+            selectedTabIds = emptySet()
+        } else {
+            searchExpanded = false
+            searchQuery = ""
+        }
     }
 
     val filteredTabs = remember(visibleModeTabs, trimmedQuery) {
@@ -269,6 +275,7 @@ fun TabsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
         ) {
             TabViewModeSwitcherBar(
                 selectedMode = tabViewMode,
@@ -302,7 +309,7 @@ fun TabsScreen(
                 onOpenSandboxes = onOpenSandboxes
             )
 
-            if (visibleModeTabs.isEmpty() || (isFiltering && filteredTabs.isEmpty())) {
+            if (visibleModeTabs.isEmpty()) {
                 OrbitEmptyState(
                     title = if (showPrivateSection) {
                         stringResource(R.string.tabs_private_empty_title)
@@ -312,7 +319,19 @@ fun TabsScreen(
                     subtitle = null,
                     actionLabel = stringResource(R.string.tabs_new),
                     onActionClick = { onNewTab(showPrivateSection) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(bottom = 72.dp)
+                )
+            } else if (isFiltering && filteredTabs.isEmpty()) {
+                OrbitEmptyState(
+                    title = stringResource(R.string.tabs_search_empty_title),
+                    subtitle = null,
+                    actionLabel = stringResource(R.string.action_clear),
+                    onActionClick = { searchQuery = "" },
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(bottom = 72.dp)
                 )
             } else if (tabViewMode == TabViewMode.CARD) {
                 LazyVerticalGrid(

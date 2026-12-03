@@ -9,10 +9,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -89,6 +92,7 @@ fun SessionSnapshotsScreen(
     var showClearAllDialog by remember { mutableStateOf(false) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             OrbitTopBar(
@@ -125,6 +129,7 @@ fun SessionSnapshotsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
         ) {
             OrbitFilterField(
                 query = state.filterQuery,
@@ -135,16 +140,31 @@ fun SessionSnapshotsScreen(
             )
 
             if (state.items.isEmpty()) {
+                val isSearchEmpty = state.totalCount > 0 && state.filterQuery.isNotBlank()
                 OrbitEmptyState(
-                    title = stringResource(R.string.snapshots_empty_title),
+                    title = if (isSearchEmpty) {
+                        stringResource(R.string.snapshots_search_empty_title)
+                    } else {
+                        stringResource(R.string.snapshots_empty_title)
+                    },
                     subtitle = null,
-                    actionLabel = if (standardLiveTabsCount > 0) {
-                        stringResource(R.string.snapshots_save_current)
-                    } else null,
-                    onActionClick = if (standardLiveTabsCount > 0) {
-                        { showCreateDialog = true }
-                    } else null,
-                    modifier = Modifier.fillMaxSize()
+                    actionLabel = when {
+                        isSearchEmpty -> stringResource(R.string.action_clear)
+                        standardLiveTabsCount > 0 -> stringResource(R.string.snapshots_save_current)
+                        else -> null
+                    },
+                    onActionClick = when {
+                        isSearchEmpty -> {
+                            { viewModel.onQueryChange("") }
+                        }
+                        standardLiveTabsCount > 0 -> {
+                            { showCreateDialog = true }
+                        }
+                        else -> null
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = 72.dp)
                 )
             } else {
                 LazyColumn(

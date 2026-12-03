@@ -166,7 +166,7 @@ fun BuiltInWallpapersSection(
                                 activeWallpaperUri == preset.imageUrl
                             WallpaperThumbnailCard(
                                 imageModel = preset.imageUrl,
-                                contentDesc = preset.label,
+                                contentDesc = stringResource(R.string.customize_builtin_wallpapers),
                                 selected = isSelected,
                                 disableDiskCache = true,
                                 onClick = { onSelectPreset(preset) },
@@ -200,7 +200,7 @@ fun BuiltInWallpapersSection(
                         activeWallpaperUri == preset.imageUrl
                     WallpaperThumbnailCard(
                         imageModel = preset.imageUrl,
-                        contentDesc = preset.label,
+                        contentDesc = stringResource(R.string.customize_builtin_wallpapers),
                         selected = isSelected,
                         disableDiskCache = true,
                         onClick = { onSelectPreset(preset) },
@@ -335,12 +335,13 @@ internal fun SetWallpaperUrlDialog(
 ) {
     var url by remember {
         mutableStateOf(
-            if (initialUrl.startsWith("http://", ignoreCase = true) ||
-                initialUrl.startsWith("https://", ignoreCase = true)
+            if ((initialUrl.startsWith("http://", ignoreCase = true) ||
+                    initialUrl.startsWith("https://", ignoreCase = true)) &&
+                !isBuiltInWallpaperUrl(initialUrl)
             ) {
                 initialUrl
             } else {
-                DEFAULT_START_WALLPAPER_URL
+                ""
             }
         )
     }

@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -91,6 +93,7 @@ fun DownloadsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.downloads_title),
@@ -206,12 +209,29 @@ fun DownloadsScreen(
             }
 
             if (filteredDownloads.isEmpty()) {
+                val isFilteredEmpty = downloads.isNotEmpty() && selectedFilter != DownloadFilter.ALL
                 OrbitEmptyState(
-                    title = stringResource(R.string.downloads_empty_title),
+                    title = if (isFilteredEmpty) {
+                        stringResource(R.string.downloads_filter_empty_title)
+                    } else {
+                        stringResource(R.string.downloads_empty_title)
+                    },
                     subtitle = null,
-                    actionLabel = stringResource(R.string.downloads_new),
-                    onActionClick = { showNewDownloadSheet = true },
-                    modifier = Modifier.weight(1f)
+                    actionLabel = if (isFilteredEmpty) {
+                        stringResource(R.string.action_show_all)
+                    } else {
+                        stringResource(R.string.downloads_new)
+                    },
+                    onActionClick = {
+                        if (isFilteredEmpty) {
+                            viewModel.setFilter(DownloadFilter.ALL)
+                        } else {
+                            showNewDownloadSheet = true
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(bottom = 72.dp)
                 )
             } else {
                 LazyColumn(

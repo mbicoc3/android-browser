@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [33])
 class StartPageAndHistoryNavigationTest {
 
     @get:Rule

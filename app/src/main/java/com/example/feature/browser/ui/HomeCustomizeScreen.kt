@@ -228,11 +228,18 @@ fun HomeCustomizeScreen(
                                             .weight(1f)
                                             .testTag("customize_image_url_button")
                                     )
-                                    if (wallpaperUri != DEFAULT_START_WALLPAPER_URL) {
+                                    val hasCustomBackground = backgroundMode != StartBackgroundMode.IMAGE ||
+                                        (wallpaperUri.isNotBlank() && wallpaperUri != DEFAULT_START_WALLPAPER_URL)
+                                    if (hasCustomBackground) {
                                         OrbitGhostButton(
                                             text = stringResource(R.string.wallpaper_adjust_reset),
                                             icon = Icons.Rounded.Refresh,
-                                            onClick = { onWallpaperUriSelected("") },
+                                            onClick = {
+                                                if (backgroundMode != StartBackgroundMode.IMAGE) {
+                                                    onBackgroundModeSelected(StartBackgroundMode.IMAGE)
+                                                }
+                                                onWallpaperUriSelected("")
+                                            },
                                             modifier = Modifier.testTag("customize_reset_wallpaper")
                                         )
                                     }

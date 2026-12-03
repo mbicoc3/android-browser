@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,8 +42,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
@@ -126,8 +129,21 @@ fun StartPageContent(
     val isDarkTheme = isOrbitDarkTheme(themeMode)
     val isLightSolidSurface = backgroundMode == StartBackgroundMode.SOLID && !isDarkTheme
     val clipboardManager = LocalClipboardManager.current
+    val focusManager = LocalFocusManager.current
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .then(
+                if (isOmniboxFocused) {
+                    Modifier.pointerInput(Unit) {
+                        detectTapGestures { focusManager.clearFocus() }
+                    }
+                } else {
+                    Modifier
+                }
+            )
+    ) {
         val focusedPanelMaxHeight = (maxHeight - 170.dp).coerceIn(180.dp, 340.dp)
 
         if (backgroundMode == StartBackgroundMode.SOLID) {

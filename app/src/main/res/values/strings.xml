@@ -330,4 +330,17 @@
     <string name="notifications_private_download_failed">Private download failed</string>
     <string name="notifications_channel_downloads">Downloads</string>
     <string name="notifications_channel_general">Browser Alerts</string>
+
+    <!-- Empty Filter States -->
+    <string name="action_clear_filters">Clear Filters</string>
+    <string name="action_show_all">Show All</string>
+    <string name="tabs_search_empty_title">No matching tabs</string>
+    <string name="bookmarks_filter_empty_title">No matching bookmarks</string>
+    <string name="history_search_empty_title">No matching history</string>
+    <string name="downloads_filter_empty_title">No downloads in this filter</string>
+    <string name="offline_pages_search_empty_title">No matching offline pages</string>
+    <string name="collections_filter_empty_title">No matching images</string>
+    <string name="snapshots_search_empty_title">No matching snapshots</string>
+    <string name="sandboxes_search_empty_title">No matching sandboxes</string>
+    <string name="site_data_filter_empty_title">No matching sites</string>
 </resources>

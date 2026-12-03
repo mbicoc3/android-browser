@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -92,6 +95,7 @@ fun SandboxesScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.sandboxes_title),
@@ -112,7 +116,8 @@ fun SandboxesScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .imePadding(),
             contentPadding = PaddingValues(
                 start = OrbitSpacing.md,
                 end = OrbitSpacing.md,
@@ -144,12 +149,27 @@ fun SandboxesScreen(
             }
 
             if (filtered.isEmpty()) {
+                val isSearchEmpty = state.sandboxes.isNotEmpty() && searchQuery.isNotBlank()
                 item(key = "empty_sandboxes") {
                     OrbitEmptyState(
-                        title = stringResource(R.string.sandboxes_empty_title),
+                        title = if (isSearchEmpty) {
+                            stringResource(R.string.sandboxes_search_empty_title)
+                        } else {
+                            stringResource(R.string.sandboxes_empty_title)
+                        },
                         subtitle = null,
-                        actionLabel = stringResource(R.string.sandboxes_new),
-                        onActionClick = { showCreateDialog = true },
+                        actionLabel = if (isSearchEmpty) {
+                            stringResource(R.string.action_clear)
+                        } else {
+                            stringResource(R.string.sandboxes_new)
+                        },
+                        onActionClick = {
+                            if (isSearchEmpty) {
+                                searchQuery = ""
+                            } else {
+                                showCreateDialog = true
+                            }
+                        },
                         modifier = Modifier.padding(top = 12.dp)
                     )
                 }

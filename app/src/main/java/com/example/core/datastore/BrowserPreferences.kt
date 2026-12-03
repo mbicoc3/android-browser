@@ -9,56 +9,47 @@ import com.example.core.network.DohProvider
  * Change this constant to manually update the default Start Page wallpaper image.
  */
 const val DEFAULT_START_WALLPAPER_URL =
-    "https://i.pinimg.com/1200x/8d/00/86/8d0086e45bde76bab3bcf75b604067cf.jpg"
+    "https://i.pinimg.com/1200x/ef/95/33/ef95331c8eed8c1d1513390b6572d2dc.jpg"
 
 const val MAX_RECENT_WALLPAPERS = 8
 
 data class BuiltInWallpaperPreset(
     val id: String,
-    val label: String,
     val imageUrl: String
 )
 
 val BUILT_IN_WALLPAPERS: List<BuiltInWallpaperPreset> = listOf(
     BuiltInWallpaperPreset(
         id = "default",
-        label = "Default",
         imageUrl = DEFAULT_START_WALLPAPER_URL
     ),
     BuiltInWallpaperPreset(
         id = "alpine",
-        label = "Alpine",
-        imageUrl = "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1440&q=85"
+        imageUrl = "https://i.pinimg.com/736x/26/e6/d8/26e6d8bf62508660a2afb2871e7fa6b0.jpg"
     ),
     BuiltInWallpaperPreset(
         id = "aurora",
-        label = "Aurora",
-        imageUrl = "https://images.unsplash.com/photo-1531366936337-7c912a4589a7?auto=format&fit=crop&w=1440&q=85"
+        imageUrl = "https://i.pinimg.com/1200x/c2/d7/91/c2d7915358345275aafa93256c0469e9.jpg"
     ),
     BuiltInWallpaperPreset(
         id = "galaxy",
-        label = "Galaxy",
-        imageUrl = "https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?auto=format&fit=crop&w=1440&q=85"
+        imageUrl = "https://i.pinimg.com/736x/96/20/fd/9620fd38fc1f695862f2c5be4ed86df2.jpg"
     ),
     BuiltInWallpaperPreset(
         id = "ocean",
-        label = "Ocean",
-        imageUrl = "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1440&q=85"
+        imageUrl = "https://i.pinimg.com/1200x/d7/bf/d7/d7bfd7cb99faf0b48b910ed285e46c7d.jpg"
     ),
     BuiltInWallpaperPreset(
         id = "falls",
-        label = "Falls",
-        imageUrl = "https://images.unsplash.com/photo-1433086966358-54859d0ed716?auto=format&fit=crop&w=1440&q=85"
+        imageUrl = "https://i.pinimg.com/736x/6f/29/12/6f29129e807e4adb02a84ab03bd6f635.jpg"
     ),
     BuiltInWallpaperPreset(
         id = "dunes",
-        label = "Dunes",
-        imageUrl = "https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?auto=format&fit=crop&w=1440&q=85"
+        imageUrl = "https://i.pinimg.com/1200x/8d/00/86/8d0086e45bde76bab3bcf75b604067cf.jpg"
     ),
     BuiltInWallpaperPreset(
         id = "horizon",
-        label = "Horizon",
-        imageUrl = "https://images.unsplash.com/photo-1508710285745-edc8137d6b5b?auto=format&fit=crop&w=1440&q=85"
+        imageUrl = "https://i.pinimg.com/736x/2f/95/01/2f95015b24f772bccd30daafd2ca55e7.jpg"
     )
 )
 
@@ -70,9 +61,10 @@ fun isSupportedWallpaperValue(raw: String): Boolean {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return false
     if (trimmed.startsWith("data:", ignoreCase = true)) return false
-    return trimmed.startsWith("https://", ignoreCase = true) ||
-        trimmed.startsWith("http://", ignoreCase = true) ||
-        trimmed.startsWith("/")
+    if (trimmed.startsWith("/")) return true
+    val isHttp = trimmed.startsWith("https://", ignoreCase = true) ||
+        trimmed.startsWith("http://", ignoreCase = true)
+    return isHttp && !trimmed.any { it.isWhitespace() } && trimmed.substringAfter("://").isNotBlank()
 }
 
 enum class AppThemeMode(val displayName: String) {

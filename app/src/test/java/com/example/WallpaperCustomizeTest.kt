@@ -44,8 +44,17 @@ class WallpaperCustomizeTest {
     fun `isSupportedWallpaperValue rejects base64 data URIs and accepts https and local file paths`() {
         assertFalse(isSupportedWallpaperValue("data:image/png;base64,AAAA"))
         assertFalse(isSupportedWallpaperValue(""))
+        assertFalse(isSupportedWallpaperValue("https://"))
+        assertFalse(isSupportedWallpaperValue("https://example.com/my image.jpg"))
         assertTrue(isSupportedWallpaperValue(DEFAULT_START_WALLPAPER_URL))
         assertTrue(isSupportedWallpaperValue("/storage/emulated/0/Android/data/com.mirazkbr.orbitbrowser/files/Pictures/orbit_wallpapers/wallpaper_1.jpg"))
+    }
+
+    @Test
+    fun `builtInWallpapers have unique ids and unique supported https urls`() {
+        assertEquals(BUILT_IN_WALLPAPERS.size, BUILT_IN_WALLPAPERS.map { it.id }.distinct().size)
+        assertEquals(BUILT_IN_WALLPAPERS.size, BUILT_IN_WALLPAPERS.map { it.imageUrl }.distinct().size)
+        assertTrue(BUILT_IN_WALLPAPERS.all { isSupportedWallpaperValue(it.imageUrl) && it.imageUrl.startsWith("https://") })
     }
 
     @Test

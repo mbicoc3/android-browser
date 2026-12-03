@@ -5,9 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -55,6 +58,7 @@ fun HistoryScreen(
     var showClearConfirm by remember { mutableStateOf(false) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.history_title),
@@ -78,6 +82,7 @@ fun HistoryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
         ) {
             OrbitFilterField(
                 query = state.searchQuery,
@@ -88,9 +93,18 @@ fun HistoryScreen(
             )
 
             if (state.groupedHistory.isEmpty()) {
+                val isSearchEmpty = state.searchQuery.isNotBlank()
                 OrbitEmptyState(
-                    title = stringResource(R.string.history_empty_title),
+                    title = if (isSearchEmpty) {
+                        stringResource(R.string.history_search_empty_title)
+                    } else {
+                        stringResource(R.string.history_empty_title)
+                    },
                     subtitle = null,
+                    actionLabel = if (isSearchEmpty) stringResource(R.string.action_clear) else null,
+                    onActionClick = if (isSearchEmpty) {
+                        { viewModel.onQueryChange("") }
+                    } else null,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {

@@ -1,13 +1,17 @@
 package com.example.feature.sitedata.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -60,8 +64,12 @@ fun SiteDataScreen(
     }
 
     val isInDetail = state.selectedOrigin != null
+    BackHandler(enabled = isInDetail) {
+        viewModel.closeSiteDetail()
+    }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             OrbitTopBar(
@@ -84,7 +92,8 @@ fun SiteDataScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .imePadding(),
             contentAlignment = Alignment.TopCenter
         ) {
             Box(
@@ -176,10 +185,25 @@ fun SiteDataScreen(
                         }
 
                         if (state.sites.isEmpty()) {
+                            val isFilteredEmpty = state.searchQuery.isNotBlank() ||
+                                state.filterMode != SiteFilterMode.ALL
                             item {
                                 OrbitEmptyState(
-                                    title = stringResource(R.string.site_data_empty_title),
-                                    subtitle = null
+                                    title = if (isFilteredEmpty) {
+                                        stringResource(R.string.site_data_filter_empty_title)
+                                    } else {
+                                        stringResource(R.string.site_data_empty_title)
+                                    },
+                                    subtitle = null,
+                                    actionLabel = if (isFilteredEmpty) {
+                                        stringResource(R.string.action_clear_filters)
+                                    } else null,
+                                    onActionClick = if (isFilteredEmpty) {
+                                        {
+                                            viewModel.onSearchQueryChanged("")
+                                            viewModel.onFilterModeChanged(SiteFilterMode.ALL)
+                                        }
+                                    } else null
                                 )
                             }
                         } else {
