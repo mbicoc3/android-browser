@@ -34,7 +34,12 @@ import com.example.feature.browser.viewmodel.BrowserViewModel
 import com.example.feature.browser.webview.OrbitPullRefreshWebView
 import com.example.feature.browser.webview.OrbitWebViewPool
 import com.example.feature.browser.webview.PullRefreshCallbacks
+import com.example.feature.browser.webview.WebChromeScrollCoordinator
 import com.example.feature.browser.webview.WebChromeUiHandlers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -54,6 +59,13 @@ class WebScrollAndChromeStageTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private class TestablePullRefreshWebView(context: Context) : OrbitPullRefreshWebView(context) {
+        var fakeCanScrollDown = false
+
+        override fun canScrollVertically(direction: Int): Boolean {
+            if (direction > 0 && fakeCanScrollDown) return true
+            return super.canScrollVertically(direction)
+        }
+
         fun triggerOverScrollBy(
             deltaX: Int,
             deltaY: Int,
@@ -78,7 +90,7 @@ class WebScrollAndChromeStageTest {
     }
 
     @Test
-    fun orbitPullRefreshWebView_pullEngagesAtTopAndResetsCleanlyOnFocusLoss() {
+    fun orbitPullRefreshWebView_pullIgnoresSmallJitter_engagesPast18dpAndResetsOnFocusLoss() {
         val context = composeRule.activity
         val webView = TestablePullRefreshWebView(context)
         assertEquals(View.SCROLLBARS_INSIDE_OVERLAY, webView.scrollBarStyle)
@@ -106,14 +118,28 @@ class WebScrollAndChromeStageTest {
         webView.onTouchEvent(down)
         down.recycle()
 
-        val move1 = MotionEvent.obtain(downTime, downTime + 16L, MotionEvent.ACTION_MOVE, 120f, 150f, 0)
+        // Small downward motion (< 18dp overscroll) must not hijack scroll
+        val move1 = MotionEvent.obtain(downTime, downTime + 16L, MotionEvent.ACTION_MOVE, 120f, 160f, 0)
         webView.onTouchEvent(move1)
         move1.recycle()
 
-        // Confirm overscroll engages custom pull-to-refresh from scrollY == 0 without stretching EdgeEffect
+        webView.triggerOverScrollBy(
+            deltaX = 0,
+            deltaY = -8,
+            scrollX = 0,
+            scrollY = 0,
+            scrollRangeX = 0,
+            scrollRangeY = 600,
+            maxOverScrollX = 0,
+            maxOverScrollY = 80,
+            isTouchEvent = true
+        )
+        assertTrue("Expected small 8dp overscroll not to activate pull-refresh", progressValues.isEmpty())
+
+        // Deliberate pull (> 18dp overscroll) engages pull-to-refresh without stretching EdgeEffect
         val overScrolled = webView.triggerOverScrollBy(
             deltaX = 0,
-            deltaY = -40,
+            deltaY = -28,
             scrollX = 0,
             scrollY = 0,
             scrollRangeX = 0,
@@ -134,6 +160,104 @@ class WebScrollAndChromeStageTest {
         webView.onWindowFocusChanged(false)
         assertEquals(1, cancelledCount)
         assertEquals(0, triggeredCount)
+    }
+
+    @Test
+    fun orbitPullRefreshWebView_collapsesHeader1to1AtTopAndKeepsHeaderSpacerZeroMidPage() {
+        val context = composeRule.activity
+        val frameClock = androidx.compose.runtime.BroadcastFrameClock()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + frameClock)
+        val coordinator = WebChromeScrollCoordinator(
+            initialTopBarPx = 48f,
+            initialBottomBarPx = 52f,
+            scope = scope
+        )
+        val webView = TestablePullRefreshWebView(context).apply {
+            fakeCanScrollDown = true
+            scrollToHideEnabled = true
+            chromeScrollCoordinator = coordinator
+        }
+
+        // At scrollY == 0, dragging UP collapses headerSpacerPx 1:1 with finger
+        val t0 = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, 120f, 500f, 0)
+        webView.onTouchEvent(down)
+        down.recycle()
+
+        val movePastSlop = MotionEvent.obtain(t0, t0 + 16L, MotionEvent.ACTION_MOVE, 120f, 476f, 0)
+        webView.onTouchEvent(movePastSlop)
+        movePastSlop.recycle()
+        assertEquals(24f, coordinator.headerSpacerPx, 0.5f)
+        assertTrue(coordinator.overlayProgress in 0.45f..0.55f)
+
+        // Completing the 48dp drag sets headerSpacerPx == 0f and hands off seamlessly
+        val moveCollapseFinish = MotionEvent.obtain(t0, t0 + 32L, MotionEvent.ACTION_MOVE, 120f, 440f, 0)
+        webView.onTouchEvent(moveCollapseFinish)
+        moveCollapseFinish.recycle()
+        assertEquals(0f, coordinator.headerSpacerPx, 0.01f)
+        assertFalse(coordinator.overlayBarsVisible)
+
+        val up = MotionEvent.obtain(t0, t0 + 48L, MotionEvent.ACTION_UP, 120f, 440f, 0)
+        webView.onTouchEvent(up)
+        up.recycle()
+
+        // Mid-page (scrollY = 400): scrolling UP reveals overlay bars while headerSpacerPx STAYS 0f!
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(400))
+        composeRule.mainClock.advanceTimeBy(400)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        webView.scrollTo(0, 400)
+        val t1 = SystemClock.uptimeMillis()
+        val midDown = MotionEvent.obtain(t1, t1, MotionEvent.ACTION_DOWN, 120f, 300f, 0)
+        webView.onTouchEvent(midDown)
+        midDown.recycle()
+
+        val midSlop = MotionEvent.obtain(t1, t1 + 16L, MotionEvent.ACTION_MOVE, 120f, 320f, 0)
+        webView.onTouchEvent(midSlop)
+        midSlop.recycle()
+
+        val midRevealDrag = MotionEvent.obtain(t1, t1 + 32L, MotionEvent.ACTION_MOVE, 120f, 390f, 0)
+        webView.onTouchEvent(midRevealDrag)
+        midRevealDrag.recycle()
+
+        // Pump frame clock across the 180ms reveal animation
+        var frameTimeNs = 1_000_000_000L
+        repeat(4) {
+            frameClock.sendFrame(frameTimeNs)
+            frameTimeNs += 100_000_000L
+        }
+        assertTrue("Mid-page upward scroll should reveal overlay bars", coordinator.overlayBarsVisible)
+        assertEquals(1f, coordinator.overlayProgress, 0.01f)
+        assertEquals(
+            "WebView headerSpacerPx must stay 0f mid-page so scrolling up never jumps the page",
+            0f,
+            coordinator.headerSpacerPx,
+            0.01f
+        )
+
+        // Continuing the same mid-page scroll-up to scrollY == 0 must NOT flicker overlayProgress
+        // and must NOT accidentally trigger pull-to-refresh
+        var pullTriggeredOrProgressed = false
+        webView.pullRefreshEnabled = true
+        webView.pullRefreshCallbacks = object : PullRefreshCallbacks {
+            override fun onPullProgress(fraction: Float) { pullTriggeredOrProgressed = true }
+            override fun onPullTriggered() { pullTriggeredOrProgressed = true }
+            override fun onPullCancelled() = Unit
+        }
+        webView.scrollTo(0, 0)
+        webView.triggerOverScrollBy(0, -10, 0, 0, 0, 600, 0, 80, isTouchEvent = true)
+        val atTopReveal1 = MotionEvent.obtain(t1, t1 + 48L, MotionEvent.ACTION_MOVE, 120f, 410f, 0)
+        webView.onTouchEvent(atTopReveal1)
+        atTopReveal1.recycle()
+        assertEquals(20f, coordinator.headerSpacerPx, 0.5f)
+        assertEquals(1f, coordinator.overlayProgress, 0.01f)
+
+        val atTopRevealFull = MotionEvent.obtain(t1, t1 + 64L, MotionEvent.ACTION_MOVE, 120f, 460f, 0)
+        webView.onTouchEvent(atTopRevealFull)
+        atTopRevealFull.recycle()
+        assertEquals(48f, coordinator.headerSpacerPx, 0.01f)
+        assertFalse("Continuous scroll-up from mid-page must never engage pull-to-refresh", pullTriggeredOrProgressed)
+
+        scope.cancel()
     }
 
     @Test
@@ -171,7 +295,7 @@ class WebScrollAndChromeStageTest {
         webView.onTouchEvent(up)
         up.recycle()
 
-        // Momentum reaching top reveals bars automatically even after cooldown or upward scroll
+        // Momentum reaching top reveals bars automatically
         webView.scrollTo(0, 4)
         assertEquals(listOf(false, true), transitions)
     }

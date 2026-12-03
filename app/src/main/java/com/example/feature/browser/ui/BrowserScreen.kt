@@ -97,7 +97,6 @@ fun BrowserScreen(
     var pendingDownload by remember { mutableStateOf<PendingDownloadRequest?>(null) }
     var pullRefreshFraction by remember { mutableFloatStateOf(0f) }
     var isPullRefreshing by remember { mutableStateOf(false) }
-    var barsHiddenByScroll by remember { mutableStateOf(false) }
 
     val canAllowHideBars = state.preferences.hideBarsOnScroll &&
         !isStartPage &&
@@ -105,7 +104,6 @@ fun BrowserScreen(
         !isQuickPanelOpen &&
         !state.findInPageVisible &&
         !isImeVisible
-    val showBars = !canAllowHideBars || !barsHiddenByScroll
 
     val latestIsStartPage = rememberUpdatedState(isStartPage)
     val latestActiveTabId = rememberUpdatedState(activeTab?.id)
@@ -267,27 +265,8 @@ fun BrowserScreen(
     LaunchedEffect(isStartPage, activeTab?.id) {
         pullRefreshFraction = 0f
         isPullRefreshing = false
-        barsHiddenByScroll = false
         (activeTab?.id?.let { webViewPool.getIfPresent(it) } as? OrbitPullRefreshWebView)
             ?.syncBarsHiddenState(false)
-    }
-
-    LaunchedEffect(state.preferences.hideBarsOnScroll, canAllowHideBars) {
-        if (!canAllowHideBars || !state.preferences.hideBarsOnScroll) {
-            barsHiddenByScroll = false
-            (activeTab?.id?.let { webViewPool.getIfPresent(it) } as? OrbitPullRefreshWebView)
-                ?.syncBarsHiddenState(false)
-        }
-    }
-
-    LaunchedEffect(activeTab?.url) {
-        val tabId = activeTab?.id ?: return@LaunchedEffect
-        val webView = webViewPool.getIfPresent(tabId)
-        val topThresholdPx = with(density) { 12.dp.roundToPx() }
-        if ((webView?.scrollY ?: 0) <= topThresholdPx) {
-            barsHiddenByScroll = false
-            (webView as? OrbitPullRefreshWebView)?.syncBarsHiddenState(false)
-        }
     }
 
     LaunchedEffect(isPullRefreshing, activeTab?.isLoading, isStartPage) {
@@ -404,7 +383,7 @@ fun BrowserScreen(
                 webChromeUiHandlers = webChromeState.handlers,
                 pullRefreshCallbacks = pullRefreshCallbacks,
                 canAllowHideBars = canAllowHideBars,
-                showBars = showBars,
+                showBars = true,
                 isImeVisible = isImeVisible,
                 imeBottomPx = imeBottomPx,
                 isOmniboxFocused = state.isOmniboxFocused,
@@ -415,12 +394,7 @@ fun BrowserScreen(
                 snackbarHostState = snackbarHostState,
                 onContextMenuRequested = { target -> contextMenuTarget = target },
                 onDownloadRequested = handleDownloadRequest,
-                onScrollBarsVisibilityChanged = { visible ->
-                    val nextHidden = !visible
-                    barsHiddenByScroll = nextHidden
-                    (webViewPool.getIfPresent(activeTab.id) as? OrbitPullRefreshWebView)
-                        ?.syncBarsHiddenState(nextHidden)
-                },
+                onScrollBarsVisibilityChanged = {},
                 topChrome = {
                     BrowserWebTopChrome(
                         activeTab = activeTab,

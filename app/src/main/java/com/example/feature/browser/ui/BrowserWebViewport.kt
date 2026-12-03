@@ -4,9 +4,6 @@ import android.content.Context
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -22,14 +19,18 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
+import com.example.core.navigation.BrowserRoutes
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.BrowserUiState
 import com.example.feature.browser.model.WebContextMenuTarget
@@ -46,14 +48,14 @@ import com.example.feature.browser.webview.OrbitPullRefreshWebView
 import com.example.feature.browser.webview.OrbitWebPullRefreshOverlay
 import com.example.feature.browser.webview.OrbitWebViewPool
 import com.example.feature.browser.webview.PullRefreshCallbacks
+import com.example.feature.browser.webview.WebChromeScrollCoordinator
 import com.example.feature.browser.webview.WebChromeUiHandlers
-import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.focus.FocusRequester
-import com.example.core.navigation.BrowserRoutes
 
 /**
- * Hosts active WebView content together with GPU-translated top & bottom browser chrome so hiding
- * or showing bars during scrolling never resizes the WebView or triggers Chromium relayouts.
+ * Hosts active WebView content together with [WebChromeScrollCoordinator] so:
+ * - At `scrollY == 0`, the top header collapses/reveals 1:1 with the user's finger before scrolling
+ * - Mid-page (`scrollY > 0`), top & bottom chrome slide purely in GPU layers over a stationary WebView
+ * - WebView dimensions never change during scrolling, preventing Chromium relayouts and scroll jumps
  */
 @Composable
 internal fun BrowserWebStage(
@@ -81,17 +83,19 @@ internal fun BrowserWebStage(
     bottomChrome: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
+    val coroutineScope = rememberCoroutineScope()
     val defaultTopBarPx = with(density) { 48.dp.roundToPx() }
-    val defaultBottomBarPx = with(density) { 48.dp.roundToPx() }
-    var collapsedTopBarHeightPx by remember { mutableIntStateOf(defaultTopBarPx) }
+    val defaultBottomBarPx = with(density) { 52.dp.roundToPx() }
     var pinnedTopBarHeightPx by remember { mutableIntStateOf(defaultTopBarPx) }
     var bottomChromeHeightPx by remember { mutableIntStateOf(defaultBottomBarPx) }
 
-    val barProgressState = animateFloatAsState(
-        targetValue = if (showBars) 1f else 0f,
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-        label = "web_chrome_visibility"
-    )
+    val scrollCoordinator = remember {
+        WebChromeScrollCoordinator(
+            initialTopBarPx = defaultTopBarPx.toFloat(),
+            initialBottomBarPx = defaultBottomBarPx.toFloat(),
+            scope = coroutineScope
+        )
+    }
 
     val pinBarsInLayout = !preferences.hideBarsOnScroll || isImeVisible || findInPageVisible
     val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -102,6 +106,38 @@ internal fun BrowserWebStage(
         isImeVisible -> imeBottomDp
         pinBarsInLayout -> with(density) { bottomChromeHeightPx.toDp() }
         else -> navBottomDp
+    }
+
+    val topThresholdPx = with(density) { 12.dp.roundToPx() }
+
+    LaunchedEffect(activeTab.id) {
+        val webView = webViewPool.getIfPresent(activeTab.id)
+        val atTop = (webView?.scrollY ?: 0) <= topThresholdPx
+        scrollCoordinator.resetShown(animate = false, expandHeaderSpacer = atTop)
+        (webView as? OrbitPullRefreshWebView)?.syncBarsHiddenState(false)
+    }
+
+    LaunchedEffect(activeTab.url) {
+        val webView = webViewPool.getIfPresent(activeTab.id)
+        if ((webView?.scrollY ?: 0) <= topThresholdPx) {
+            scrollCoordinator.resetShown(animate = true, expandHeaderSpacer = true)
+            (webView as? OrbitPullRefreshWebView)?.syncBarsHiddenState(false)
+        }
+    }
+
+    LaunchedEffect(pinBarsInLayout, canAllowHideBars) {
+        if (pinBarsInLayout || !canAllowHideBars) {
+            val webView = webViewPool.getIfPresent(activeTab.id)
+            val atTop = (webView?.scrollY ?: 0) <= topThresholdPx
+            scrollCoordinator.resetShown(animate = false, expandHeaderSpacer = atTop)
+            (webView as? OrbitPullRefreshWebView)?.syncBarsHiddenState(false)
+        }
+    }
+
+    LaunchedEffect(showBars, pinBarsInLayout) {
+        if (!pinBarsInLayout) {
+            scrollCoordinator.setOverlayBarsVisible(showBars)
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -129,7 +165,7 @@ internal fun BrowserWebStage(
                         translationY = if (pinBarsInLayout) {
                             0f
                         } else {
-                            collapsedTopBarHeightPx * barProgressState.value
+                            scrollCoordinator.headerSpacerPx
                         }
                     }
             ) {
@@ -142,6 +178,7 @@ internal fun BrowserWebStage(
                     webViewPool = webViewPool,
                     webChromeUiHandlers = webChromeUiHandlers,
                     pullRefreshCallbacks = pullRefreshCallbacks,
+                    scrollCoordinator = if (pinBarsInLayout) null else scrollCoordinator,
                     canAllowHideBars = canAllowHideBars,
                     pullRefreshFraction = pullRefreshFraction,
                     isPullRefreshing = isPullRefreshing,
@@ -159,14 +196,23 @@ internal fun BrowserWebStage(
                         if (size.height > 0 && !isOmniboxFocused && !isQuickPanelOpen) {
                             pinnedTopBarHeightPx = size.height
                             if (!findInPageVisible) {
-                                collapsedTopBarHeightPx = size.height
+                                scrollCoordinator.updateMeasuredSizes(
+                                    topPx = size.height,
+                                    bottomPx = bottomChromeHeightPx
+                                )
                             }
                         }
                     }
                     .graphicsLayer {
-                        val hiddenRatio = 1f - barProgressState.value
-                        translationY = -collapsedTopBarHeightPx * hiddenRatio
-                        alpha = barProgressState.value
+                        val topPx = scrollCoordinator.topHeaderHeightPx
+                        val headerFraction = (scrollCoordinator.headerSpacerPx / topPx).coerceIn(0f, 1f)
+                        val shownRatio = if (pinBarsInLayout) {
+                            1f
+                        } else {
+                            maxOf(headerFraction, scrollCoordinator.overlayProgress)
+                        }
+                        translationY = -topPx * (1f - shownRatio)
+                        alpha = shownRatio
                     }
             ) {
                 topChrome()
@@ -180,11 +226,22 @@ internal fun BrowserWebStage(
                         .onSizeChanged { size ->
                             if (size.height > 0) {
                                 bottomChromeHeightPx = size.height
+                                scrollCoordinator.updateMeasuredSizes(
+                                    topPx = 0,
+                                    bottomPx = size.height
+                                )
                             }
                         }
                         .graphicsLayer {
-                            val hiddenRatio = 1f - barProgressState.value
-                            translationY = bottomChromeHeightPx * hiddenRatio
+                            val bottomPx = scrollCoordinator.bottomChromeHeightPx
+                            val headerFraction = (scrollCoordinator.headerSpacerPx /
+                                scrollCoordinator.topHeaderHeightPx).coerceIn(0f, 1f)
+                            val shownRatio = if (pinBarsInLayout) {
+                                1f
+                            } else {
+                                maxOf(headerFraction, scrollCoordinator.overlayProgress)
+                            }
+                            translationY = bottomPx * (1f - shownRatio)
                         }
                 ) {
                     bottomChrome()
@@ -200,8 +257,16 @@ internal fun BrowserWebStage(
                         translationY = if (isImeVisible) {
                             0f
                         } else {
-                            val barExtraPx = (bottomChromeHeightPx - navBottomPx).coerceAtLeast(0f)
-                            -barExtraPx * barProgressState.value
+                            val headerFraction = (scrollCoordinator.headerSpacerPx /
+                                scrollCoordinator.topHeaderHeightPx).coerceIn(0f, 1f)
+                            val shownRatio = if (pinBarsInLayout) {
+                                1f
+                            } else {
+                                maxOf(headerFraction, scrollCoordinator.overlayProgress)
+                            }
+                            val barExtraPx = (scrollCoordinator.bottomChromeHeightPx - navBottomPx)
+                                .coerceAtLeast(0f)
+                            -barExtraPx * shownRatio
                         }
                     }
             )
@@ -219,6 +284,7 @@ internal fun BrowserWebViewport(
     webViewPool: OrbitWebViewPool,
     webChromeUiHandlers: WebChromeUiHandlers,
     pullRefreshCallbacks: PullRefreshCallbacks,
+    scrollCoordinator: WebChromeScrollCoordinator? = null,
     canAllowHideBars: Boolean,
     pullRefreshFraction: Float,
     isPullRefreshing: Boolean,
@@ -256,6 +322,7 @@ internal fun BrowserWebViewport(
             (webView as? OrbitPullRefreshWebView)?.let { pullWebView ->
                 pullWebView.pullRefreshEnabled = !isStartPage
                 pullWebView.pullRefreshCallbacks = pullRefreshCallbacks
+                pullWebView.chromeScrollCoordinator = scrollCoordinator
                 pullWebView.scrollToHideEnabled = canAllowHideBars
                 pullWebView.onScrollBarsVisibilityChanged = stableScrollBars
             }
@@ -374,4 +441,3 @@ internal fun BrowserWebTopChrome(
         }
     }
 }
-
