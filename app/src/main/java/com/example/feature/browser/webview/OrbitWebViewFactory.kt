@@ -88,7 +88,6 @@ interface WebViewCallbacks {
         isReload: Boolean = false,
         pageTitle: String? = null
     ) {}
-    fun onVisualContentChanged(tabId: String) {}
     fun onVisualStateReady(tabId: String, url: String?) {}
 }
 
@@ -186,9 +185,6 @@ object OrbitWebViewFactory {
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                     callbacks.onProgressChanged(tabId, newProgress)
-                    if (newProgress >= 75) {
-                        callbacks.onVisualContentChanged(tabId)
-                    }
                 }
 
                 override fun onReceivedTitle(view: WebView?, title: String?) {

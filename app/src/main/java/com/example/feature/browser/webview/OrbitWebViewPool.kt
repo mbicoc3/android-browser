@@ -162,15 +162,6 @@ class OrbitWebViewPool(
                 )
             }
 
-            override fun onVisualContentChanged(tabId: String) {
-                scheduleVisualPreviewCapture(
-                    tabId = tabId,
-                    delayMs = 600L,
-                    force = false,
-                    minIntervalMs = 1200L
-                )
-            }
-
             override fun onVisualStateReady(tabId: String, url: String?) {
                 scheduleVisualPreviewCapture(
                     tabId = tabId,
@@ -199,14 +190,6 @@ class OrbitWebViewPool(
                 tabId = tab.id,
                 onContextMenuTarget = { target -> ctxMenuRef.get()?.invoke(target) }
             )
-            (this as? OrbitPullRefreshWebView)?.onVisualContentInvalidated = {
-                scheduleVisualPreviewCapture(
-                    tabId = tab.id,
-                    delayMs = 550L,
-                    force = false,
-                    minIntervalMs = 1200L
-                )
-            }
         }
         pool[tab.id] = created
         sessions[tab.id] = AndroidWebViewSession(created)
