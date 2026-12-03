@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -417,5 +418,124 @@ class WebScrollAndChromeStageTest {
 
         pool.destroyAll()
         viewModel.closeAllTabs()
+    }
+
+    @Test
+    fun browserPageProgressBar_monotonicMathAndZeroHeightJumpInOmnibox() {
+        val (freshStart, freshTarget) = com.example.feature.browser.ui.BrowserPageProgressMath.computeActiveTarget(
+            rawProgress = 12,
+            currentDisplayed = 0f,
+            barVisible = false
+        )
+        assertTrue(freshStart)
+        assertEquals(0.12f, freshTarget, 0.001f)
+
+        val (midJump, monotonicTarget) = com.example.feature.browser.ui.BrowserPageProgressMath.computeActiveTarget(
+            rawProgress = 42,
+            currentDisplayed = 0.65f,
+            barVisible = true
+        )
+        assertFalse(midJump)
+        assertEquals(0.65f, monotonicTarget, 0.001f)
+
+        var tabState by mutableStateOf(
+            BrowserTabModel(
+                id = "tab-loader-test",
+                title = "Example",
+                url = "https://example.com",
+                isLoading = false,
+                progress = 0
+            )
+        )
+        var measuredToolbarHeight = 0
+
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.DARK) {
+                val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+                com.example.feature.browser.ui.BrowserOmniboxBar(
+                    activeTab = tabState,
+                    omniboxText = tabState.url,
+                    isOmniboxFocused = false,
+                    isQuickPanelOpen = false,
+                    isBookmarked = false,
+                    lastShareComponent = "",
+                    lastShareAppLabel = "",
+                    activeSearchEngine = com.example.core.common.SearchEngine.DUCKDUCKGO,
+                    suggestions = emptyList(),
+                    localMatches = emptyList(),
+                    focusRequester = focusRequester,
+                    onTextChange = {},
+                    onFocusChange = {},
+                    onToggleQuickPanel = {},
+                    onSubmit = {},
+                    onReloadOrStop = {},
+                    multiPurposeCallbacks = com.example.feature.browser.ui.OmniboxMultiPurposeCallbacks(
+                        onPasteAndGo = {},
+                        onCopyCurrentUrl = {},
+                        onDownloadCurrentUrl = {},
+                        onShareCurrentUrl = {},
+                        onInspectSiteData = {},
+                        onFindInPage = {},
+                        onToggleDesktopMode = {},
+                        onPinToHome = {},
+                        onOpenInPrivateTab = {},
+                        onSearchWithEngine = { _, _ -> },
+                        onLocalMatchClick = {},
+                        onSuggestionClick = {},
+                        onFillOmniboxText = {},
+                        onCopyText = {},
+                        onExecuteSlashCommand = {}
+                    ),
+                    pageMenuCallbacks = com.example.feature.browser.ui.BrowserPageMenuCallbacks(
+                        onToggleBookmark = {},
+                        onShare = {},
+                        onQuickShare = {},
+                        onToggleDesktopMode = {},
+                        onAddToSpeedDial = {},
+                        onFindInPage = {},
+                        onSaveOffline = {},
+                        onOpenSiteData = {}
+                    ),
+                    applyStatusBarPadding = false,
+                    modifier = Modifier.onSizeChanged { measuredToolbarHeight = it.height }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val idleHeight = measuredToolbarHeight
+        assertTrue("Toolbar should have positive height", idleHeight > 0)
+
+        // Start loading at 40%
+        composeRule.runOnUiThread {
+            tabState = tabState.copy(isLoading = true, progress = 40)
+        }
+        composeRule.mainClock.advanceTimeBy(260)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("browser_page_progress_bar").assertIsDisplayed()
+        assertEquals(
+            "Page loader must overlay without shifting toolbar height (0px jump)",
+            idleHeight,
+            measuredToolbarHeight
+        )
+
+        // Complete loading and let 100% sweep + fadeout finish
+        composeRule.runOnUiThread {
+            tabState = tabState.copy(isLoading = false, progress = 100)
+        }
+        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(400)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Toolbar height must remain identical after load completion fadeout",
+            idleHeight,
+            measuredToolbarHeight
+        )
+        composeRule.onNodeWithTag("browser_page_progress_bar").assertDoesNotExist()
     }
 }

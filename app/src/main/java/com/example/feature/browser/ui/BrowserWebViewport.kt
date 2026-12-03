@@ -218,6 +218,29 @@ internal fun BrowserWebStage(
                 topChrome()
             }
 
+            BrowserPageProgressBar(
+                tabId = activeTab.id,
+                isLoading = activeTab.isLoading,
+                progress = activeTab.progress,
+                accentColor = if (activeTab.isIncognito) {
+                    com.example.core.ui.theme.OrbitIncognitoPurple
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .graphicsLayer {
+                        val headerFraction = (scrollCoordinator.headerSpacerPx /
+                            scrollCoordinator.topHeaderHeightPx).coerceIn(0f, 1f)
+                        val shownRatio = if (pinBarsInLayout) {
+                            1f
+                        } else {
+                            maxOf(headerFraction, scrollCoordinator.overlayProgress)
+                        }
+                        alpha = if (shownRatio >= 0.35f) 0f else (1f - shownRatio / 0.35f).coerceIn(0f, 1f)
+                    }
+            )
+
             if (!isImeVisible) {
                 Column(
                     modifier = Modifier

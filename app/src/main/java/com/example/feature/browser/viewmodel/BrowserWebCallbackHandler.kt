@@ -83,9 +83,15 @@ internal class BrowserWebCallbackHandler(
                 tabs = state.tabs.map { tab ->
                     if (tab.id == tabId) {
                         val sameRestoredPage = isRealWebPage && tab.url == url
+                        val nextProgress = when {
+                            !isRealWebPage -> 0
+                            tab.url != url || !tab.isLoading -> 8
+                            else -> tab.progress.coerceAtLeast(8)
+                        }
                         tab.copy(
                             url = url,
-                            isLoading = true,
+                            isLoading = isRealWebPage,
+                            progress = nextProgress,
                             blockedTrackersCount = 0,
                             directImage = null,
                             backToWebUrl = if (isRealWebPage) null else tab.backToWebUrl,

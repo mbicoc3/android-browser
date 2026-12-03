@@ -879,8 +879,22 @@ class BrowserViewModel(
         val active = _uiState.value.activeTab ?: return
         if (UrlUtils.isStartPage(active.url)) return
         if (active.isLoading) {
+            _uiState.update { state ->
+                state.copy(
+                    tabs = state.tabs.map { tab ->
+                        if (tab.id == active.id) tab.copy(isLoading = false, progress = 100) else tab
+                    }
+                )
+            }
             _webCommands.tryEmit(WebCommand.StopLoading(active.id))
         } else {
+            _uiState.update { state ->
+                state.copy(
+                    tabs = state.tabs.map { tab ->
+                        if (tab.id == active.id) tab.copy(isLoading = true, progress = 8) else tab
+                    }
+                )
+            }
             _webCommands.tryEmit(WebCommand.Reload(active.id))
         }
     }

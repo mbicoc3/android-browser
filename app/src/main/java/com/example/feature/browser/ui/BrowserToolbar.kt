@@ -1,12 +1,7 @@
 package com.example.feature.browser.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,7 +35,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -62,9 +56,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -76,8 +67,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
-import kotlin.math.abs
 import com.example.R
 import com.example.core.common.SearchEngine
 import com.example.core.common.UrlUtils
@@ -152,12 +141,13 @@ fun BrowserOmniboxBar(
                     }
                 )
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = OrbitSpacing.sm, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = OrbitSpacing.sm, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 OrbitSearchPillSurface(
                     focused = isOmniboxFocused || isQuickPanelOpen,
                     height = OrbitControlTokens.OmniboxHeight,
@@ -165,66 +155,14 @@ fun BrowserOmniboxBar(
                     modifier = Modifier
                         .weight(1f)
                         .graphicsLayer { translationX = pillOffsetX.value }
-                        .pointerInput(Unit) {
-                            val touchSlop = viewConfiguration.touchSlop
-                            val horizThreshold = 28.dp.toPx()
-                            val downThreshold = 24.dp.toPx()
-                            val maxSlidePx = 12.dp.toPx()
-                            val settleSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 560f)
-                            val velocityTracker = VelocityTracker()
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                if (currentFocused || currentQuickOpen) return@awaitEachGesture
-                                velocityTracker.resetTracking()
-                                velocityTracker.addPosition(down.uptimeMillis, down.position)
-                                var trackingHoriz = false
-                                var switched = false
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id }
-                                        ?: event.changes.firstOrNull()
-                                    if (change == null || !change.pressed || change.isConsumed) {
-                                        if (trackingHoriz && !switched && change != null) {
-                                            val dx = change.position.x - down.position.x
-                                            val vx = velocityTracker.calculateVelocity().x
-                                            if (abs(dx) >= 14.dp.toPx() && abs(vx) >= 320.dp.toPx()) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                currentOnSwitchTab(if (dx < 0f) 1 else -1)
-                                            }
-                                        }
-                                        if (trackingHoriz) {
-                                            pillScope.launch { pillOffsetX.animateTo(0f, settleSpring) }
-                                        }
-                                        break
-                                    }
-                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
-                                    val dx = change.position.x - down.position.x
-                                    val dy = change.position.y - down.position.y
-                                    if (!trackingHoriz && dy >= downThreshold && abs(dy) > abs(dx) * 1.2f) {
-                                        change.consume()
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        currentOnOpenTabs()
-                                        break
-                                    }
-                                    if (!trackingHoriz && abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.25f) {
-                                        trackingHoriz = true
-                                    }
-                                    if (trackingHoriz) {
-                                        change.consume()
-                                        pillScope.launch {
-                                            pillOffsetX.snapTo((dx * 0.35f).coerceIn(-maxSlidePx, maxSlidePx))
-                                        }
-                                        if (abs(dx) >= horizThreshold) {
-                                            switched = true
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            currentOnSwitchTab(if (dx < 0f) 1 else -1)
-                                            pillScope.launch { pillOffsetX.animateTo(0f, settleSpring) }
-                                            break
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        .omniboxPillSwipeGestures(
+                            pillOffsetX = pillOffsetX,
+                            pillScope = pillScope,
+                            haptic = haptic,
+                            isBlockedProvider = { currentFocused || currentQuickOpen },
+                            onOpenTabs = { currentOnOpenTabs() },
+                            onSwitchTab = { offset -> currentOnSwitchTab(offset) }
+                        )
                 ) {
                     Row(
                         modifier = Modifier
@@ -535,15 +473,15 @@ fun BrowserOmniboxBar(
                 }
             }
 
-            if (activeTab?.isLoading == true) {
-                LinearProgressIndicator(
-                    progress = { (activeTab.progress.coerceIn(5, 100)) / 100f },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.5.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                )
+                if (!isStartPage && activeTab != null) {
+                    BrowserPageProgressBar(
+                        tabId = activeTab.id,
+                        isLoading = activeTab.isLoading,
+                        progress = activeTab.progress,
+                        accentColor = if (isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
             }
 
             if (isOmniboxFocused || isQuickPanelOpen) {

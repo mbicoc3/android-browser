@@ -1,7 +1,7 @@
 # Orbit Browser — Alpha Version Roadmap & Phase Checklists
 
-**Current Active Phase:** `Alpha 0.4 — Extensible Browser Tools` (`v0.4.11-alpha`, Build `15`)
-**Baseline Build:** Alpha 0.1 – 0.3 Complete · 1:1 Finger-Tracked Top-Header Collapse (`WebChromeScrollCoordinator` + Stationary Mid-Page WebView Overlay eliminating scroll-up & scroll-top jumps), Scroll-Time Preview Capture Elimination & Touch/EdgeEffect Polish, Dedicated Full-Page Start Page Customize, Batch & Single Tab Selection/Move-to-Group, Live-Tab Omnibox URL Submit Fix, Opera-style Portrait Tab Grid Cards & 2×2 Group Cards, Deep Image Scraping Collections, Direct Image Size Inspector, Notification Management, Phone-Lock Vault, Smart Tab Groups & Session Snapshots Added
+**Current Active Phase:** `Alpha 0.4 — Extensible Browser Tools` (`v0.4.12-alpha`, Build `16`)
+**Baseline Build:** Alpha 0.1 – 0.3 Complete · Zero-Layout-Jump Smooth Page Progress Loader (`BrowserPageProgressBar` with monotonic progress & 100% sweep fadeout), 1:1 Finger-Tracked Top-Header Collapse (`WebChromeScrollCoordinator` + Stationary Mid-Page WebView Overlay), Scroll-Time Preview Capture Elimination & Touch/EdgeEffect Polish, Dedicated Full-Page Start Page Customize, Batch & Single Tab Selection/Move-to-Group, Live-Tab Omnibox URL Submit Fix, Opera-style Portrait Tab Grid Cards & 2×2 Group Cards, Deep Image Scraping Collections, Direct Image Size Inspector, Notification Management, Phone-Lock Vault, Smart Tab Groups & Session Snapshots Added
 
 ---
 
