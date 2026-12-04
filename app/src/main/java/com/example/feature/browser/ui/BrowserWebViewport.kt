@@ -237,7 +237,8 @@ internal fun BrowserWebStage(
                         } else {
                             maxOf(headerFraction, scrollCoordinator.overlayProgress)
                         }
-                        alpha = if (shownRatio >= 0.35f) 0f else (1f - shownRatio / 0.35f).coerceIn(0f, 1f)
+                        translationY = (pinnedTopBarHeightPx * shownRatio - size.height).coerceAtLeast(0f)
+                        alpha = 1f
                     }
             )
 
@@ -361,9 +362,10 @@ internal fun BrowserWebViewport(
                 )
             }
             val pendingUrl = viewModel.consumePendingLoad(activeTab.id)
+            val justRestored = webViewPool.consumeJustRestoredFlag(activeTab.id)
             if (pendingUrl != null && !UrlUtils.isStartPage(pendingUrl)) {
                 webView.loadUrl(pendingUrl)
-            } else if (webView.url.isNullOrBlank() && !UrlUtils.isStartPage(activeTab.url)) {
+            } else if (!justRestored && webView.url.isNullOrBlank() && !UrlUtils.isStartPage(activeTab.url)) {
                 webView.loadUrl(activeTab.url)
             }
         }
@@ -449,7 +451,8 @@ internal fun BrowserWebTopChrome(
             },
             multiPurposeCallbacks = multiPurposeCallbacks,
             pageMenuCallbacks = pageMenuCallbacks,
-            applyStatusBarPadding = false
+            applyStatusBarPadding = false,
+            showProgressBar = false
         )
         AnimatedVisibility(visible = state.findInPageVisible) {
             FindInPageBar(

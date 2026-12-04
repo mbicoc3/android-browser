@@ -343,4 +343,17 @@
     <string name="snapshots_search_empty_title">No matching snapshots</string>
     <string name="sandboxes_search_empty_title">No matching sandboxes</string>
     <string name="site_data_filter_empty_title">No matching sites</string>
+
+    <!-- RAM Saver & Many-Tab Controls -->
+    <string name="tabs_badge_sleeping">Sleep</string>
+    <string name="tabs_sleep_inactive">Sleep Inactive</string>
+    <string name="tabs_sleep_selected">Sleep</string>
+    <string name="tabs_clean_duplicates">Clean %1$d Dupes</string>
+    <string name="tabs_jump_active">Active Tab</string>
+    <string name="tabs_memory_status">%1$d live · %2$d sleeping</string>
+    <string name="tabs_memory_live_only">%1$d live</string>
+    <string name="settings_memory_section">RAM Saver &amp; Performance</string>
+    <string name="settings_ram_saver_toggle">Auto-Sleep Inactive Tabs</string>
+    <string name="settings_ram_saver_subtitle">Hibernate idle background tabs while keeping history &amp; scroll position</string>
+    <string name="settings_ram_saver_sleep_now">Sleep Background Tabs Now</string>
 </resources>

@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -64,6 +65,11 @@ class BrowserViewModel(
         onClearTabTracking = callbackHandler::clearTabTracking,
         onEmitWebCommand = { _webCommands.tryEmit(it) }
     )
+    private val memoryHandler = BrowserMemoryHandler(
+        scope = viewModelScope,
+        uiState = _uiState,
+        onEmitWebCommand = { _webCommands.tryEmit(it) }
+    )
 
     init {
         observePreferences()
@@ -71,6 +77,7 @@ class BrowserViewModel(
         observeSandboxes()
         observeActiveBookmarkState()
         restoreInitialTabs()
+        memoryHandler.startIdleSweepLoop()
     }
 
     private fun observePreferences() {
@@ -279,8 +286,12 @@ class BrowserViewModel(
                     repository.saveStandardTab(firstTab, isActive = true, position = 0)
                 }
             } else {
+                val prefsSnapshot = repository.preferencesFlow.first()
+                val activeIdHint = saved.firstOrNull { it.isActive }?.id ?: saved.first().id
                 val mapped = saved.map { entity ->
                     val sb = entity.sandboxId?.let { sandboxMap[it] }
+                    val isStart = UrlUtils.isStartPage(entity.url)
+                    val isColdSleeping = prefsSnapshot.ramSaverEnabled && !isStart && entity.id != activeIdHint
                     BrowserTabModel(
                         id = entity.id,
                         title = entity.title,
@@ -291,7 +302,9 @@ class BrowserViewModel(
                         sandboxName = sb?.name,
                         sandboxProfileName = sb?.profileName,
                         sandboxColorHex = sb?.colorHex,
-                        groupId = entity.groupId?.takeIf { it in savedGroupIds }
+                        groupId = entity.groupId?.takeIf { it in savedGroupIds },
+                        isSleeping = isColdSleeping,
+                        lastActiveAt = entity.updatedAt
                     )
                 }
                 val savedIds = mapped.map { it.id }.toSet()
@@ -303,12 +316,16 @@ class BrowserViewModel(
                     .filter { it.id in activeTabGroupIds }
                 val activeId = preservedEarlyTabs.firstOrNull { it.id == earlyActiveId }?.id
                     ?: preservedEarlyTabs.lastOrNull()?.id
-                    ?: saved.firstOrNull { it.isActive }?.id
-                    ?: mapped.first().id
+                    ?: activeIdHint
                 val activeUrl = mergedTabs.firstOrNull { it.id == activeId }?.url.orEmpty()
+                val finalTabs = mergedTabs.map { tab ->
+                    if (tab.id == activeId && tab.isSleeping) {
+                        tab.copy(isSleeping = false, lastActiveAt = System.currentTimeMillis())
+                    } else tab
+                }
                 _uiState.update {
                     it.copy(
-                        tabs = mergedTabs,
+                        tabs = finalTabs,
                         tabGroups = mergedGroups,
                         activeTabId = activeId,
                         omniboxText = if (UrlUtils.isStartPage(activeUrl)) "" else activeUrl
@@ -330,9 +347,10 @@ class BrowserViewModel(
             return
         }
         suggestionsJob = viewModelScope.launch {
+            delay(75)
             val local = repository.searchLocalMatches(trimmed)
             _uiState.update { it.copy(localMatches = local) }
-            delay(200)
+            delay(125)
             val results = repository.fetchSearchSuggestions(trimmed)
             _uiState.update { it.copy(suggestions = results) }
         }
@@ -431,7 +449,9 @@ class BrowserViewModel(
                             forwardToWebUrl = null,
                             forwardToWebTitle = null,
                             forwardToWebCanGoForward = false,
-                            forwardToStartPage = false
+                            forwardToStartPage = false,
+                            isSleeping = false,
+                            lastActiveAt = System.currentTimeMillis()
                         )
                     } else tab
                 }
@@ -571,12 +591,28 @@ class BrowserViewModel(
     }
 
     fun selectTab(tabId: String) {
-        val target = _uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
-        _uiState.update {
-            it.copy(
+        val currentState = _uiState.value
+        val target = currentState.tabs.firstOrNull { it.id == tabId } ?: return
+        val now = System.currentTimeMillis()
+        val previousActiveId = currentState.activeTabId
+        if (currentState.findInPageVisible && previousActiveId.isNotBlank() && previousActiveId != target.id) {
+            _webCommands.tryEmit(WebCommand.ClearMatches(previousActiveId))
+        }
+        _uiState.update { state ->
+            state.copy(
                 activeTabId = target.id,
                 omniboxText = if (UrlUtils.isStartPage(target.url)) "" else target.url,
-                findInPageVisible = false
+                isOmniboxFocused = false,
+                suggestions = emptyList(),
+                localMatches = emptyList(),
+                findInPageVisible = false,
+                tabs = state.tabs.map { tab ->
+                    when (tab.id) {
+                        target.id -> tab.copy(isSleeping = false, lastActiveAt = now)
+                        previousActiveId -> tab.copy(lastActiveAt = now)
+                        else -> tab
+                    }
+                }
             )
         }
         viewModelScope.launch {
@@ -755,6 +791,16 @@ class BrowserViewModel(
         initialRestoreJob?.cancel()
         snapshotHandler.restoreSnapshot(snapshot, replaceCurrent)
     }
+
+    fun sleepTabs(tabIds: Set<String>) = memoryHandler.sleepTabs(tabIds)
+
+    fun sleepAllInactiveTabs(isIncognitoMode: Boolean? = null) =
+        memoryHandler.sleepAllInactiveTabs(isIncognitoMode)
+
+    fun markTabsSleeping(tabIds: Set<String>) = memoryHandler.markTabsSleeping(tabIds)
+
+    fun closeDuplicateTabs(isIncognitoMode: Boolean) =
+        memoryHandler.closeDuplicateTabs(isIncognitoMode, ::closeTabs)
 
     fun handleWebViewCannotGoBack(tabId: String) {
         callbackHandler.fallbackToStartPageWhenWebViewCannotGoBack(tabId)

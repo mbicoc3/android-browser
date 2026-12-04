@@ -207,7 +207,6 @@ internal fun QuickActionChipStrip(
     isStartPage: Boolean,
     isDesktopMode: Boolean,
     hasClipboard: Boolean,
-    clipboardIsUrl: Boolean,
     onPasteAndGo: () -> Unit,
     onShowCommands: () -> Unit,
     callbacks: OmniboxMultiPurposeCallbacks
@@ -222,10 +221,7 @@ internal fun QuickActionChipStrip(
         if (hasClipboard) {
             item {
                 QuickChip(
-                    label = stringResource(
-                        if (clipboardIsUrl) R.string.omnibox_action_paste_go
-                        else R.string.omnibox_action_paste_search
-                    ),
+                    label = stringResource(R.string.omnibox_action_paste_go),
                     icon = Icons.Rounded.ContentPasteGo,
                     onClick = onPasteAndGo,
                     testTag = "omnibox_action_paste_go"

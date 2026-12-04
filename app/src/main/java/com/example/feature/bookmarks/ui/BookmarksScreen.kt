@@ -1,6 +1,8 @@
 package com.example.feature.bookmarks.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,10 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
@@ -33,12 +37,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.core.common.UrlUtils
 import com.example.core.database.entity.BookmarkEntity
 import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitDialog
@@ -51,6 +57,7 @@ import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTextField
 import com.example.core.ui.components.OrbitTopBar
+import com.example.core.ui.components.rememberOrbitSurfacePalette
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.bookmarks.viewmodel.BookmarksViewModel
 
@@ -176,6 +183,7 @@ private fun BookmarkRowCard(
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val palette = rememberOrbitSurfacePalette()
     OrbitSurfaceCard(
         onClick = onClick,
         modifier = Modifier.testTag("bookmark_item_${bookmark.id}")
@@ -186,11 +194,20 @@ private fun BookmarkRowCard(
                 .padding(horizontal = OrbitSpacing.md, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Bookmark,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(palette.tile),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Bookmark,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -208,8 +225,13 @@ private fun BookmarkRowCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            Spacer(modifier = Modifier.width(8.dp))
             OrbitBadgeChip(text = bookmark.folder)
-            IconButton(onClick = onDelete) {
+            Spacer(modifier = Modifier.width(4.dp))
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.testTag("bookmark_delete_${bookmark.id}")
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
                     contentDescription = stringResource(R.string.action_delete)
@@ -220,13 +242,15 @@ private fun BookmarkRowCard(
 }
 
 @Composable
-private fun AddBookmarkDialog(
+fun AddBookmarkDialog(
     onDismiss: () -> Unit,
     onConfirm: (title: String, url: String, folder: String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var folder by remember { mutableStateOf("General") }
+    val normalizedUrl = remember(url) { UrlUtils.normalizeShortcutUrl(url) }
+    val hasUrlError = url.isNotBlank() && normalizedUrl == null
 
     OrbitDialog(
         onDismissRequest = onDismiss,
@@ -240,27 +264,47 @@ private fun AddBookmarkDialog(
             )
             OrbitPrimaryButton(
                 text = stringResource(R.string.action_save),
-                onClick = { onConfirm(title, url, folder) },
-                enabled = url.isNotBlank(),
-                modifier = Modifier.weight(1f)
+                onClick = {
+                    val validUrl = normalizedUrl ?: return@OrbitPrimaryButton
+                    onConfirm(title.trim(), validUrl, folder.trim().ifBlank { "General" })
+                },
+                enabled = normalizedUrl != null,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("bookmark_save_button")
             )
         }
     ) {
         OrbitTextField(
             value = title,
             onValueChange = { title = it },
-            label = "Title"
+            label = "Title",
+            singleLine = true,
+            modifier = Modifier.testTag("bookmark_title_input")
         )
         OrbitTextField(
             value = url,
             onValueChange = { url = it },
             label = "URL",
-            placeholder = "https://example.com"
+            placeholder = "https://example.com",
+            singleLine = true,
+            isError = hasUrlError,
+            modifier = Modifier.testTag("bookmark_url_input")
         )
+        if (hasUrlError) {
+            Text(
+                text = stringResource(R.string.shortcut_invalid_url),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("bookmark_url_error")
+            )
+        }
         OrbitTextField(
             value = folder,
             onValueChange = { folder = it },
-            label = "Folder"
+            label = "Folder",
+            singleLine = true,
+            modifier = Modifier.testTag("bookmark_folder_input")
         )
     }
 }

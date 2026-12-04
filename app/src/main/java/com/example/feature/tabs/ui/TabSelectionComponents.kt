@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
@@ -142,7 +143,9 @@ internal fun TabSelectionActionDock(
     onUngroupSelected: () -> Unit,
     onCloseSelected: () -> Unit,
     modifier: Modifier = Modifier,
-    applyNavBarsPadding: Boolean = true
+    applyNavBarsPadding: Boolean = true,
+    hasAwakeWebSelected: Boolean = false,
+    onSleepSelected: () -> Unit = {}
 ) {
     val palette = rememberOrbitSurfacePalette()
     val hasSelection = selectedCount > 0
@@ -174,6 +177,27 @@ internal fun TabSelectionActionDock(
                     .weight(1f)
                     .testTag("tabs_batch_move_group_button")
             )
+            if (hasAwakeWebSelected) {
+                Surface(
+                    onClick = onSleepSelected,
+                    enabled = hasSelection,
+                    shape = CircleShape,
+                    color = palette.tile,
+                    border = BorderStroke(OrbitControlTokens.HairlineWidth, palette.hairline),
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("tabs_batch_sleep_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bedtime,
+                            contentDescription = stringResource(R.string.tabs_sleep_selected),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
             if (hasGroupedSelected) {
                 Surface(
                     onClick = onUngroupSelected,

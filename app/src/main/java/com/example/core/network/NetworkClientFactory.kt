@@ -18,6 +18,10 @@ object NetworkClientFactory {
 
     val dohDns: OrbitDohDns by lazy { OrbitDohDns(DohProvider.CLOUDFLARE) }
 
+    val sharedOkHttpClient: OkHttpClient by lazy { createOkHttpClient() }
+
+    val sharedMoshi: Moshi by lazy { createMoshi() }
+
     fun setDohProvider(provider: DohProvider) {
         dohDns.setProvider(provider)
     }
@@ -27,6 +31,7 @@ object NetworkClientFactory {
     fun createOkHttpClient(): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .dns(dohDns)
+            .connectionPool(ConnectionPool(8, 2, TimeUnit.MINUTES))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
@@ -47,15 +52,12 @@ object NetworkClientFactory {
             maxRequests = 32
             maxRequestsPerHost = 16
         }
-        return OkHttpClient.Builder()
-            .dns(dohDns)
+        return sharedOkHttpClient.newBuilder()
             .dispatcher(dispatcher)
             .connectionPool(ConnectionPool(16, 2, TimeUnit.MINUTES))
             .connectTimeout(25, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
             .build()
     }
 

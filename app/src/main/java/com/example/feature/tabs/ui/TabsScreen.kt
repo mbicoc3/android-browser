@@ -13,7 +13,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Security
@@ -24,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,6 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.common.UrlUtils
 import com.example.core.datastore.AppThemeMode
 import com.example.core.datastore.StartBackgroundMode
 import com.example.core.datastore.TabViewMode
@@ -43,6 +47,8 @@ import com.example.core.ui.theme.OrbitIncognitoPurple
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.TabGroupModel
+import com.example.feature.browser.viewmodel.BrowserMemoryHandler
+import kotlinx.coroutines.launch
 
 @Composable
 fun TabsScreen(
@@ -81,6 +87,9 @@ fun TabsScreen(
     onRemoveTabsFromGroups: (tabIds: Set<String>) -> Unit = { ids ->
         ids.forEach(onRemoveTabFromGroup)
     },
+    onSleepInactiveTabs: (isIncognitoMode: Boolean) -> Unit = {},
+    onSleepTabs: (Set<String>) -> Unit = {},
+    onCloseDuplicateTabs: (isIncognitoMode: Boolean) -> Unit = {},
     onBack: () -> Unit
 ) {
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
@@ -134,9 +143,12 @@ fun TabsScreen(
             }
         }
     }
-    val activeGroups = remember(tabGroups, visibleModeTabs, showPrivateSection) {
+    val tabsByGroupId = remember(visibleModeTabs) {
+        visibleModeTabs.filter { it.groupId != null }.groupBy { it.groupId!! }
+    }
+    val activeGroups = remember(tabGroups, tabsByGroupId, showPrivateSection) {
         tabGroups.filter { group ->
-            group.isIncognito == showPrivateSection && visibleModeTabs.any { it.groupId == group.id }
+            group.isIncognito == showPrivateSection && !tabsByGroupId[group.id].isNullOrEmpty()
         }
     }
     val ungroupedVisibleTabs = remember(visibleModeTabs, groupMap) {
@@ -145,6 +157,24 @@ fun TabsScreen(
     val tabCountsByGroupId = remember(tabs) {
         tabs.mapNotNull { it.groupId }.groupingBy { it }.eachCount()
     }
+    val duplicateIds = remember(visibleModeTabs, activeTabId, showPrivateSection) {
+        BrowserMemoryHandler.findDuplicateTabIds(visibleModeTabs, activeTabId, showPrivateSection)
+    }
+    val awakeBackgroundWebCount = remember(visibleModeTabs, activeTabId) {
+        visibleModeTabs.count { it.id != activeTabId && !it.isSleeping && !UrlUtils.isStartPage(it.url) }
+    }
+    val sleepingCount = remember(visibleModeTabs) { visibleModeTabs.count { it.isSleeping } }
+    val liveCount = remember(visibleModeTabs.size, sleepingCount) {
+        (visibleModeTabs.size - sleepingCount).coerceAtLeast(0)
+    }
+    val hasAwakeWebSelected = remember(visibleModeTabs, activeSelectedIds, activeTabId) {
+        visibleModeTabs.any {
+            it.id in activeSelectedIds && it.id != activeTabId && !it.isSleeping && !UrlUtils.isStartPage(it.url)
+        }
+    }
+    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
 
     var groupPickerTargets by remember { mutableStateOf<List<BrowserTabModel>>(emptyList()) }
     var editingGroup by remember { mutableStateOf<TabGroupModel?>(null) }
@@ -223,11 +253,17 @@ fun TabsScreen(
                 TabSelectionActionDock(
                     selectedCount = activeSelectedIds.size,
                     hasGroupedSelected = visibleModeTabs.any { it.id in activeSelectedIds && it.groupId != null },
+                    hasAwakeWebSelected = hasAwakeWebSelected,
                     onMoveToGroup = {
                         val chosen = visibleModeTabs.filter { it.id in activeSelectedIds }
                         if (chosen.isNotEmpty()) {
                             groupPickerTargets = chosen
                         }
+                    },
+                    onSleepSelected = {
+                        onSleepTabs(activeSelectedIds)
+                        selectionMode = false
+                        selectedTabIds = emptySet()
                     },
                     onUngroupSelected = {
                         onRemoveTabsFromGroups(activeSelectedIds)
@@ -308,6 +344,28 @@ fun TabsScreen(
                 onOpenSnapshots = onOpenSnapshots,
                 onOpenSandboxes = onOpenSandboxes
             )
+            if (!selectionMode && visibleModeTabs.isNotEmpty()) {
+                TabMemoryActionsBar(
+                    totalCount = visibleModeTabs.size,
+                    liveCount = liveCount,
+                    sleepingCount = sleepingCount,
+                    awakeBackgroundWebCount = awakeBackgroundWebCount,
+                    duplicateCount = duplicateIds.size,
+                    onSleepInactive = { onSleepInactiveTabs(showPrivateSection) },
+                    onCleanDuplicates = { onCloseDuplicateTabs(showPrivateSection) },
+                    onJumpToActive = {
+                        val idx = computeActiveTabScrollIndex(
+                            activeTabId, isFiltering, filteredTabs, activeGroups, tabsByGroupId, ungroupedVisibleTabs
+                        )
+                        if (idx >= 0) {
+                            coroutineScope.launch {
+                                if (tabViewMode == TabViewMode.CARD) gridState.animateScrollToItem(idx)
+                                else listState.animateScrollToItem(idx)
+                            }
+                        }
+                    }
+                )
+            }
 
             if (visibleModeTabs.isEmpty()) {
                 OrbitEmptyState(
@@ -336,6 +394,7 @@ fun TabsScreen(
             } else if (tabViewMode == TabViewMode.CARD) {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 158.dp),
+                    state = gridState,
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(
                         start = OrbitSpacing.md,
@@ -347,8 +406,8 @@ fun TabsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (!isFiltering) {
-                        items(activeGroups, key = { "group_${it.id}" }) { group ->
-                            val groupTabs = visibleModeTabs.filter { it.groupId == group.id }
+                        items(activeGroups, key = { "group_${it.id}" }, contentType = { "tab_group" }) { group ->
+                            val groupTabs = tabsByGroupId[group.id].orEmpty()
                             TabGroupGridCard(
                                 group = group,
                                 tabs = groupTabs,
@@ -369,7 +428,7 @@ fun TabsScreen(
                     }
 
                     val gridTabs = if (isFiltering) filteredTabs else ungroupedVisibleTabs
-                    items(gridTabs, key = { it.id }) { tab ->
+                    items(gridTabs, key = { it.id }, contentType = { "tab_item" }) { tab ->
                         TabGridCard(
                             tab = tab,
                             isActive = tab.id == activeTabId,
@@ -390,6 +449,7 @@ fun TabsScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(
                         start = OrbitSpacing.md,
@@ -400,8 +460,8 @@ fun TabsScreen(
                     verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
                 ) {
                     if (!isFiltering) {
-                        items(activeGroups, key = { "group_${it.id}" }) { group ->
-                            val groupTabs = visibleModeTabs.filter { it.groupId == group.id }
+                        items(activeGroups, key = { "group_${it.id}" }, contentType = { "tab_group" }) { group ->
+                            val groupTabs = tabsByGroupId[group.id].orEmpty()
                             TabGroupSectionCard(
                                 group = group,
                                 tabs = groupTabs,
@@ -430,7 +490,7 @@ fun TabsScreen(
                     }
 
                     val listTabs = if (isFiltering) filteredTabs else ungroupedVisibleTabs
-                    items(listTabs, key = { it.id }) { tab ->
+                    items(listTabs, key = { it.id }, contentType = { "tab_item" }) { tab ->
                         TabListRow(
                             tab = tab,
                             isActive = tab.id == activeTabId,
@@ -453,64 +513,38 @@ fun TabsScreen(
         }
     }
 
-    if (openedGroup != null && openedGroupTabs.isNotEmpty()) {
-        TabGroupDetailSheet(
-            group = openedGroup,
-            tabs = openedGroupTabs,
-            activeTabId = activeTabId,
-            tabPreviewEnabled = tabPreviewEnabled,
-            themeMode = themeMode,
-            startBackgroundMode = startBackgroundMode,
-            startWallpaperUri = startWallpaperUri,
-            previewProvider = previewProvider,
-            onSelectTab = onSelectTab,
-            onCloseTab = onCloseTab,
-            onOpenGroupPickerForTab = { groupPickerTargets = listOf(it) },
-            onNewTabInGroup = { onNewTabInGroup(openedGroup.id, openedGroup.isIncognito) },
-            onEditGroup = { editingGroup = openedGroup },
-            onUngroup = { onUngroupTabs(openedGroup.id) },
-            onCloseGroup = { onCloseGroup(openedGroup.id) },
-            onDismiss = { openedGroupId = null },
-            onOpenBatchGroupPicker = { groupPickerTargets = it },
-            onRemoveTabsFromGroups = onRemoveTabsFromGroups,
-            onCloseTabs = onCloseTabs
-        )
-    }
-
-    if (groupPickerTargets.isNotEmpty()) {
-        val sameMode = groupPickerTargets.first().isIncognito
-        val sameModeGroups = tabGroups.filter { it.isIncognito == sameMode }
-        TabGroupPickerSheet(
-            targetTabs = groupPickerTargets,
-            sameModeGroups = sameModeGroups,
-            tabCountsByGroupId = tabCountsByGroupId,
-            onAssignToGroup = { tabIds, groupId ->
-                onAssignTabsToGroup(tabIds, groupId)
-                selectionMode = false
-                selectedTabIds = emptySet()
-            },
-            onCreateNewGroup = { tabIds, title, colorHex ->
-                onCreateGroupForTabs(tabIds, title, colorHex)
-                selectionMode = false
-                selectedTabIds = emptySet()
-            },
-            onRemoveFromGroup = { tabIds ->
-                onRemoveTabsFromGroups(tabIds)
-                selectionMode = false
-                selectedTabIds = emptySet()
-            },
-            onDismiss = { groupPickerTargets = emptyList() }
-        )
-    }
-
-    editingGroup?.let { group ->
-        TabGroupEditorDialog(
-            group = group,
-            onConfirm = { newTitle, newColor ->
-                onRenameRecolorGroup(group.id, newTitle, newColor)
-            },
-            onDismiss = { editingGroup = null }
-        )
-    }
+    TabsOverlays(
+        openedGroup = openedGroup,
+        openedGroupTabs = openedGroupTabs,
+        groupPickerTargets = groupPickerTargets,
+        editingGroup = editingGroup,
+        tabGroups = tabGroups,
+        tabCountsByGroupId = tabCountsByGroupId,
+        activeTabId = activeTabId,
+        tabPreviewEnabled = tabPreviewEnabled,
+        themeMode = themeMode,
+        startBackgroundMode = startBackgroundMode,
+        startWallpaperUri = startWallpaperUri,
+        previewProvider = previewProvider,
+        onSelectTab = onSelectTab,
+        onCloseTab = onCloseTab,
+        onNewTabInGroup = onNewTabInGroup,
+        onOpenGroupPicker = { groupPickerTargets = it },
+        onClearGroupPicker = { groupPickerTargets = emptyList() },
+        onEditGroup = { editingGroup = it },
+        onClearEditingGroup = { editingGroup = null },
+        onDismissOpenedGroup = { openedGroupId = null },
+        onUngroupTabs = onUngroupTabs,
+        onCloseGroup = onCloseGroup,
+        onAssignTabsToGroup = onAssignTabsToGroup,
+        onCreateGroupForTabs = onCreateGroupForTabs,
+        onRemoveTabsFromGroups = onRemoveTabsFromGroups,
+        onCloseTabs = onCloseTabs,
+        onRenameRecolorGroup = onRenameRecolorGroup,
+        onClearSelection = {
+            selectionMode = false
+            selectedTabIds = emptySet()
+        }
+    )
 }
 

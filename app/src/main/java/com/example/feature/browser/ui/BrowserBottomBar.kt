@@ -190,7 +190,7 @@ fun BrowserBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .height(48.dp)
                     .padding(horizontal = OrbitSpacing.sm),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically

@@ -12,16 +12,15 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Precision
 import coil.size.Scale
-import okhttp3.ConnectionPool
+import com.example.core.network.NetworkClientFactory
 import okhttp3.Dispatcher
-import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 /**
  * Dedicated memory-bounded Coil [ImageLoader] tuned for Collection thumbnails:
  * - Zero disk cache (temporary thumbnails only, preserving storage)
  * - RGB_565 + hardware bitmaps where supported for fast grid scrolling
- * - Bounded HTTP pool & memory cache to keep scrolling smooth on large collections
+ * - Shares DoH DNS & ConnectionPool via [NetworkClientFactory.sharedOkHttpClient]
  */
 internal object CollectionThumbnailLoader {
 
@@ -39,13 +38,10 @@ internal object CollectionThumbnailLoader {
             maxRequests = 12
             maxRequestsPerHost = 6
         }
-        val okHttp = OkHttpClient.Builder()
+        val okHttp = NetworkClientFactory.sharedOkHttpClient.newBuilder()
             .dispatcher(dispatcher)
-            .connectionPool(ConnectionPool(8, 60, TimeUnit.SECONDS))
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
             .build()
 
         return ImageLoader.Builder(appContext)

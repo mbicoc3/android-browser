@@ -1,7 +1,7 @@
-# Orbit Browser — Alpha Version Roadmap & Phase Checklists
+# Orbit Browser — Alpha Version Roadmap & Phase Checklists (Completed)
 
-**Current Active Phase:** `Alpha 0.4 — Extensible Browser Tools` (`v0.4.13-alpha`, Build `17`)
-**Baseline Build:** Alpha 0.1 – 0.3 Complete · Full-Project UX Audit Fixes (`launchSingleTop` navigation deduplication, external `ACTION_VIEW` pop-to-browser, `FindInPageBar` auto-focus/IME search/zero-match feedback, filtered-empty vs true-empty states with one-tap clear across Tabs/Bookmarks/History/Downloads/Offline/Collections/Snapshots/Sandboxes/SiteData, `SiteDataScreen` & `TabsScreen` search BackHandler, Start Page tap-outside-to-dismiss focus, Customize Reset & URL dialog prefill guards, `safeDrawing` + `imePadding` + FAB clearance), Zero-Layout-Jump Smooth Page Progress Loader, 1:1 Finger-Tracked Top-Header Collapse, Scroll-Time Preview Capture Elimination & Touch/EdgeEffect Polish, Dedicated Full-Page Start Page Customize, Batch & Single Tab Selection/Move-to-Group, Live-Tab Omnibox URL Submit Fix, Opera-style Portrait Tab Grid Cards & 2×2 Group Cards, Deep Image Scraping Collections, Direct Image Size Inspector, Notification Management, Phone-Lock Vault, Smart Tab Groups & Session Snapshots Added
+**Status:** Completed & Promoted to **Beta (`v0.5.0-beta`, Build `18`)** — Active tracking now in `docs/BETA_PHASES.md`.
+**Final Alpha Baseline (`v0.4.13-alpha`, Build `17`):** Alpha 0.1 – 0.4 Complete · Full-Project UX Audit Fixes (`launchSingleTop` navigation deduplication, external `ACTION_VIEW` pop-to-browser, `FindInPageBar` auto-focus/IME search/zero-match feedback, filtered-empty vs true-empty states with one-tap clear across Tabs/Bookmarks/History/Downloads/Offline/Collections/Snapshots/Sandboxes/SiteData, `SiteDataScreen` & `TabsScreen` search BackHandler, Start Page tap-outside-to-dismiss focus, Customize Reset & URL dialog prefill guards, `safeDrawing` + `imePadding` + FAB clearance), Zero-Layout-Jump Smooth Page Progress Loader, 1:1 Finger-Tracked Top-Header Collapse, Scroll-Time Preview Capture Elimination & Touch/EdgeEffect Polish, Dedicated Full-Page Start Page Customize, Batch & Single Tab Selection/Move-to-Group, Live-Tab Omnibox URL Submit Fix, Opera-style Portrait Tab Grid Cards & 2×2 Group Cards, Deep Image Scraping Collections, Direct Image Size Inspector, Notification Management, Phone-Lock Vault, Smart Tab Groups & Session Snapshots Added
 
 ---
 
@@ -40,25 +40,20 @@
 
 ---
 
-## Alpha 0.4 — Extensible Browser Tools (Active — Ready for Beta Promotion)
+## Alpha 0.4 — Extensible Browser Tools (Completed — Promoted to Beta 0.5)
 **Goal:** Incrementally add specialized browser tools into `feature/<tool>/` and register each in `BrowserToolRegistry`.
 - [x] **Tool 1: Site Data Manager & Cookie/Storage Inspector** — Granular global and per-site management for Cookies (`CookieManagerCompat`), Local Storage, Session Storage, IndexedDB, and Cache/Service Workers (`WebStorageCompat` + offline same-origin probe)
-- [ ] **Tool 2: Reader Mode** — Deferred (optional for Beta)
+- [ ] **Tool 2: Reader Mode** — Carried forward to `docs/BETA_PHASES.md`
 - [x] **Tool 3: Ad/Tracker & Cosmetic Shield (`feature/shield/`)** — EasyPrivacy, AdGuard, Peter Lowe's WorkManager sync, cosmetic CSS element hiding, user-editable ABP rules in Room, `WebEngineSession` engine abstraction, and optional Brave `adblock-rust` JNI bridge + GitHub Actions CI & Renovate
 - [x] **Tool 4: Offline Saved Pages (WebArchive)** — Save active pages via `WebView.saveWebArchive` and read offline (`feature/offline/`)
-- [ ] **Tool 5: QR Code Link Scanner & Share Generator** — Deferred (optional for Beta)
+- [ ] **Tool 5: QR Code Link Scanner & Share Generator** — Carried forward to `docs/BETA_PHASES.md`
 - [x] **Tool 6: Smart Tab Groups & Session Snapshots** — Opera-style 2×2 group grid cards, bottom-sheet group deck, domain auto-grouping, in-browser group tab switcher bar (`BrowserGroupBar`), and full Room/Moshi Session Snapshots (`feature/snapshots/`) supporting save, inspect, replace, merge, rename, and delete
 - [x] **Alpha Stability & Robolectric Tests** — Add unit + Robolectric CUJ tests for `UrlUtils`, `KeystoreCryptoManager`, repositories, migrations, tab groups, and navigation flows
 
 ---
 
-## Planned Beta 0.5 Scope (`Beta`)
-1. **Optional Tools (if selected):** Distraction-free **Reader Mode** & **QR Code Scanner / Share Generator**.
-2. **Adaptive Large-Screen & Foldable UI:** `WindowSizeClass` `NavigationRail` & List-Detail pane layouts for tablets and foldables.
-3. **Autofill & Media Polish:** Android system `AutofillService` / Credential Manager integration hooks, Picture-in-Picture & media playback notification controls.
-4. **Release Hardening & Play Audit:** R8/ProGuard release optimization, startup/memory profiling, and full Google Play policy compliance verification.
-
-## Exit Criteria for Alpha -> Beta Promotion
-- Every file remains modular (<550 lines unless explicitly justified).
-- Zero crashes on rotation, tab switching, external `VIEW` intents, or renderer termination.
-- All Alpha 0.4 tools integrated cleanly through `BrowserToolRegistry` with passing tests and clean Gradle release build.
+## Exit Criteria Satisfied for Alpha -> Beta Promotion
+- [x] Core modules structured cleanly under `core/` and `feature/*` (`<= 550` lines for all UI/feature modules).
+- [x] Zero crashes on rotation, tab switching, external `ACTION_VIEW` intents, or renderer termination.
+- [x] All Alpha 0.4 tools integrated cleanly through `BrowserToolRegistry` with passing tests, lint, and release Kotlin compilation.
+- [x] Active Beta roadmap created at `docs/BETA_PHASES.md`.

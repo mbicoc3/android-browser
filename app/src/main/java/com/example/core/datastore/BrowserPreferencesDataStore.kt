@@ -55,7 +55,9 @@ class BrowserPreferencesDataStore(private val context: Context) {
             hideBarsOnScroll = prefs[KEY_HIDE_BARS_ON_SCROLL] ?: true,
             notificationsEnabled = prefs[KEY_NOTIFICATIONS_ENABLED] ?: true,
             downloadNotificationsEnabled = prefs[KEY_DOWNLOAD_NOTIFICATIONS_ENABLED] ?: true,
-            privateDownloadNotificationsEnabled = prefs[KEY_PRIVATE_DOWNLOAD_NOTIFICATIONS_ENABLED] ?: false
+            privateDownloadNotificationsEnabled = prefs[KEY_PRIVATE_DOWNLOAD_NOTIFICATIONS_ENABLED] ?: false,
+            ramSaverEnabled = prefs[KEY_RAM_SAVER_ENABLED] ?: true,
+            ramSaverLevel = RamSaverLevel.fromName(prefs[KEY_RAM_SAVER_LEVEL])
         )
     }
 
@@ -231,6 +233,14 @@ class BrowserPreferencesDataStore(private val context: Context) {
         context.browserDataStore.edit { it[KEY_PRIVATE_DOWNLOAD_NOTIFICATIONS_ENABLED] = enabled }
     }
 
+    suspend fun setRamSaverEnabled(enabled: Boolean) {
+        context.browserDataStore.edit { it[KEY_RAM_SAVER_ENABLED] = enabled }
+    }
+
+    suspend fun setRamSaverLevel(level: RamSaverLevel) {
+        context.browserDataStore.edit { it[KEY_RAM_SAVER_LEVEL] = level.name }
+    }
+
     private fun parseCollectionNames(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return DEFAULT_SPEED_DIAL_COLLECTIONS
         val parts = raw.split("|")
@@ -268,6 +278,8 @@ class BrowserPreferencesDataStore(private val context: Context) {
         private val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         private val KEY_DOWNLOAD_NOTIFICATIONS_ENABLED = booleanPreferencesKey("download_notifications_enabled")
         private val KEY_PRIVATE_DOWNLOAD_NOTIFICATIONS_ENABLED = booleanPreferencesKey("private_download_notifications_enabled")
+        private val KEY_RAM_SAVER_ENABLED = booleanPreferencesKey("ram_saver_enabled")
+        private val KEY_RAM_SAVER_LEVEL = stringPreferencesKey("ram_saver_level")
 
         internal fun parseRecentWallpapers(raw: String?): List<String> {
             if (raw.isNullOrBlank()) return emptyList()

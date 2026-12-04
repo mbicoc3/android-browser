@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -50,6 +51,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -57,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -68,11 +71,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.common.OrbitClipboardHelper
 import com.example.core.common.SearchEngine
 import com.example.core.common.UrlUtils
 import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitControlTokens
 import com.example.core.ui.components.OrbitSearchPillSurface
+import com.example.core.ui.components.rememberOrbitSurfacePalette
 import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitIncognitoPurple
 import com.example.core.ui.theme.OrbitMonoStyle
@@ -108,6 +113,7 @@ fun BrowserOmniboxBar(
     multiPurposeCallbacks: OmniboxMultiPurposeCallbacks,
     pageMenuCallbacks: BrowserPageMenuCallbacks,
     applyStatusBarPadding: Boolean = true,
+    showProgressBar: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val currentUrl = activeTab?.url.orEmpty()
@@ -115,7 +121,14 @@ fun BrowserOmniboxBar(
     val isSecure = UrlUtils.isSecureHttps(currentUrl)
     val isIncognito = activeTab?.isIncognito == true
     val directImage = activeTab?.directImage
+    val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
+    val palette = rememberOrbitSurfacePalette()
+    val hasClipboardText = if (isOmniboxFocused && omniboxText.isEmpty()) {
+        OrbitClipboardHelper.hasClipboardText(context, clipboardManager)
+    } else {
+        false
+    }
     val haptic = LocalHapticFeedback.current
     val currentFocused by rememberUpdatedState(isOmniboxFocused)
     val currentQuickOpen by rememberUpdatedState(isQuickPanelOpen)
@@ -183,7 +196,8 @@ fun BrowserOmniboxBar(
                         val inspectAction = if (!isStartPage) onInspectSiteData else null
                         Box(
                             modifier = Modifier
-                                .size(width = 30.dp, height = 38.dp)
+                                .size(width = 34.dp, height = 40.dp)
+                                .clip(CircleShape)
                                 .then(
                                     if (inspectAction != null) {
                                         Modifier
@@ -261,14 +275,10 @@ fun BrowserOmniboxBar(
                             }
 
                             if ((isOmniboxFocused && focusedFieldValue.text.isEmpty()) ||
-                                (omniboxText.isEmpty() && !isOmniboxFocused)
+                                (!isOmniboxFocused && isStartPage)
                             ) {
                                 Text(
-                                    text = if (isOmniboxFocused || isStartPage) {
-                                        stringResource(R.string.omnibox_placeholder)
-                                    } else {
-                                        UrlUtils.extractHost(currentUrl)
-                                    },
+                                    text = stringResource(R.string.omnibox_placeholder),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -363,7 +373,8 @@ fun BrowserOmniboxBar(
                                             onTextChange("")
                                         },
                                         modifier = Modifier
-                                            .size(28.dp)
+                                            .size(30.dp)
+                                            .clip(CircleShape)
                                             .testTag("omnibox_clear_button")
                                     ) {
                                         Icon(
@@ -382,7 +393,8 @@ fun BrowserOmniboxBar(
                                             onSubmitInput(queryToSubmit)
                                         },
                                         modifier = Modifier
-                                            .size(28.dp)
+                                            .size(30.dp)
+                                            .clip(CircleShape)
                                             .testTag("omnibox_go_button")
                                     ) {
                                         Icon(
@@ -392,28 +404,32 @@ fun BrowserOmniboxBar(
                                             modifier = Modifier.size(17.dp)
                                         )
                                     }
-                                } else {
-                                    val clipText = clipboardManager.getText()?.text?.trim().orEmpty()
-                                    if (clipText.isNotBlank()) {
-                                        IconButton(
-                                            onClick = { multiPurposeCallbacks.onPasteAndGo(clipText) },
-                                            modifier = Modifier
-                                                .size(28.dp)
-                                                .testTag("omnibox_paste_go_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.ContentPasteGo,
-                                                contentDescription = stringResource(R.string.omnibox_action_paste_go),
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
+                                } else if (hasClipboardText) {
+                                    IconButton(
+                                        onClick = {
+                                            val clipText = OrbitClipboardHelper.readClipboardText(context, clipboardManager)
+                                            if (clipText.isNotBlank()) {
+                                                multiPurposeCallbacks.onPasteAndGo(clipText)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .testTag("omnibox_paste_go_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ContentPasteGo,
+                                            contentDescription = stringResource(R.string.omnibox_action_paste_go),
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 }
                             } else if (!isStartPage) {
                                 IconButton(
                                     onClick = onToggleQuickPanel,
                                     modifier = Modifier
-                                        .size(28.dp)
+                                        .size(30.dp)
+                                        .clip(CircleShape)
                                         .testTag("omnibox_quick_actions_button")
                                 ) {
                                     Icon(
@@ -426,12 +442,15 @@ fun BrowserOmniboxBar(
                                 IconButton(
                                     onClick = onReloadOrStop,
                                     modifier = Modifier
-                                        .size(28.dp)
+                                        .size(30.dp)
+                                        .clip(CircleShape)
                                         .testTag("omnibox_reload_button")
                                 ) {
                                     Icon(
                                         imageVector = if (activeTab?.isLoading == true) Icons.Rounded.Close else Icons.Rounded.Refresh,
-                                        contentDescription = stringResource(R.string.action_reload),
+                                        contentDescription = stringResource(
+                                            if (activeTab?.isLoading == true) R.string.action_stop else R.string.action_reload
+                                        ),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -446,7 +465,8 @@ fun BrowserOmniboxBar(
                             IconButton(
                                 onClick = { showMoreMenu = true },
                                 modifier = Modifier
-                                    .size(width = 36.dp, height = 38.dp)
+                                    .size(40.dp)
+                                    .clip(CircleShape)
                                     .testTag("omnibox_more_button")
                             ) {
                                 Icon(
@@ -473,7 +493,7 @@ fun BrowserOmniboxBar(
                 }
             }
 
-                if (!isStartPage && activeTab != null) {
+                if (showProgressBar && !isStartPage && activeTab != null) {
                     BrowserPageProgressBar(
                         tabId = activeTab.id,
                         isLoading = activeTab.isLoading,
@@ -482,6 +502,9 @@ fun BrowserOmniboxBar(
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
+            }
+            if (!isStartPage && !isOmniboxFocused && !isQuickPanelOpen) {
+                HorizontalDivider(thickness = 0.6.dp, color = palette.hairline)
             }
 
             if (isOmniboxFocused || isQuickPanelOpen) {

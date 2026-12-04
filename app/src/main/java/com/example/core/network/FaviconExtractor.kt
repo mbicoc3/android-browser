@@ -299,15 +299,20 @@ class FaviconExtractor(
         private const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
+        private val HEX_CHARS = "0123456789abcdef".toCharArray()
+
         fun cachedIconFileForUrl(context: Context, pageUrl: String): File? {
             val host = UrlUtils.extractHost(pageUrl).trim().lowercase()
             if (host.isBlank()) return null
-            val digest = MessageDigest.getInstance("SHA-256")
-                .digest(host.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
-                .take(24)
+            val bytes = MessageDigest.getInstance("SHA-256").digest(host.toByteArray(Charsets.UTF_8))
+            val chars = CharArray(24)
+            for (i in 0 until 12) {
+                val b = bytes[i].toInt() and 0xFF
+                chars[i * 2] = HEX_CHARS[b ushr 4]
+                chars[i * 2 + 1] = HEX_CHARS[b and 0x0F]
+            }
             val dir = File(context.filesDir, "shortcut_icons")
-            return File(dir, "$digest.png")
+            return File(dir, "${String(chars)}.png")
         }
     }
 }

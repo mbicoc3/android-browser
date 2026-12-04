@@ -27,19 +27,19 @@ Read the relevant docs before making changes:
 2. `docs/ARCHITECTURE.md` — before adding/modifying modules, repositories, ViewModels, or WebView boundaries.
 3. `docs/CODEBASE_REGISTRY.md` — before touching existing files; update it whenever file ownership, modules, or routes change.
 4. `docs/THEME.md` — before creating or modifying any UI, theme tokens, typography, or shared components.
-5. `docs/ALPHA_PHASES.md` — check active/upcoming Alpha phase tasks and exit criteria; mark `[x]` when a task completes.
+5. `docs/BETA_PHASES.md` — check active Beta phase tasks and exit criteria; mark `[x]` when a task completes (`docs/ALPHA_PHASES.md` archives completed Alpha 0.1–0.4 phases).
 
 ---
 
 ## 3. Change Workflow
 For every feature or fix:
-1. Inspect the relevant `feature/` or `core/` module and check `docs/CODEBASE_REGISTRY.md` and `docs/ALPHA_PHASES.md`.
+1. Inspect the relevant `feature/` or `core/` module and check `docs/CODEBASE_REGISTRY.md` and `docs/BETA_PHASES.md`.
 2. Confirm scope and keep changes within the target feature module.
 3. Make the smallest cohesive change in the owning module rather than scattering logic across `MainActivity.kt` or unrelated screens.
 4. Reuse shared UI components (`core/ui/components/`) and shared theme tokens (`core/ui/theme/`). Avoid raw hardcoded colors, font sizes, or duplicated UI patterns.
 5. Keep every Kotlin file **under 550 lines** whenever practical. If a file approaches or exceeds 550 lines, split it into focused sub-files (e.g., toolbar, sheet, sub-components, model, repository) unless splitting breaks cohesion or safety.
 6. Verify compilation (`compile_applet` / Gradle build) and unit tests when applicable.
-7. Update `docs/CODEBASE_REGISTRY.md` and `docs/ALPHA_PHASES.md` only when structure or phase task completion actually changes.
+7. Update `docs/CODEBASE_REGISTRY.md` and `docs/BETA_PHASES.md` only when structure or phase task completion actually changes.
 
 ---
 
@@ -100,4 +100,4 @@ A task is complete only when:
 - All modified files remain modular and under 550 lines (unless explicitly justified).
 - `OrbitBrowserTheme` tokens and reusable `core/ui/components/` are used consistently.
 - Build compiles cleanly with zero errors.
-- `docs/CODEBASE_REGISTRY.md` and `docs/ALPHA_PHASES.md` accurately reflect the current codebase.
+- `docs/CODEBASE_REGISTRY.md` and `docs/BETA_PHASES.md` accurately reflect the current codebase.

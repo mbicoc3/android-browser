@@ -14,6 +14,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class OrbitApplication : Application(), Configuration.Provider, ImageLoaderFactory {
@@ -31,11 +33,16 @@ class OrbitApplication : Application(), Configuration.Provider, ImageLoaderFacto
         OrbitCrashReporter.install(this)
         OrbitNotificationManager.ensureChannels(this)
         container = AppContainer(this)
-        container.schedulePeriodicMaintenance()
         appScope.launch {
-            container.preferencesDataStore.preferencesFlow.collectLatest { prefs ->
-                NetworkClientFactory.setDohProvider(prefs.dohProvider)
-            }
+            container.schedulePeriodicMaintenance()
+        }
+        appScope.launch {
+            container.preferencesDataStore.preferencesFlow
+                .map { it.dohProvider }
+                .distinctUntilChanged()
+                .collectLatest { dohProvider ->
+                    NetworkClientFactory.setDohProvider(dohProvider)
+                }
         }
         appScope.launch {
             container.shieldRepository.ensureInitializedAndCompile()
@@ -45,7 +52,7 @@ class OrbitApplication : Application(), Configuration.Provider, ImageLoaderFacto
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
-            .okHttpClient { NetworkClientFactory.createOkHttpClient() }
+            .okHttpClient { NetworkClientFactory.sharedOkHttpClient }
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(0.20)

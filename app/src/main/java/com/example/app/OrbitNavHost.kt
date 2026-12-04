@@ -196,6 +196,9 @@ fun OrbitNavHost(
                 onUngroupTabs = browserViewModel::ungroupAllInGroup,
                 onCloseGroup = browserViewModel::closeGroupAndTabs,
                 onAutoGroupTabs = browserViewModel::autoGroupTabsByDomain,
+                onSleepInactiveTabs = { isInc -> browserViewModel.sleepAllInactiveTabs(isInc) },
+                onSleepTabs = browserViewModel::sleepTabs,
+                onCloseDuplicateTabs = browserViewModel::closeDuplicateTabs,
                 onBack = { navController.popBackStack() }
             )
         }
@@ -363,12 +366,30 @@ fun OrbitNavHost(
 
         composable(BrowserRoutes.SETTINGS) {
             val vm: SettingsViewModel = viewModel(factory = container.settingsViewModelFactory())
+            val browserState by browserViewModel.uiState.collectAsStateWithLifecycle()
+            val memoryStats by webViewPool.memoryStats.collectAsStateWithLifecycle()
+            val sleepingTabsCount = browserState.tabs.count { it.isSleeping }
+            val liveTabsCount = (browserState.tabs.size - sleepingTabsCount).coerceAtLeast(0)
+            val awakeBackgroundTabsCount = browserState.tabs.count {
+                it.id != browserState.activeTabId && !it.isSleeping && !UrlUtils.isStartPage(it.url)
+            }
             SettingsScreen(
                 viewModel = vm,
                 onOpenSiteData = { navigateSingleTop(BrowserRoutes.SITE_DATA) },
                 onOpenShield = { navigateSingleTop(BrowserRoutes.SHIELD) },
                 onOpenDownloads = { navigateSingleTop(BrowserRoutes.DOWNLOADS) },
                 onOpenPasswords = { navigateSingleTop(BrowserRoutes.PASSWORDS) },
+                memoryStats = memoryStats,
+                liveTabsCount = liveTabsCount,
+                sleepingTabsCount = sleepingTabsCount,
+                awakeBackgroundTabsCount = awakeBackgroundTabsCount,
+                onSleepBackgroundTabsNow = {
+                    val putToSleep = browserViewModel.sleepAllInactiveTabs(null)
+                    vm.reportStatusMessage(
+                        if (putToSleep > 0) "Put $putToSleep background tab(s) to sleep"
+                        else "All background web tabs are already sleeping"
+                    )
+                },
                 onBack = { navController.popBackStack() }
             )
         }

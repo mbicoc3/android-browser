@@ -58,7 +58,22 @@ class AndroidWebViewSession(
         webView.clearCache(true)
     }
 
+    override fun pauseSession() {
+        runCatching { webView.onPause() }
+    }
+
+    override fun resumeSession() {
+        runCatching { webView.onResume() }
+    }
+
+    override fun saveSessionState(outState: android.os.Bundle): Boolean =
+        runCatching { webView.saveState(outState) != null }.getOrDefault(false)
+
+    override fun restoreSessionState(inState: android.os.Bundle): Boolean =
+        runCatching { webView.restoreState(inState) != null }.getOrDefault(false)
+
     override fun destroySession() {
+        runCatching { webView.onPause() }
         webView.stopLoading()
         webView.clearHistory()
         webView.destroy()

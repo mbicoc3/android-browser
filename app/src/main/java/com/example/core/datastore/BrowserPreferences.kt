@@ -98,6 +98,37 @@ enum class TabViewMode(val displayName: String) {
     }
 }
 
+enum class RamSaverLevel(
+    val displayName: String,
+    val maxLiveTabs: Int,
+    val autoSleepTimeoutMs: Long,
+    val summary: String
+) {
+    GENTLE(
+        displayName = "Gentle",
+        maxLiveTabs = 8,
+        autoSleepTimeoutMs = 30 * 60_000L,
+        summary = "Up to 8 live tabs · 30 min idle"
+    ),
+    BALANCED(
+        displayName = "Balanced",
+        maxLiveTabs = 5,
+        autoSleepTimeoutMs = 10 * 60_000L,
+        summary = "Up to 5 live tabs · 10 min idle"
+    ),
+    AGGRESSIVE(
+        displayName = "Maximum",
+        maxLiveTabs = 2,
+        autoSleepTimeoutMs = 2 * 60_000L,
+        summary = "Up to 2 live tabs · 2 min idle"
+    );
+
+    companion object {
+        fun fromName(value: String?): RamSaverLevel =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: BALANCED
+    }
+}
+
 val DEFAULT_SPEED_DIAL_COLLECTIONS = listOf("Quick Access", "Work & Dev", "Media & Social", "Saved")
 
 data class BrowserPreferences(
@@ -127,5 +158,7 @@ data class BrowserPreferences(
     val hideBarsOnScroll: Boolean = true,
     val notificationsEnabled: Boolean = true,
     val downloadNotificationsEnabled: Boolean = true,
-    val privateDownloadNotificationsEnabled: Boolean = false
+    val privateDownloadNotificationsEnabled: Boolean = false,
+    val ramSaverEnabled: Boolean = true,
+    val ramSaverLevel: RamSaverLevel = RamSaverLevel.BALANCED
 )

@@ -38,10 +38,7 @@ class OrbitDohDns(
     private val bootstrapDns = object : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
             val clean = hostname.trim().lowercase()
-            val match = DohProvider.entries.firstOrNull { provider ->
-                provider.dohUrl.isNotBlank() &&
-                    runCatching { URI(provider.dohUrl).host?.lowercase() }.getOrNull() == clean
-            }
+            val match = BOOTSTRAP_HOSTS[clean]
             return if (match != null && match.bootstrapIps.isNotEmpty()) {
                 match.bootstrapIps.mapNotNull { ip ->
                     runCatching { InetAddress.getByName(ip) }.getOrNull()
@@ -92,8 +89,8 @@ class OrbitDohDns(
         val dohResult = runCatching { queryDohRecords(provider, clean) }.getOrNull()
         if (dohResult != null && dohResult.first.isNotEmpty()) {
             val (addresses, ttlSec) = dohResult
-            if (cache.size > MAX_CACHE_ENTRIES) {
-                cache.clear()
+            if (cache.size >= MAX_CACHE_ENTRIES) {
+                pruneCache(now)
             }
             cache[cacheKey] = CachedResolution(
                 addresses = addresses,
@@ -150,6 +147,25 @@ class OrbitDohDns(
         }
     }
 
+    private fun pruneCache(nowMs: Long) {
+        val iterator = cache.entries.iterator()
+        while (iterator.hasNext()) {
+            if (iterator.next().value.expiresAtMs <= nowMs) {
+                iterator.remove()
+            }
+        }
+        if (cache.size >= MAX_CACHE_ENTRIES) {
+            val toDrop = MAX_CACHE_ENTRIES / 4
+            var removed = 0
+            val keyIterator = cache.keys.iterator()
+            while (keyIterator.hasNext() && removed < toDrop) {
+                keyIterator.next()
+                keyIterator.remove()
+                removed++
+            }
+        }
+    }
+
     companion object {
         const val TYPE_A = 1
         const val TYPE_AAAA = 28
@@ -159,10 +175,20 @@ class OrbitDohDns(
         private const val MIN_TTL_SEC = 60L
         private const val DEFAULT_TTL_SEC = 300L
         private const val MAX_TTL_SEC = 3600L
+        private val IPV4_REGEX = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
+        private val BOOTSTRAP_HOSTS: Map<String, DohProvider> = buildMap {
+            DohProvider.entries.forEach { provider ->
+                if (provider.dohUrl.isNotBlank()) {
+                    val host = runCatching { URI(provider.dohUrl).host?.lowercase() }.getOrNull()
+                    if (!host.isNullOrBlank()) {
+                        put(host, provider)
+                    }
+                }
+            }
+        }
 
         internal fun isIpLiteral(host: String): Boolean {
-            val ipv4Regex = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
-            return ipv4Regex.matches(host) || host.contains(':')
+            return IPV4_REGEX.matches(host) || host.contains(':')
         }
 
         /**

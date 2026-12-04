@@ -1,7 +1,9 @@
 package com.example.core.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -143,8 +146,10 @@ fun OrbitSettingSwitchRow(
     testTag: String,
     modifier: Modifier = Modifier,
     subtitle: String = "",
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    activeTint: Color = MaterialTheme.colorScheme.primary
 ) {
+    val palette = rememberOrbitSurfacePalette()
     OrbitSurfaceCard(
         modifier = modifier,
         onClick = if (enabled) {
@@ -164,12 +169,20 @@ fun OrbitSettingSwitchRow(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(palette.tile),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (checked) activeTint else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.width(OrbitSpacing.sm))
                 Column {
                     Text(
@@ -190,6 +203,7 @@ fun OrbitSettingSwitchRow(
             OrbitSwitch(
                 checked = checked,
                 enabled = enabled,
+                activeTint = activeTint,
                 onCheckedChange = onCheckedChange,
                 modifier = Modifier.testTag(testTag)
             )

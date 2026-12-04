@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Public
@@ -38,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -175,6 +177,7 @@ fun TabGridCard(
                 }
             }
 
+            val showSleepBadge = tab.isSleeping && !isActive && !isStartPage
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -183,6 +186,7 @@ fun TabGridCard(
                     .clip(innerShape)
                     .background(palette.tile)
             ) {
+                val previewContentAlpha = if (showSleepBadge) 0.72f else 1f
                 if (previewEnabled) {
                     TabPreviewViewport(
                         tab = tab,
@@ -192,7 +196,9 @@ fun TabGridCard(
                         startBackgroundMode = startBackgroundMode,
                         startWallpaperUri = startWallpaperUri,
                         compact = false,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(previewContentAlpha)
                     )
                 } else {
                     val host = if (isStartPage) {
@@ -203,6 +209,7 @@ fun TabGridCard(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .alpha(previewContentAlpha)
                             .padding(horizontal = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
@@ -222,6 +229,17 @@ fun TabGridCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+                if (showSleepBadge) {
+                    OrbitBadgeChip(
+                        text = stringResource(R.string.tabs_badge_sleeping),
+                        leadingIcon = Icons.Rounded.Bedtime,
+                        isSubtle = true,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp)
+                            .testTag("tab_sleeping_badge_${tab.id}")
+                    )
                 }
             }
         }
@@ -346,6 +364,14 @@ fun TabListRow(
                             OrbitBadgeChip(text = tab.sandboxName)
                         } else if (isActive) {
                             OrbitBadgeChip(text = stringResource(R.string.tabs_badge_active))
+                        }
+                        if (tab.isSleeping && !isActive && !isStartPage) {
+                            OrbitBadgeChip(
+                                text = stringResource(R.string.tabs_badge_sleeping),
+                                leadingIcon = Icons.Rounded.Bedtime,
+                                isSubtle = true,
+                                modifier = Modifier.testTag("tab_sleeping_badge_${tab.id}")
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(2.dp))

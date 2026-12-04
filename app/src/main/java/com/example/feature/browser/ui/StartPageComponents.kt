@@ -49,8 +49,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
@@ -82,6 +84,7 @@ import com.example.core.ui.theme.OrbitDarkSurface
 import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitGradientIndigo
 import com.example.core.ui.theme.OrbitIncognitoPurple
+import com.example.core.ui.theme.OrbitIncognitoSurface
 import com.example.core.ui.theme.OrbitLightEmerald
 import com.example.core.ui.theme.OrbitLightOnSurface
 import com.example.core.ui.theme.OrbitLightOnSurfaceVariant
@@ -104,10 +107,18 @@ internal fun StartPageHeaderRow(
     onStatusPillClick: () -> Unit,
     onCustomizeClick: () -> Unit
 ) {
-    val pillForeground = if (isDarkTheme) OrbitDarkOnSurface else OrbitLightOnSurface
+    val pillForeground = if (isDarkTheme || isIncognito) OrbitDarkOnSurface else OrbitLightOnSurface
     val customizeColor = if (isLightSolidSurface) OrbitLightOnSurface else Color.White
-    val pillBg = if (isDarkTheme) OrbitDarkSurface else OrbitLightSurfaceVariant
-    val pillBorder = if (isDarkTheme) OrbitDarkOutline else OrbitLightOutline
+    val pillBg = when {
+        isIncognito -> OrbitIncognitoSurface
+        isDarkTheme -> OrbitDarkSurface
+        else -> OrbitLightSurfaceVariant
+    }
+    val pillBorder = when {
+        isIncognito -> OrbitIncognitoPurple.copy(alpha = 0.55f)
+        isDarkTheme -> OrbitDarkOutline
+        else -> OrbitLightOutline
+    }
 
     Row(
         modifier = Modifier
@@ -202,11 +213,24 @@ internal fun FloatingStartSearchPill(
     onEngineIconClick: () -> Unit,
     onPasteAndGo: () -> Unit
 ) {
-    val pillBackground = if (isDarkTheme) OrbitDarkSurface else OrbitLightSurfaceVariant
-    val textColor = if (isDarkTheme) OrbitDarkOnSurface else OrbitLightOnSurface
-    val hintColor = if (isDarkTheme) OrbitDarkOnSurfaceVariant else OrbitLightOnSurfaceVariant
-    val defaultBorder = if (isDarkTheme) OrbitDarkOutline else OrbitLightOutline
-    val activeAccent = if (isDarkTheme) OrbitCyan else OrbitLightPrimary
+    val useDarkPill = isDarkTheme || isIncognito
+    val pillBackground = when {
+        isIncognito -> OrbitIncognitoSurface
+        isDarkTheme -> OrbitDarkSurface
+        else -> OrbitLightSurfaceVariant
+    }
+    val textColor = if (useDarkPill) OrbitDarkOnSurface else OrbitLightOnSurface
+    val hintColor = if (useDarkPill) OrbitDarkOnSurfaceVariant else OrbitLightOnSurfaceVariant
+    val defaultBorder = when {
+        isIncognito -> OrbitIncognitoPurple.copy(alpha = 0.48f)
+        isDarkTheme -> OrbitDarkOutline
+        else -> OrbitLightOutline
+    }
+    val activeAccent = when {
+        isIncognito -> OrbitIncognitoPurple
+        isDarkTheme -> OrbitCyan
+        else -> OrbitLightPrimary
+    }
 
     var wasFocused by remember { mutableStateOf(false) }
     var lastHandledCursorEndId by remember { mutableStateOf(cursorEndRequestId) }
@@ -241,7 +265,7 @@ internal fun FloatingStartSearchPill(
         containerColor = pillBackground,
         borderColor = defaultBorder,
         focusedBorderColor = activeAccent,
-        shadowElevation = if (isDarkTheme) 6.dp else 2.dp,
+        shadowElevation = if (useDarkPill) 6.dp else 2.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -453,9 +477,20 @@ internal fun SpeedDialTile(
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
+        val labelStyle = if (isLightSolidSurface) {
+            MaterialTheme.typography.labelMedium
+        } else {
+            MaterialTheme.typography.labelMedium.copy(
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.55f),
+                    offset = Offset(0f, 1.5f),
+                    blurRadius = 4f
+                )
+            )
+        }
         Text(
             text = shortcut.title,
-            style = MaterialTheme.typography.labelMedium,
+            style = labelStyle,
             color = labelColor,
             maxLines = 2,
             lineHeight = 14.sp,

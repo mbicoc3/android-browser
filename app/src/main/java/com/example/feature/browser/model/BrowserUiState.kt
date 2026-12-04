@@ -66,7 +66,9 @@ data class BrowserTabModel(
     val forwardToWebUrl: String? = null,
     val forwardToWebTitle: String? = null,
     val forwardToWebCanGoForward: Boolean = false,
-    val forwardToStartPage: Boolean = false
+    val forwardToStartPage: Boolean = false,
+    val isSleeping: Boolean = false,
+    val lastActiveAt: Long = System.currentTimeMillis()
 )
 
 data class TabGroupModel(
@@ -99,6 +101,7 @@ sealed interface WebCommand {
     data class FindAll(val tabId: String, val query: String) : WebCommand
     data class FindNext(val tabId: String, val forward: Boolean) : WebCommand
     data class ClearMatches(val tabId: String) : WebCommand
+    data class HibernateTab(val tabId: String) : WebCommand
     data class DestroyTab(val tabId: String) : WebCommand
 }
 

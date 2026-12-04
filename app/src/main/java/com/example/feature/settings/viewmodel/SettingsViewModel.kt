@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import android.net.Uri
+import com.example.core.datastore.RamSaverLevel
 import com.example.core.datastore.StartBackgroundMode
 import com.example.core.network.DohProvider
 import com.example.core.network.NetworkClientFactory
@@ -191,6 +192,14 @@ class SettingsViewModel(
 
     fun setHideBarsOnScroll(enabled: Boolean) {
         viewModelScope.launch { preferencesDataStore.setHideBarsOnScroll(enabled) }
+    }
+
+    fun setRamSaverEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesDataStore.setRamSaverEnabled(enabled) }
+    }
+
+    fun setRamSaverLevel(level: RamSaverLevel) {
+        viewModelScope.launch { preferencesDataStore.setRamSaverLevel(level) }
     }
 
     fun setNotificationsEnabled(enabled: Boolean) {

@@ -385,6 +385,7 @@ abstract class OrbitDatabase : RoomDatabase() {
                         MIGRATION_10_11,
                         MIGRATION_11_12
                     )
+                    .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }

@@ -13,4 +13,10 @@ class ExampleUnitTest {
   fun addition_isCorrect() {
     assertEquals(4, 2 + 2)
   }
+
+  @Test
+  fun betaVersionMetadata_isConfigured() {
+    assertTrue(BuildConfig.VERSION_NAME.endsWith("-beta"))
+    assertTrue(BuildConfig.VERSION_CODE >= 18)
+  }
 }

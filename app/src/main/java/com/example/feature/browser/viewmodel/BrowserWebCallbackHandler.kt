@@ -28,7 +28,14 @@ internal class BrowserWebCallbackHandler(
 
     private fun updateTab(tabId: String, transform: (BrowserTabModel) -> BrowserTabModel) {
         uiState.update { state ->
-            state.copy(tabs = state.tabs.map { tab -> if (tab.id == tabId) transform(tab) else tab })
+            val idx = state.tabs.indexOfFirst { it.id == tabId }
+            if (idx < 0) return@update state
+            val current = state.tabs[idx]
+            val updated = transform(current)
+            if (updated == current) return@update state
+            val mutableTabs = state.tabs.toMutableList()
+            mutableTabs[idx] = updated
+            state.copy(tabs = mutableTabs)
         }
     }
 
@@ -64,7 +71,9 @@ internal class BrowserWebCallbackHandler(
                             forwardToWebUrl = active.url,
                             forwardToWebTitle = active.title,
                             forwardToWebCanGoForward = active.canGoForward,
-                            forwardToStartPage = false
+                            forwardToStartPage = false,
+                            isSleeping = false,
+                            lastActiveAt = System.currentTimeMillis()
                         )
                     } else tab
                 }
@@ -101,7 +110,9 @@ internal class BrowserWebCallbackHandler(
                             forwardToWebUrl = if (isRealWebPage) null else tab.forwardToWebUrl,
                             forwardToWebTitle = if (isRealWebPage) null else tab.forwardToWebTitle,
                             forwardToWebCanGoForward = if (isRealWebPage) false else tab.forwardToWebCanGoForward,
-                            forwardToStartPage = if (sameRestoredPage) tab.forwardToStartPage else false
+                            forwardToStartPage = if (sameRestoredPage) tab.forwardToStartPage else false,
+                            isSleeping = false,
+                            lastActiveAt = System.currentTimeMillis()
                         )
                     } else tab
                 }
@@ -131,7 +142,9 @@ internal class BrowserWebCallbackHandler(
                             isLoading = false,
                             progress = 100,
                             canGoBack = canGoBack,
-                            canGoForward = canGoForward || keepForwardToStart
+                            canGoForward = canGoForward || keepForwardToStart,
+                            isSleeping = false,
+                            lastActiveAt = System.currentTimeMillis()
                         )
                     } else tab
                 }
@@ -145,6 +158,8 @@ internal class BrowserWebCallbackHandler(
         updateTab(tabId) { it.copy(progress = progress, isLoading = progress in 1..99) }
 
     override fun onTitleReceived(tabId: String, title: String) {
+        val existing = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
+        if (existing.title == title) return
         updateTab(tabId) { it.copy(title = title) }
         persistTabById(tabId)
     }
@@ -221,7 +236,9 @@ internal class BrowserWebCallbackHandler(
                             backToWebUrl = if (urlChanged) null else tab.backToWebUrl,
                             backToWebTitle = if (urlChanged) null else tab.backToWebTitle,
                             forwardToWebUrl = if (urlChanged) null else tab.forwardToWebUrl,
-                            forwardToStartPage = if (urlChanged) false else tab.forwardToStartPage
+                            forwardToStartPage = if (urlChanged) false else tab.forwardToStartPage,
+                            isSleeping = false,
+                            lastActiveAt = System.currentTimeMillis()
                         )
                     } else tab
                 }

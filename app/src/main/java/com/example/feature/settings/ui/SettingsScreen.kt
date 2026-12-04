@@ -7,20 +7,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DesktopWindows
@@ -35,7 +31,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.UnfoldLess
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -47,13 +42,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.BuildConfig
 import com.example.R
 import com.example.core.common.SearchEngine
 import com.example.core.ui.components.OrbitPrimaryButton
@@ -69,6 +62,7 @@ import com.example.feature.browser.ui.RecentWallpapersSection
 import com.example.feature.browser.ui.SetWallpaperUrlDialog
 import com.example.feature.browser.ui.WallpaperAdjustDialog
 import com.example.feature.browser.ui.WallpaperAdjustInput
+import com.example.feature.browser.webview.PoolMemoryStats
 import com.example.feature.settings.viewmodel.SettingsViewModel
 
 @Composable
@@ -78,6 +72,11 @@ fun SettingsScreen(
     onOpenShield: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenPasswords: () -> Unit,
+    memoryStats: PoolMemoryStats = PoolMemoryStats(),
+    liveTabsCount: Int = 1,
+    sleepingTabsCount: Int = 0,
+    awakeBackgroundTabsCount: Int = 0,
+    onSleepBackgroundTabsNow: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
@@ -393,6 +392,22 @@ fun SettingsScreen(
             }
 
             item {
+                OrbitSectionHeader(title = stringResource(R.string.settings_memory_section))
+            }
+            item {
+                MemorySaverSettingsSection(
+                    preferences = prefs,
+                    memoryStats = memoryStats,
+                    liveTabsCount = liveTabsCount,
+                    sleepingTabsCount = sleepingTabsCount,
+                    awakeBackgroundTabsCount = awakeBackgroundTabsCount,
+                    onRamSaverEnabledChange = viewModel::setRamSaverEnabled,
+                    onRamSaverLevelChange = viewModel::setRamSaverLevel,
+                    onSleepBackgroundTabsNow = onSleepBackgroundTabsNow
+                )
+            }
+
+            item {
                 OrbitSectionHeader(title = stringResource(R.string.settings_notifications))
             }
             item {
@@ -449,73 +464,10 @@ fun SettingsScreen(
             }
 
             item {
-                OrbitSectionHeader(title = "Crash Diagnostics (Local Privacy-First)")
-            }
-            item {
-                OrbitSurfaceCard {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(OrbitSpacing.md),
-                        verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.BugReport,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Recorded Crash Logs: ${crashDiagnostics.logCount}",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
-                        Text(
-                            text = crashDiagnostics.latestSummary ?: "None",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (crashDiagnostics.logCount > 0) {
-                            OrbitSecondaryButton(
-                                text = "Clear Local Crash Logs",
-                                isDestructive = true,
-                                onClick = viewModel::clearCrashLogs,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_clear_crash_logs_button")
-                            )
-                        }
-                    }
-                }
-            }
-
-            item {
-                OrbitSectionHeader(title = "About Orbit")
-            }
-            item {
-                OrbitSurfaceCard {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(OrbitSpacing.md),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Orbit Browser",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.testTag("settings_app_version_text")
-                            )
-                        }
-                    }
-                }
+                SettingsDiagnosticsSection(
+                    crashDiagnostics = crashDiagnostics,
+                    onClearCrashLogs = viewModel::clearCrashLogs
+                )
             }
         }
     }

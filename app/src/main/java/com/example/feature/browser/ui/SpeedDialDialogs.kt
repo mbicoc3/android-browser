@@ -27,10 +27,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.common.OrbitClipboardHelper
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.DEFAULT_SPEED_DIAL_COLLECTIONS
 import com.example.core.ui.components.OrbitDialog
@@ -99,8 +101,13 @@ private fun SpeedDialEditorDialog(
     var selectedCollection by remember(defaultCollectionIndex, collections.size) {
         mutableIntStateOf(defaultCollectionIndex.coerceIn(0, (collections.size - 1).coerceAtLeast(0)))
     }
+    val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
-    val clipboardUrl = clipboardManager.getText()?.text?.trim()?.let(UrlUtils::normalizeShortcutUrl)
+    val hasClipboardText = if (url.isBlank()) {
+        OrbitClipboardHelper.hasClipboardText(context, clipboardManager)
+    } else {
+        false
+    }
     val normalizedUrl = remember(url) { UrlUtils.normalizeShortcutUrl(url) }
     val hasUrlError = url.isNotBlank() && normalizedUrl == null
 
@@ -144,13 +151,17 @@ private fun SpeedDialEditorDialog(
             placeholder = "https://github.com",
             singleLine = true,
             isError = hasUrlError,
-            trailingIcon = if (url.isBlank() && clipboardUrl != null) {
+            trailingIcon = if (url.isBlank() && hasClipboardText) {
                 {
                     IconButton(
                         onClick = {
-                            url = clipboardUrl
-                            if (title.isBlank()) {
-                                title = UrlUtils.extractHost(clipboardUrl).removePrefix("www.")
+                            val rawClip = OrbitClipboardHelper.readClipboardText(context, clipboardManager)
+                            if (rawClip.isNotBlank()) {
+                                val normalized = UrlUtils.normalizeShortcutUrl(rawClip)
+                                url = normalized ?: rawClip
+                                if (normalized != null && title.isBlank()) {
+                                    title = UrlUtils.extractHost(normalized).removePrefix("www.")
+                                }
                             }
                         },
                         modifier = Modifier.testTag("speed_dial_paste_url_button")

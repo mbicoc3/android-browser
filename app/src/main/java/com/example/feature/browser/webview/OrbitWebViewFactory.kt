@@ -7,8 +7,6 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.webkit.CookieManager
-import android.webkit.JsPromptResult
-import android.webkit.JsResult
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -25,71 +23,10 @@ import androidx.webkit.WebViewRenderProcessClient
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
 import com.example.core.webengine.ContentBlockerEngine
-import com.example.core.webengine.WebResourceCategory
-import com.example.feature.browser.model.DirectImageInfo
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
 import com.example.feature.passwords.autofill.WebFormInspector
 import com.example.feature.sandbox.engine.SandboxProfileEngine
 import com.example.feature.sitedata.engine.OrbitSiteDataBridge
-import java.io.ByteArrayInputStream
-import java.net.URI
-
-sealed interface WebJsDialogRequest {
-    val tabId: String
-    val url: String
-    val message: String
-
-    data class Alert(
-        override val tabId: String,
-        override val url: String,
-        override val message: String,
-        val result: JsResult
-    ) : WebJsDialogRequest
-
-    data class Confirm(
-        override val tabId: String,
-        override val url: String,
-        override val message: String,
-        val result: JsResult
-    ) : WebJsDialogRequest
-
-    data class Prompt(
-        override val tabId: String,
-        override val url: String,
-        override val message: String,
-        val defaultValue: String,
-        val result: JsPromptResult
-    ) : WebJsDialogRequest
-}
-
-data class WebChromeUiHandlers(
-    val onShowFileChooser: ((ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams?) -> Boolean)? = null,
-    val onShowCustomView: ((View, WebChromeClient.CustomViewCallback) -> Unit)? = null,
-    val onHideCustomView: (() -> Unit)? = null,
-    val onJsDialog: ((WebJsDialogRequest) -> Unit)? = null
-)
-
-interface WebViewCallbacks {
-    fun onPageStarted(tabId: String, url: String)
-    fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean)
-    fun onProgressChanged(tabId: String, progress: Int)
-    fun onTitleReceived(tabId: String, title: String)
-    fun onTrackerBlocked(tabId: String)
-    fun onDirectImageDetected(tabId: String, imageInfo: DirectImageInfo?)
-    fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?)
-    fun onFindMatchesUpdated(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int)
-    fun onPageFaviconBitmap(tabId: String, pageUrl: String, bitmap: Bitmap) {}
-    fun onPageFaviconUrls(tabId: String, pageUrl: String, iconUrls: List<String>) {}
-    fun onUrlHistoryUpdated(
-        tabId: String,
-        url: String,
-        canGoBack: Boolean,
-        canGoForward: Boolean,
-        isReload: Boolean = false,
-        pageTitle: String? = null
-    ) {}
-    fun onVisualStateReady(tabId: String, url: String?) {}
-}
 
 object OrbitWebViewFactory {
 
@@ -228,7 +165,7 @@ object OrbitWebViewFactory {
                     view: WebView?,
                     url: String?,
                     message: String?,
-                    result: JsResult?
+                    result: android.webkit.JsResult?
                 ): Boolean {
                     val jsResult = result ?: return super.onJsAlert(view, url, message, result)
                     val handler = chromeHandlersProvider?.invoke()?.onJsDialog ?: return false
@@ -247,7 +184,7 @@ object OrbitWebViewFactory {
                     view: WebView?,
                     url: String?,
                     message: String?,
-                    result: JsResult?
+                    result: android.webkit.JsResult?
                 ): Boolean {
                     val jsResult = result ?: return super.onJsConfirm(view, url, message, result)
                     val handler = chromeHandlersProvider?.invoke()?.onJsDialog ?: return false
@@ -267,7 +204,7 @@ object OrbitWebViewFactory {
                     url: String?,
                     message: String?,
                     defaultValue: String?,
-                    result: JsPromptResult?
+                    result: android.webkit.JsPromptResult?
                 ): Boolean {
                     val jsResult = result ?: return super.onJsPrompt(view, url, message, defaultValue, result)
                     val handler = chromeHandlersProvider?.invoke()?.onJsDialog ?: return false
@@ -351,9 +288,9 @@ object OrbitWebViewFactory {
                     }
                     val reqUrl = request.url?.toString() ?: return super.shouldInterceptRequest(view, request)
                     val docHost = currentDocumentHost ?: request.requestHeaders["Referer"]?.let { ref ->
-                        runCatching { URI(ref).host?.lowercase() }.getOrNull()
+                        WebViewRequestHelper.extractHostLower(ref)
                     }
-                    val category = classifyResource(reqUrl, request.requestHeaders)
+                    val category = WebViewRequestHelper.classifyResource(reqUrl, request.requestHeaders)
                     val decision = contentBlocker.evaluateRequest(
                         requestUrl = reqUrl,
                         documentHost = docHost,
@@ -361,18 +298,14 @@ object OrbitWebViewFactory {
                     )
                     if (decision.shouldBlock) {
                         callbacks.onTrackerBlocked(tabId)
-                        return WebResourceResponse(
-                            "text/plain",
-                            "utf-8",
-                            ByteArrayInputStream(ByteArray(0))
-                        )
+                        return WebViewRequestHelper.emptyBlockedResponse()
                     }
                     return super.shouldInterceptRequest(view, request)
                 }
 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     if (!url.isNullOrBlank()) {
-                        currentDocumentHost = runCatching { URI(url).host?.lowercase() }.getOrNull()
+                        currentDocumentHost = WebViewRequestHelper.extractHostLower(url)
                         passwordCoordinator?.onPageNavigated(tabId, url)
                         callbacks.onPageStarted(tabId, url)
                     }
@@ -381,7 +314,7 @@ object OrbitWebViewFactory {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     val resolvedUrl = url ?: view?.url.orEmpty()
                     val resolvedTitle = view?.title?.takeIf { it.isNotBlank() } ?: resolvedUrl
-                    val host = runCatching { URI(resolvedUrl).host?.lowercase() }.getOrNull()
+                    val host = WebViewRequestHelper.extractHostLower(resolvedUrl)
                     currentDocumentHost = host
 
                     val currentPreferences = preferencesProvider()
@@ -393,7 +326,7 @@ object OrbitWebViewFactory {
                     ) {
                         val css = contentBlocker.cosmeticCssForHost(host)
                         if (!css.isNullOrBlank()) {
-                            view.evaluateJavascript(buildCosmeticInjectScript(css), null)
+                            view.evaluateJavascript(WebViewRequestHelper.buildCosmeticInjectScript(css), null)
                         }
                     }
 
@@ -489,44 +422,6 @@ object OrbitWebViewFactory {
                 )
             }
         }
-    }
-
-    private fun classifyResource(url: String, headers: Map<String, String>?): WebResourceCategory {
-        val accept = headers?.entries
-            ?.firstOrNull { it.key.equals("Accept", ignoreCase = true) }
-            ?.value?.lowercase()
-            .orEmpty()
-        val pathLower = url.substringBefore('?').lowercase()
-        return when {
-            pathLower.endsWith(".js") || accept.contains("javascript") -> WebResourceCategory.SCRIPT
-            pathLower.endsWith(".css") || accept.contains("text/css") -> WebResourceCategory.STYLESHEET
-            pathLower.endsWith(".png") || pathLower.endsWith(".jpg") || pathLower.endsWith(".jpeg") ||
-                pathLower.endsWith(".webp") || pathLower.endsWith(".gif") || accept.startsWith("image/") ->
-                WebResourceCategory.IMAGE
-            accept.contains("application/json") -> WebResourceCategory.XHR_FETCH
-            else -> WebResourceCategory.OTHER
-        }
-    }
-
-    private fun buildCosmeticInjectScript(css: String): String {
-        val escaped = css
-            .replace("\\", "\\\\")
-            .replace("'", "\\'")
-            .replace("\n", " ")
-        return """
-            (function(){
-              try{
-                var id='__orbit_cosmetic';
-                var el=document.getElementById(id);
-                if(!el){
-                  el=document.createElement('style');
-                  el.id=id;
-                  (document.head||document.documentElement).appendChild(el);
-                }
-                el.textContent='$escaped';
-              }catch(e){}
-            })();
-        """.trimIndent()
     }
 
     @SuppressLint("SetJavaScriptEnabled")

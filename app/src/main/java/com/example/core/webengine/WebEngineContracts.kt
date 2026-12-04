@@ -51,5 +51,9 @@ interface WebEngineSession {
     fun clearMatches()
     fun evaluateScript(script: String, onResult: ((String?) -> Unit)? = null)
     fun clearHttpCache()
+    fun pauseSession()
+    fun resumeSession()
+    fun saveSessionState(outState: android.os.Bundle): Boolean
+    fun restoreSessionState(inState: android.os.Bundle): Boolean
     fun destroySession()
 }

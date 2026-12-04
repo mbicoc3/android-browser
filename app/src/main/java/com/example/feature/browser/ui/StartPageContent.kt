@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.core.common.OrbitClipboardHelper
 import com.example.core.common.SearchEngine
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.AppThemeMode
@@ -61,6 +63,7 @@ import com.example.core.datastore.StartBackgroundMode
 import com.example.core.navigation.BrowserRoutes
 import com.example.core.ui.theme.OrbitDarkOutline
 import com.example.core.ui.theme.OrbitDarkSolidStartBg
+import com.example.core.ui.theme.OrbitIncognitoSurface
 import com.example.core.ui.theme.OrbitLightDotInactive
 import com.example.core.ui.theme.OrbitLightOutline
 import com.example.core.ui.theme.OrbitLightPrimary
@@ -126,10 +129,19 @@ fun StartPageContent(
     val pagerState = rememberPagerState(pageCount = { normalizedCollections.size })
     val coroutineScope = rememberCoroutineScope()
 
+    val context = LocalContext.current
     val isDarkTheme = isOrbitDarkTheme(themeMode)
-    val isLightSolidSurface = backgroundMode == StartBackgroundMode.SOLID && !isDarkTheme
+    val isLightSolidSurface = backgroundMode == StartBackgroundMode.SOLID && !isDarkTheme && !isIncognito
     val clipboardManager = LocalClipboardManager.current
     val focusManager = LocalFocusManager.current
+    val isEmptyText = omniboxText.isEmpty()
+    val hasClipboardText = remember(isOmniboxFocused, isEmptyText) {
+        if (isOmniboxFocused && isEmptyText) {
+            OrbitClipboardHelper.hasClipboardText(context, clipboardManager)
+        } else {
+            false
+        }
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -151,7 +163,11 @@ fun StartPageContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        if (isDarkTheme) OrbitDarkSolidStartBg else OrbitLightSolidStartBg
+                        when {
+                            isIncognito -> OrbitIncognitoSurface
+                            isDarkTheme -> OrbitDarkSolidStartBg
+                            else -> OrbitLightSolidStartBg
+                        }
                     )
             )
         } else {
@@ -183,6 +199,13 @@ fun StartPageContent(
                         )
                     )
             )
+            if (isIncognito) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(OrbitIncognitoSurface.copy(alpha = 0.28f))
+                )
+            }
         }
 
         Column(
@@ -231,7 +254,7 @@ fun StartPageContent(
                     onSubmit = { onSubmitSearch(omniboxText) },
                     onEngineIconClick = onCycleSearchEngine,
                     onPasteAndGo = {
-                        val clip = clipboardManager.getText()?.text?.trim().orEmpty()
+                        val clip = OrbitClipboardHelper.readClipboardText(context, clipboardManager)
                         if (clip.isNotBlank()) {
                             onSubmitSearch(clip)
                         } else {
@@ -240,8 +263,7 @@ fun StartPageContent(
                     }
                 )
 
-                val hasClipboardForPanel = clipboardManager.getText()?.text?.trim()?.isNotBlank() == true
-                if (isOmniboxFocused && (omniboxText.isNotBlank() || suggestions.isNotEmpty() || localMatches.isNotEmpty() || hasClipboardForPanel)) {
+                if (isOmniboxFocused && (omniboxText.isNotBlank() || suggestions.isNotEmpty() || localMatches.isNotEmpty() || hasClipboardText)) {
                     Spacer(modifier = Modifier.height(OrbitSpacing.sm))
                     val suggestionBorder = if (isDarkTheme) OrbitDarkOutline else OrbitLightOutline
                     Surface(
@@ -268,7 +290,7 @@ fun StartPageContent(
 
                 Spacer(modifier = Modifier.height(OrbitSpacing.lg))
 
-                val groupedShortcuts = remember(speedDialItems) {
+                val groupedShortcuts = remember(speedDialItems, normalizedCollections) {
                     (0 until normalizedCollections.size).map { colIdx ->
                         speedDialItems.filter { it.collectionIndex == colIdx }
                     }
@@ -323,7 +345,7 @@ fun StartPageContent(
                                             modifier = Modifier.weight(1f)
                                         )
                                         is GridSlot.AddButton -> AddShortcutTile(
-                                            isDarkTheme = isDarkTheme,
+                                            isDarkTheme = isDarkTheme || isIncognito,
                                             isLightSolidSurface = isLightSolidSurface,
                                             onClick = {
                                                 addTargetCollection = pageIndex

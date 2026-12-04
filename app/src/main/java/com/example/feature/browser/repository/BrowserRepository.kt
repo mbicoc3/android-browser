@@ -20,14 +20,18 @@ import com.example.core.network.FaviconHtmlParser
 import com.example.core.network.SearchSuggestionApi
 import com.example.feature.bookmarks.repository.BookmarkRepository
 import com.example.feature.browser.model.BrowserTabModel
+import com.example.feature.browser.model.OmniboxLocalMatch
 import com.example.feature.browser.model.SpeedDialShortcut
 import com.example.feature.browser.model.TabGroupModel
 import com.example.feature.downloads.repository.DownloadRepository
 import com.example.feature.history.repository.HistoryRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
@@ -73,7 +77,7 @@ class BrowserRepository(
                     collectionIndex = entity.collectionIndex.coerceIn(0, 3)
                 )
             }
-        }
+        }.flowOn(Dispatchers.IO)
 
     suspend fun ensureDefaultSpeedDial() {
         if (speedDialDao.count() == 0) {
@@ -490,48 +494,47 @@ class BrowserRepository(
         downloadRepository.enqueueDownload(url, fileName, isPrivateTab = isPrivateTab)
     }
 
-    suspend fun searchLocalMatches(query: String): List<com.example.feature.browser.model.OmniboxLocalMatch> {
+    suspend fun searchLocalMatches(query: String): List<OmniboxLocalMatch> = coroutineScope {
         val trimmed = query.trim()
-        if (trimmed.length < 2 || trimmed.startsWith("/")) return emptyList()
+        if (trimmed.length < 2 || trimmed.startsWith("/")) return@coroutineScope emptyList()
+        val shortcutsDeferred = async(Dispatchers.IO) {
+            runCatching { speedDialDao.getAllSnapshot() }.getOrDefault(emptyList())
+        }
+        val bookmarksDeferred = async(Dispatchers.IO) {
+            runCatching { bookmarkRepository.searchQuick(trimmed) }.getOrDefault(emptyList())
+        }
+        val historyDeferred = async(Dispatchers.IO) {
+            runCatching { historyRepository.searchQuick(trimmed) }.getOrDefault(emptyList())
+        }
+
         val seenUrls = LinkedHashSet<String>()
-        val results = mutableListOf<com.example.feature.browser.model.OmniboxLocalMatch>()
-
-        runCatching { speedDialDao.getAllSnapshot() }.getOrDefault(emptyList())
-            .filter {
-                it.title.contains(trimmed, ignoreCase = true) ||
-                    it.url.contains(trimmed, ignoreCase = true)
-            }
-            .take(2)
-            .forEach { s ->
-                if (seenUrls.add(s.url)) {
-                    results += com.example.feature.browser.model.OmniboxLocalMatch(
-                        title = s.title.ifBlank { UrlUtils.extractHost(s.url) },
-                        url = s.url,
-                        isBookmark = false,
-                        isShortcut = true
-                    )
-                }
-            }
-
-        runCatching { bookmarkRepository.searchQuick(trimmed) }.getOrDefault(emptyList()).forEach { b ->
-            if (seenUrls.add(b.url) && results.size < 6) {
-                results += com.example.feature.browser.model.OmniboxLocalMatch(
-                    title = b.title.ifBlank { UrlUtils.extractHost(b.url) },
-                    url = b.url,
-                    isBookmark = true
+        val results = ArrayList<OmniboxLocalMatch>(6)
+        for (s in shortcutsDeferred.await()) {
+            if (results.size >= 2) break
+            if ((s.title.contains(trimmed, ignoreCase = true) || s.url.contains(trimmed, ignoreCase = true)) &&
+                seenUrls.add(s.url)
+            ) {
+                results += OmniboxLocalMatch(
+                    title = s.title.ifBlank { UrlUtils.extractHost(s.url) },
+                    url = s.url,
+                    isBookmark = false,
+                    isShortcut = true
                 )
             }
         }
-        runCatching { historyRepository.searchQuick(trimmed) }.getOrDefault(emptyList()).forEach { h ->
-            if (seenUrls.add(h.url) && results.size < 6) {
-                results += com.example.feature.browser.model.OmniboxLocalMatch(
-                    title = h.title.ifBlank { UrlUtils.extractHost(h.url) },
-                    url = h.url,
-                    isBookmark = false
-                )
+        for (b in bookmarksDeferred.await()) {
+            if (results.size >= 6) break
+            if (seenUrls.add(b.url)) {
+                results += OmniboxLocalMatch(title = b.title.ifBlank { UrlUtils.extractHost(b.url) }, url = b.url, isBookmark = true)
             }
         }
-        return results.take(6)
+        for (h in historyDeferred.await()) {
+            if (results.size >= 6) break
+            if (seenUrls.add(h.url)) {
+                results += OmniboxLocalMatch(title = h.title.ifBlank { UrlUtils.extractHost(h.url) }, url = h.url, isBookmark = false)
+            }
+        }
+        results
     }
 
     suspend fun fetchSearchSuggestions(query: String): List<String> {

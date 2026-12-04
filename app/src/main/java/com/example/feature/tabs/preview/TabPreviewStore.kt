@@ -126,6 +126,17 @@ class TabPreviewStore {
         }
     }
 
+    fun trimMemory(aggressive: Boolean) {
+        if (aggressive) {
+            clear()
+        } else {
+            cache.trimToSize(maxCacheKb / 2)
+            _revision.value = _revision.value + 1L
+        }
+    }
+
+    fun approximateSizeKb(): Int = cache.size()
+
     fun clear() {
         cache.evictAll()
         lastCapturedMs.clear()

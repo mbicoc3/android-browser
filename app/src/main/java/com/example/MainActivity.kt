@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.example.app.OrbitNavHost
 import com.example.core.ui.theme.OrbitBrowserTheme
+import com.example.feature.browser.model.WebCommand
 import com.example.feature.browser.viewmodel.BrowserViewModel
 import com.example.feature.browser.webview.OrbitWebViewPool
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +59,32 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            LaunchedEffect(browserViewModel) {
+                browserViewModel.webCommands.collect { command ->
+                    if (command is WebCommand.HibernateTab) {
+                        val capture = browserViewModel.uiState.value.preferences.tabPreviewEnabled
+                        webViewPool.hibernateTab(command.tabId, capturePreview = capture)
+                    }
+                }
+            }
+
+            LaunchedEffect(
+                uiState.activeTabId,
+                uiState.tabs.size,
+                uiState.preferences.ramSaverEnabled,
+                uiState.preferences.ramSaverLevel
+            ) {
+                webViewPool.onActiveTabChanged(uiState.activeTabId)
+                val evictedIds = webViewPool.enforcePoolLimit(
+                    activeTabId = uiState.activeTabId,
+                    tabs = uiState.tabs,
+                    preferences = uiState.preferences
+                )
+                if (evictedIds.isNotEmpty()) {
+                    browserViewModel.markTabsSleeping(evictedIds)
+                }
+            }
+
             OrbitBrowserTheme(
                 themeMode = uiState.preferences.themeMode,
                 isIncognito = isIncognito
@@ -71,6 +98,13 @@ class MainActivity : FragmentActivity() {
                     externalOpenRequestId = externalOpenRequestId
                 )
             }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::browserViewModel.isInitialized) {
+            webViewPool.onAppForegrounded(browserViewModel.uiState.value.activeTabId)
         }
     }
 
@@ -92,8 +126,20 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        val activeId = if (::browserViewModel.isInitialized) {
+            browserViewModel.uiState.value.activeTabId
+        } else null
+        val hibernatedIds = webViewPool.onTrimMemory(level = level, activeTabId = activeId)
+        if (hibernatedIds.isNotEmpty() && ::browserViewModel.isInitialized) {
+            browserViewModel.markTabsSleeping(hibernatedIds)
+        }
+    }
+
     override fun onStop() {
         super.onStop()
+        webViewPool.onAppBackgrounded()
         if (!isChangingConfigurations) {
             (application as OrbitApplication).container.localVaultRepository.onAppBackgrounded()
         }

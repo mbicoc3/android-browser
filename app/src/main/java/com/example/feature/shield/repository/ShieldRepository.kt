@@ -207,40 +207,50 @@ class ShieldRepository(
     private suspend fun syncSingleList(list: FilterListEntity): Boolean {
         return runCatching {
             val responseBody = filterListApi.downloadFilterList(list.sourceUrl)
-            val keptLines = ArrayList<String>(4096)
+            val tempFile = File(listsDir, "${list.id}.txt.tmp")
+            val targetFile = File(listsDir, "${list.id}.txt")
             var networkCount = 0
             var cosmeticCount = 0
-            responseBody.byteStream().bufferedReader().useLines { sequence ->
-                for (raw in sequence) {
-                    val line = raw.trim()
-                    if (line.isEmpty() ||
-                        line.startsWith("!") ||
-                        line.startsWith("[Adblock", ignoreCase = true) ||
-                        line.startsWith("# ") ||
-                        line == "#"
-                    ) {
-                        continue
-                    }
-                    if (line.contains("#?#") || line.contains("#$#") || line.contains("+js(")) {
-                        continue
-                    }
-                    if (line.contains("##")) {
-                        if (cosmeticCount < MAX_COSMETIC_RULES_PER_LIST) {
-                            keptLines.add(line)
-                            cosmeticCount++
+            var totalWritten = 0
+            tempFile.bufferedWriter().use { writer ->
+                responseBody.byteStream().bufferedReader().useLines { sequence ->
+                    for (raw in sequence) {
+                        val line = raw.trim()
+                        if (line.isEmpty() ||
+                            line.startsWith("!") ||
+                            line.startsWith("[Adblock", ignoreCase = true) ||
+                            line.startsWith("# ") ||
+                            line == "#"
+                        ) {
+                            continue
                         }
-                    } else if (networkCount < MAX_NETWORK_RULES_PER_LIST) {
-                        keptLines.add(line)
-                        networkCount++
-                    }
-                    if (keptLines.size >= MAX_NETWORK_RULES_PER_LIST + MAX_COSMETIC_RULES_PER_LIST) {
-                        break
+                        if (line.contains("#?#") || line.contains("#$#") || line.contains("+js(")) {
+                            continue
+                        }
+                        if (line.contains("##")) {
+                            if (cosmeticCount < MAX_COSMETIC_RULES_PER_LIST) {
+                                writer.write(line)
+                                writer.newLine()
+                                cosmeticCount++
+                                totalWritten++
+                            }
+                        } else if (networkCount < MAX_NETWORK_RULES_PER_LIST) {
+                            writer.write(line)
+                            writer.newLine()
+                            networkCount++
+                            totalWritten++
+                        }
+                        if (totalWritten >= MAX_NETWORK_RULES_PER_LIST + MAX_COSMETIC_RULES_PER_LIST) {
+                            break
+                        }
                     }
                 }
             }
-            if (keptLines.isNotEmpty()) {
-                val targetFile = File(listsDir, "${list.id}.txt")
-                targetFile.writeText(keptLines.joinToString("\n"))
+            if (totalWritten > 0) {
+                if (!tempFile.renameTo(targetFile)) {
+                    if (targetFile.exists()) targetFile.delete()
+                    tempFile.renameTo(targetFile)
+                }
                 filterListDao.updateSyncStats(
                     id = list.id,
                     ruleCount = networkCount,
@@ -249,6 +259,7 @@ class ShieldRepository(
                 )
                 true
             } else {
+                tempFile.delete()
                 false
             }
         }.getOrDefault(false)
@@ -256,6 +267,22 @@ class ShieldRepository(
 
     private suspend fun rebuildCompiledEngine() {
         val enabledLists = filterListDao.getEnabledSnapshot()
+        val customRules = filterRuleDao.getEnabledSnapshot().map { it.rawRule }
+
+        if (filterEngine.isCompiledWithDefaultSeedsOnly() &&
+            customRules.isEmpty() &&
+            enabledLists.map { it.id } == DEFAULT_ENABLED_LIST_IDS
+        ) {
+            val anyCached = enabledLists.any { list ->
+                val f = File(listsDir, "${list.id}.txt")
+                f.isFile && f.length() > 0L
+            }
+            if (!anyCached) {
+                _engineStats.value = filterEngine.getStats()
+                return
+            }
+        }
+
         val listSources = enabledLists.map { list ->
             val cachedFile = File(listsDir, "${list.id}.txt")
             val rules = if (cachedFile.isFile && cachedFile.length() > 0L) {
@@ -265,7 +292,6 @@ class ShieldRepository(
             }
             list.name to rules
         }
-        val customRules = filterRuleDao.getEnabledSnapshot().map { it.rawRule }
         filterEngine.reloadRules(listSources, customRules)
         _engineStats.value = filterEngine.getStats()
     }
@@ -273,5 +299,8 @@ class ShieldRepository(
     companion object {
         private const val MAX_NETWORK_RULES_PER_LIST = 25_000
         private const val MAX_COSMETIC_RULES_PER_LIST = 5_000
+        private val DEFAULT_ENABLED_LIST_IDS = BuiltInFilterRules.defaultFilterLists(0L)
+            .filter { it.enabled }
+            .map { it.id }
     }
 }

@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.common.OrbitClipboardHelper
 import com.example.core.common.SearchEngine
 import com.example.core.common.UrlUtils
 import com.example.core.ui.components.OrbitSegmentPill
@@ -88,9 +90,9 @@ fun OmniboxMultiPurposePanel(
     modifier: Modifier = Modifier,
     maxPanelHeight: Dp = 420.dp
 ) {
+    val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
-    val clipboardText = clipboardManager.getText()?.text?.trim().orEmpty()
-    val clipboardIsUrl = remember(clipboardText) { UrlUtils.looksLikeDirectUrl(clipboardText) }
+    val hasClipboardText = OrbitClipboardHelper.hasClipboardText(context, clipboardManager)
     val trimmedQuery = query.trim()
     val queryIsDirectUrl = remember(trimmedQuery) { UrlUtils.looksLikeDirectUrl(trimmedQuery) }
 
@@ -181,9 +183,13 @@ fun OmniboxMultiPurposePanel(
         QuickActionChipStrip(
             isStartPage = isStartPage,
             isDesktopMode = isDesktopMode,
-            hasClipboard = clipboardText.isNotBlank(),
-            clipboardIsUrl = clipboardIsUrl,
-            onPasteAndGo = { callbacks.onPasteAndGo(clipboardText) },
+            hasClipboard = hasClipboardText,
+            onPasteAndGo = {
+                val clip = OrbitClipboardHelper.readClipboardText(context, clipboardManager)
+                if (clip.isNotBlank()) {
+                    callbacks.onPasteAndGo(clip)
+                }
+            },
             onShowCommands = { callbacks.onFillOmniboxText("/") },
             callbacks = callbacks
         )

@@ -4,7 +4,6 @@ import com.example.core.webengine.BlockDecision
 import com.example.core.webengine.ContentBlockerEngine
 import com.example.core.webengine.WebResourceCategory
 import com.example.feature.shield.model.ShieldEngineStats
-import java.net.URI
 
 private data class NetworkMatcherEntry(
     val rawRule: String,
@@ -40,9 +39,19 @@ private data class CompiledShieldSnapshot(
 /**
  * High-speed ABP / EasyPrivacy / AdGuard rule & CSS cosmetic filter engine.
  * Compiles rules into an immutable domain map snapshot for O(label-depth) sub-resource lookups
- * on WebView's background IO thread, with optional native `adblock-rust` JNI delegation.
+ * on WebView's background IO thread, with bounded cosmetic CSS caching and optional native JNI delegation.
  */
 class OrbitFilterEngine : ContentBlockerEngine {
+
+    private val cosmeticCacheLock = Any()
+    private val cosmeticCssCache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean {
+            return size > MAX_COSMETIC_CACHE_ENTRIES
+        }
+    }
+
+    @Volatile
+    private var compiledWithDefaultSeedsOnly: Boolean = true
 
     @Volatile
     private var snapshot: CompiledShieldSnapshot = compileSources(
@@ -52,18 +61,28 @@ class OrbitFilterEngine : ContentBlockerEngine {
         customRules = emptyList()
     )
 
+    internal fun isCompiledWithDefaultSeedsOnly(): Boolean = compiledWithDefaultSeedsOnly
+
     fun reloadRules(
         sources: List<Pair<String, List<String>>>,
         customRules: List<String>
     ) {
         val compiled = compileSources(sources, customRules)
-        val combinedRaw = buildString {
-            sources.forEach { (_, lines) ->
-                lines.take(MAX_NATIVE_RULES_PER_LIST).forEach { appendLine(it) }
+        val nativeActive = if (NativeAdblockBridge.isAvailable()) {
+            val combinedRaw = buildString {
+                sources.forEach { (_, lines) ->
+                    lines.take(MAX_NATIVE_RULES_PER_LIST).forEach { appendLine(it) }
+                }
+                customRules.forEach { appendLine(it) }
             }
-            customRules.forEach { appendLine(it) }
+            NativeAdblockBridge.rebuildEngine(combinedRaw)
+        } else {
+            false
         }
-        val nativeActive = NativeAdblockBridge.rebuildEngine(combinedRaw)
+        synchronized(cosmeticCacheLock) {
+            cosmeticCssCache.clear()
+        }
+        compiledWithDefaultSeedsOnly = false
         snapshot = compiled.copy(nativeRustActive = nativeActive)
     }
 
@@ -107,8 +126,8 @@ class OrbitFilterEngine : ContentBlockerEngine {
             }
         }
 
-        val requestHost = extractHostLower(requestUrl) ?: return BlockDecision(shouldBlock = false)
-        val normalizedDocHost = documentHost?.lowercase()?.removePrefix("www.")
+        val requestHost = parseHostLower(requestUrl) ?: return BlockDecision(shouldBlock = false)
+        val normalizedDocHost = normalizeHost(documentHost)
         val isThirdParty = normalizedDocHost != null &&
             baseDomain(requestHost) != baseDomain(normalizedDocHost)
 
@@ -132,15 +151,16 @@ class OrbitFilterEngine : ContentBlockerEngine {
 
         if (current.blockPathRules.isNotEmpty()) {
             val lowerUrl = requestUrl.lowercase()
-            val pathMatch = current.blockPathRules.firstOrNull { rule ->
-                (!rule.thirdPartyOnly || isThirdParty) && lowerUrl.contains(rule.patternLower)
-            }
-            if (pathMatch != null) {
-                return BlockDecision(
-                    shouldBlock = true,
-                    matchedRule = pathMatch.rawRule,
-                    listSource = pathMatch.listSource
-                )
+            val rules = current.blockPathRules
+            for (i in 0 until rules.size) {
+                val rule = rules[i]
+                if ((!rule.thirdPartyOnly || isThirdParty) && lowerUrl.contains(rule.patternLower)) {
+                    return BlockDecision(
+                        shouldBlock = true,
+                        matchedRule = rule.rawRule,
+                        listSource = rule.listSource
+                    )
+                }
             }
         }
 
@@ -148,31 +168,55 @@ class OrbitFilterEngine : ContentBlockerEngine {
     }
 
     override fun cosmeticCssForHost(host: String?): String? {
-        val normalizedHost = host?.lowercase()?.trim()?.removePrefix("www.") ?: return null
-        if (normalizedHost.isBlank()) return null
+        val normalizedHost = normalizeHost(host) ?: return null
 
         val current = snapshot
         if (current.nativeRustActive) {
             NativeAdblockBridge.cosmeticCssForUrl("https://$normalizedHost/")?.let { return it }
         }
 
-        val selectors = linkedSetOf<String>()
+        synchronized(cosmeticCacheLock) {
+            val cached = cosmeticCssCache[normalizedHost]
+            if (cached != null) {
+                return cached.ifEmpty { null }
+            }
+        }
+
+        val selectors = LinkedHashSet<String>()
         current.globalCosmeticSelectors.forEach { entry ->
             if (!isHostExcluded(normalizedHost, entry.excludedHosts)) {
                 selectors.add(entry.selector)
             }
         }
-        hostChain(normalizedHost).forEach { candidateHost ->
+        visitHostChain(normalizedHost) { candidateHost ->
             current.hostCosmeticSelectors[candidateHost]?.forEach { entry ->
                 if (!isHostExcluded(normalizedHost, entry.excludedHosts)) {
                     selectors.add(entry.selector)
                 }
             }
+            false
         }
-        if (selectors.isEmpty()) return null
-        val capped = selectors.take(MAX_SELECTORS_PER_PAGE)
-        return capped.joinToString(separator = ", ") +
-            " { display: none !important; visibility: hidden !important; }"
+        val builtCss = if (selectors.isEmpty()) {
+            ""
+        } else {
+            val sb = StringBuilder(selectors.size * 24)
+            var count = 0
+            for (sel in selectors) {
+                if (count >= MAX_SELECTORS_PER_PAGE) break
+                if (count > 0) sb.append(", ")
+                sb.append(sel)
+                count++
+            }
+            sb.append(" { display: none !important; visibility: hidden !important; }")
+            sb.toString()
+        }
+
+        synchronized(cosmeticCacheLock) {
+            if (snapshot === current) {
+                cosmeticCssCache[normalizedHost] = builtCss
+            }
+        }
+        return builtCss.ifEmpty { null }
     }
 
     private fun findMatchingDomain(
@@ -182,18 +226,50 @@ class OrbitFilterEngine : ContentBlockerEngine {
         category: WebResourceCategory
     ): NetworkMatcherEntry? {
         if (table.isEmpty()) return null
-        for (candidate in hostChain(host)) {
-            val match = table[candidate] ?: continue
-            if (match.thirdPartyOnly && !isThirdParty) continue
-            if (match.requiredCategory != null && match.requiredCategory != category) continue
-            return match
+        var matched: NetworkMatcherEntry? = null
+        visitHostChain(host) { candidate ->
+            val entry = table[candidate]
+            if (entry != null &&
+                (!entry.thirdPartyOnly || isThirdParty) &&
+                (entry.requiredCategory == null || entry.requiredCategory == category)
+            ) {
+                matched = entry
+                true
+            } else {
+                false
+            }
         }
-        return null
+        return matched
     }
 
     private fun isHostExcluded(host: String, excludedHosts: Set<String>): Boolean {
         if (excludedHosts.isEmpty()) return false
-        return hostChain(host).any { it in excludedHosts }
+        var excluded = false
+        visitHostChain(host) { candidate ->
+            if (candidate in excludedHosts) {
+                excluded = true
+                true
+            } else {
+                false
+            }
+        }
+        return excluded
+    }
+
+    private inline fun visitHostChain(host: String, visitor: (String) -> Boolean) {
+        val firstDot = host.indexOf('.')
+        if (firstDot < 0) {
+            visitor(host)
+            return
+        }
+        if (visitor(host)) return
+        var offset = firstDot + 1
+        while (offset < host.length) {
+            val nextDot = host.indexOf('.', offset)
+            if (nextDot < 0) break
+            if (visitor(host.substring(offset))) return
+            offset = nextDot + 1
+        }
     }
 
     private fun compileSources(
@@ -207,18 +283,18 @@ class OrbitFilterEngine : ContentBlockerEngine {
         val hostCosmetic = HashMap<String, MutableList<CosmeticSelectorEntry>>()
 
         fun ingest(sourceName: String, lines: List<String>) {
-            lines.forEach { rawLine ->
-                val line = rawLine.trim()
+            for (i in 0 until lines.size) {
+                val line = lines[i].trim()
                 if (line.isEmpty() ||
-                    line.startsWith("!") ||
+                    line[0] == '!' ||
                     line.startsWith("[Adblock", ignoreCase = true) ||
                     line.startsWith("# ") ||
                     line == "#"
                 ) {
-                    return@forEach
+                    continue
                 }
                 if (line.contains("#?#") || line.contains("#$#") || line.contains("#@#") || line.contains("+js(")) {
-                    return@forEach
+                    continue
                 }
                 val cosmeticIdx = line.indexOf("##")
                 if (cosmeticIdx >= 0) {
@@ -227,17 +303,33 @@ class OrbitFilterEngine : ContentBlockerEngine {
                     if (isSafeCssSelector(selector)) {
                         parseCosmeticRule(domainPart, selector, globalCosmetic, hostCosmetic)
                     }
-                    return@forEach
+                    continue
                 }
 
                 val isException = line.startsWith("@@")
-                val body = if (isException) line.removePrefix("@@") else line
-                val dollarIdx = body.indexOf('$')
-                val patternPart = if (dollarIdx >= 0) body.substring(0, dollarIdx).trim() else body.trim()
-                val optionsPart = if (dollarIdx >= 0) body.substring(dollarIdx + 1).lowercase() else ""
+                val bodyStart = if (isException) 2 else 0
+                val dollarIdx = line.indexOf('$', bodyStart)
+                val patternPart = (if (dollarIdx >= 0) line.substring(bodyStart, dollarIdx) else line.substring(bodyStart)).trim()
 
-                val thirdPartyOnly = optionsPart.split(',').any { it.trim() == "third-party" || it.trim() == "3p" }
-                val categoryHint = parseCategoryHint(optionsPart)
+                var thirdPartyOnly = false
+                var categoryHint: WebResourceCategory? = null
+                if (dollarIdx >= 0 && dollarIdx + 1 < line.length) {
+                    var optStart = dollarIdx + 1
+                    while (optStart <= line.length) {
+                        val comma = line.indexOf(',', optStart)
+                        val optEnd = if (comma >= 0) comma else line.length
+                        val token = line.substring(optStart, optEnd).trim().lowercase()
+                        when (token) {
+                            "third-party", "3p" -> thirdPartyOnly = true
+                            "script" -> if (categoryHint == null) categoryHint = WebResourceCategory.SCRIPT
+                            "image" -> if (categoryHint == null) categoryHint = WebResourceCategory.IMAGE
+                            "stylesheet" -> if (categoryHint == null) categoryHint = WebResourceCategory.STYLESHEET
+                            "xmlhttprequest", "xhr" -> if (categoryHint == null) categoryHint = WebResourceCategory.XHR_FETCH
+                        }
+                        if (comma < 0) break
+                        optStart = comma + 1
+                    }
+                }
 
                 val domainCandidate = extractDomainCandidate(patternPart)
                 if (domainCandidate != null) {
@@ -274,13 +366,18 @@ class OrbitFilterEngine : ContentBlockerEngine {
         }
 
         val totalCosmetic = globalCosmetic.size + hostCosmetic.values.sumOf { it.size }
+        val cappedPaths = if (blockPaths.size > MAX_PATH_FALLBACK_RULES) {
+            blockPaths.subList(0, MAX_PATH_FALLBACK_RULES).toList()
+        } else {
+            blockPaths
+        }
         return CompiledShieldSnapshot(
             blockDomains = blockDomains,
             exceptionDomains = exceptionDomains,
-            blockPathRules = blockPaths.take(MAX_PATH_FALLBACK_RULES),
+            blockPathRules = cappedPaths,
             globalCosmeticSelectors = globalCosmetic,
             hostCosmeticSelectors = hostCosmetic,
-            blockRuleCount = blockDomains.size + blockPaths.size.coerceAtMost(MAX_PATH_FALLBACK_RULES),
+            blockRuleCount = blockDomains.size + cappedPaths.size,
             exceptionRuleCount = exceptionDomains.size,
             cosmeticRuleCount = totalCosmetic,
             nativeRustActive = false
@@ -307,18 +404,6 @@ class OrbitFilterEngine : ContentBlockerEngine {
             included.forEach { domain ->
                 hostCosmetic.getOrPut(domain) { ArrayList() }.add(entry)
             }
-        }
-    }
-
-    private fun parseCategoryHint(options: String): WebResourceCategory? {
-        if (options.isBlank()) return null
-        val parts = options.split(',').map { it.trim() }
-        return when {
-            "script" in parts -> WebResourceCategory.SCRIPT
-            "image" in parts -> WebResourceCategory.IMAGE
-            "stylesheet" in parts -> WebResourceCategory.STYLESHEET
-            "xmlhttprequest" in parts || "xhr" in parts -> WebResourceCategory.XHR_FETCH
-            else -> null
         }
     }
 
@@ -355,23 +440,11 @@ class OrbitFilterEngine : ContentBlockerEngine {
             !selector.contains("</style", ignoreCase = true)
     }
 
-    private fun extractHostLower(url: String): String? = runCatching {
-        URI(url.trim()).host?.lowercase()?.removePrefix("www.")?.takeIf { it.isNotBlank() }
-    }.getOrNull()
-
-    private fun hostChain(host: String): List<String> {
-        val parts = host.split('.')
-        if (parts.size <= 1) return listOf(host)
-        val result = ArrayList<String>(parts.size)
-        for (i in 0 until parts.size - 1) {
-            result.add(parts.subList(i, parts.size).joinToString("."))
-        }
-        return result
-    }
-
-    private fun baseDomain(host: String): String {
-        val parts = host.split('.')
-        return if (parts.size >= 2) parts.takeLast(2).joinToString(".") else host
+    private fun normalizeHost(rawHost: String?): String? {
+        if (rawHost.isNullOrBlank()) return null
+        val lower = rawHost.trim().lowercase()
+        val stripped = if (lower.startsWith("www.")) lower.substring(4) else lower
+        return stripped.takeIf { it.isNotBlank() }
     }
 
     private fun WebResourceCategory.toNativeType(): String = when (this) {
@@ -387,5 +460,65 @@ class OrbitFilterEngine : ContentBlockerEngine {
         private const val MAX_SELECTORS_PER_PAGE = 160
         private const val MAX_PATH_FALLBACK_RULES = 250
         private const val MAX_NATIVE_RULES_PER_LIST = 15_000
+        private const val MAX_COSMETIC_CACHE_ENTRIES = 64
+
+        internal fun parseHostLower(rawUrl: String): String? {
+            var start = 0
+            var end = rawUrl.length
+            while (start < end && rawUrl[start].isWhitespace()) start++
+            while (end > start && rawUrl[end - 1].isWhitespace()) end--
+            if (start >= end) return null
+
+            val schemeSep = rawUrl.indexOf("://", start)
+            if (schemeSep >= 0 && schemeSep < end) {
+                start = schemeSep + 3
+            } else if (start + 1 < end && rawUrl[start] == '/' && rawUrl[start + 1] == '/') {
+                start += 2
+            } else {
+                // Non-network scheme like data:, about:, javascript:, blob:
+                val colonIdx = rawUrl.indexOf(':', start)
+                if (colonIdx in start until end) return null
+            }
+
+            var authEnd = end
+            for (i in start until end) {
+                val c = rawUrl[i]
+                if (c == '/' || c == '?' || c == '#') {
+                    authEnd = i
+                    break
+                }
+            }
+            if (start >= authEnd) return null
+
+            val atIdx = rawUrl.indexOf('@', start)
+            if (atIdx in start until authEnd) {
+                start = atIdx + 1
+            }
+            if (start >= authEnd) return null
+
+            if (rawUrl[start] == '[') {
+                val closeBracket = rawUrl.indexOf(']', start + 1)
+                if (closeBracket !in (start + 1) until authEnd) return null
+                return rawUrl.substring(start + 1, closeBracket).lowercase()
+            }
+
+            val portColon = rawUrl.indexOf(':', start)
+            if (portColon in start until authEnd) {
+                authEnd = portColon
+            }
+            if (start >= authEnd) return null
+
+            var host = rawUrl.substring(start, authEnd).lowercase()
+            if (host.startsWith("www.")) host = host.substring(4)
+            return host.takeIf { it.isNotBlank() }
+        }
+
+        internal fun baseDomain(host: String): String {
+            val lastDot = host.lastIndexOf('.')
+            if (lastDot <= 0) return host
+            val prevDot = host.lastIndexOf('.', lastDot - 1)
+            return if (prevDot >= 0) host.substring(prevDot + 1) else host
+        }
     }
 }
+

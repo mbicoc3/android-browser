@@ -66,8 +66,15 @@ import com.example.core.ui.components.OrbitSheetSecondaryButton
 import com.example.core.ui.components.OrbitSheetSegmentPill
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTopBar
+import com.example.core.ui.theme.OrbitDarkOnSurfaceVariant
+import com.example.core.ui.theme.OrbitDarkOutline
 import com.example.core.ui.theme.OrbitDarkSolidStartBg
+import com.example.core.ui.theme.OrbitDarkSurface
+import com.example.core.ui.theme.OrbitLightOnSurfaceVariant
+import com.example.core.ui.theme.OrbitLightOutline
+import com.example.core.ui.theme.OrbitLightPrimary
 import com.example.core.ui.theme.OrbitLightSolidStartBg
+import com.example.core.ui.theme.OrbitLightSurface
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.core.ui.theme.OrbitWallpaperScrimBottom
 import com.example.core.ui.theme.OrbitWallpaperScrimLow
@@ -368,10 +375,10 @@ private fun StartWallpaperPreviewCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (isDark) Color(0xFF23252A).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.94f),
+                    color = (if (isDark) OrbitDarkSurface else OrbitLightSurface).copy(alpha = 0.94f),
                     border = BorderStroke(
                         0.8.dp,
-                        if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+                        if (isDark) OrbitDarkOutline.copy(alpha = 0.7f) else OrbitLightOutline
                     ),
                     modifier = Modifier
                         .fillMaxWidth(0.76f)
@@ -386,7 +393,7 @@ private fun StartWallpaperPreviewCard(
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = null,
-                            tint = if (isDark) Color.White.copy(alpha = 0.72f) else Color(0xFF5C5F66),
+                            tint = if (isDark) OrbitDarkOnSurfaceVariant else OrbitLightOnSurfaceVariant,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -397,17 +404,29 @@ private fun StartWallpaperPreviewCard(
                         Box(
                             modifier = Modifier
                                 .size(24.dp)
-                                .clip(CircleShape)
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(
                                     if (backgroundMode == StartBackgroundMode.IMAGE || isDark) {
-                                        Color.White.copy(alpha = 0.22f)
+                                        Color.White.copy(alpha = 0.24f)
                                     } else {
-                                        Color.Black.copy(alpha = 0.08f)
+                                        OrbitLightOnSurfaceVariant.copy(alpha = 0.14f)
                                     }
                                 )
                         )
                     }
                 }
+                Box(
+                    modifier = Modifier
+                        .size(width = 16.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (backgroundMode == StartBackgroundMode.IMAGE || isDark) {
+                                Color.White.copy(alpha = 0.78f)
+                            } else {
+                                OrbitLightPrimary
+                            }
+                        )
+                )
             }
         }
     }

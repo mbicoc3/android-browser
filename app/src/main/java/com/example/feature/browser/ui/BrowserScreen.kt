@@ -249,6 +249,7 @@ fun BrowserScreen(
                 is WebCommand.FindAll -> webViewPool.getSessionIfPresent(command.tabId)?.findAllAsync(command.query)
                 is WebCommand.FindNext -> webViewPool.getSessionIfPresent(command.tabId)?.findNext(command.forward)
                 is WebCommand.ClearMatches -> webViewPool.getSessionIfPresent(command.tabId)?.clearMatches()
+                is WebCommand.HibernateTab -> Unit // Handled globally in MainActivity so Tabs & Settings screens work immediately
                 is WebCommand.DestroyTab -> webViewPool.destroyTab(command.tabId)
             }
         }

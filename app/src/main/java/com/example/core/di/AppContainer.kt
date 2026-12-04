@@ -62,8 +62,10 @@ class AppContainer(context: Context) {
     val cryptoManager: KeystoreCryptoManager by lazy { KeystoreCryptoManager() }
     val workManager: WorkManager by lazy { WorkManager.getInstance(appContext) }
 
-    private val okHttpClient by lazy { NetworkClientFactory.createOkHttpClient() }
-    private val moshi by lazy { NetworkClientFactory.createMoshi() }
+    private val okHttpClient: okhttp3.OkHttpClient
+        get() = NetworkClientFactory.sharedOkHttpClient
+    private val moshi: com.squareup.moshi.Moshi
+        get() = NetworkClientFactory.sharedMoshi
     private val suggestionApi by lazy {
         NetworkClientFactory.createSearchSuggestionApi(okHttpClient, moshi)
     }
