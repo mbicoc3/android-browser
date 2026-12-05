@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
@@ -33,6 +34,7 @@ class MainActivity : FragmentActivity() {
     }
     private lateinit var browserViewModel: BrowserViewModel
     private var externalOpenRequestId by mutableIntStateOf(0)
+    private var pendingNavigateRoute by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,7 +99,9 @@ class MainActivity : FragmentActivity() {
                     browserViewModel = browserViewModel,
                     tabsStateProvider = { uiState.tabs to uiState.activeTabId },
                     webViewPool = webViewPool,
-                    externalOpenRequestId = externalOpenRequestId
+                    externalOpenRequestId = externalOpenRequestId,
+                    pendingNavigateRoute = pendingNavigateRoute,
+                    onConsumedNavigateRoute = { pendingNavigateRoute = null }
                 )
             }
         }
@@ -117,6 +121,11 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?, popToBrowser: Boolean) {
+        val route = intent?.getStringExtra(EXTRA_NAVIGATE_ROUTE)
+        if (!route.isNullOrBlank()) {
+            pendingNavigateRoute = route
+            return
+        }
         if (intent?.action == Intent.ACTION_VIEW) {
             val dataUrl = intent.dataString
             if (!dataUrl.isNullOrBlank()) {
@@ -159,5 +168,9 @@ class MainActivity : FragmentActivity() {
         }
         webViewPool.destroyAll()
         super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_NAVIGATE_ROUTE = "orbit_navigate_route"
     }
 }

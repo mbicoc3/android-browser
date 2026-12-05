@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="orbit_autofill_surface">#FFFFFF</color>
+    <color name="orbit_autofill_text_primary">#0F172A</color>
+    <color name="orbit_autofill_text_secondary">#475569</color>
+    <color name="orbit_autofill_accent">#0284C7</color>
+</resources>

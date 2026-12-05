@@ -5,6 +5,13 @@ on:
     branches: [ main, develop ]
   pull_request:
     branches: [ main, develop ]
+  workflow_dispatch:
+    inputs:
+      build_rust_adblock:
+        description: "Compile optional native adblock-rust .so libraries via NDK"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -41,6 +48,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
+
+      - name: Compile Optional Native adblock-rust (.so)
+        if: ${{ github.event.inputs.build_rust_adblock == true || vars.ENABLE_RUST_ADBLOCK_NDK == 'true' }}
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked
+          bash native/adblock-rust/build-android.sh
 
       - name: Prepare Debug Keystore
         run: |
@@ -133,10 +147,12 @@ jobs:
         if: hashFiles('native/adblock-rust/Cargo.toml') != ''
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Cargo Check
+      - name: Cargo Check & Test
         if: hashFiles('native/adblock-rust/Cargo.toml') != ''
         working-directory: native/adblock-rust
-        run: cargo check
+        run: |
+          cargo check
+          cargo test
 
   publish-release:
     name: Publish GitHub Release

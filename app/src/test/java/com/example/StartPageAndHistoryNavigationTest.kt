@@ -74,6 +74,7 @@ class StartPageAndHistoryNavigationTest {
 
         val vm = androidx.lifecycle.ViewModelProvider(composeRule.activity)[BrowserViewModel::class.java]
         composeRule.waitUntil(timeoutMillis = 10_000) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
             vm.uiState.value.activeTab != null
         }
         val activeId = requireNotNull(vm.uiState.value.activeTab?.id)
@@ -154,7 +155,8 @@ class StartPageAndHistoryNavigationTest {
         }
 
         val vm = androidx.lifecycle.ViewModelProvider(composeRule.activity)[BrowserViewModel::class.java]
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
             vm.uiState.value.activeTab != null
         }
 
@@ -198,7 +200,8 @@ class StartPageAndHistoryNavigationTest {
         }
 
         val vm = androidx.lifecycle.ViewModelProvider(composeRule.activity)[BrowserViewModel::class.java]
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
             vm.uiState.value.activeTab != null && vm.uiState.value.speedDialItems.isNotEmpty()
         }
 

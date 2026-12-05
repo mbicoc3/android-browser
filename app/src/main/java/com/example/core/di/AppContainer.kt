@@ -182,6 +182,7 @@ class AppContainer(context: Context) {
 
     fun schedulePeriodicMaintenance() {
         val request = PeriodicWorkRequestBuilder<MaintenanceWorker>(24, TimeUnit.HOURS)
+            .setInitialDelay(1, TimeUnit.HOURS)
             .build()
         workManager.enqueueUniquePeriodicWork(
             MaintenanceWorker.UNIQUE_PERIODIC_WORK,

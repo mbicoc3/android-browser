@@ -38,15 +38,20 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.common.SearchEngine
@@ -64,6 +69,7 @@ import com.example.feature.browser.ui.SetWallpaperUrlDialog
 import com.example.feature.browser.ui.WallpaperAdjustDialog
 import com.example.feature.browser.ui.WallpaperAdjustInput
 import com.example.feature.browser.webview.PoolMemoryStats
+import com.example.feature.passwords.autofill.SystemAutofillHelper
 import com.example.feature.settings.viewmodel.SettingsViewModel
 
 @Composable
@@ -87,6 +93,9 @@ fun SettingsScreen(
     val notificationPermission by viewModel.notificationPermission.collectAsStateWithLifecycle()
     val statusMessage by viewModel.cleanupScheduledMessage.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var systemAutofillStatus by remember { mutableStateOf(SystemAutofillHelper.getStatus(context)) }
     var adjustInput by remember { mutableStateOf<WallpaperAdjustInput?>(null) }
     var showImageUrlDialog by remember { mutableStateOf(false) }
     val wallpaperPicker = rememberLauncherForActivityResult(
@@ -95,6 +104,16 @@ fun SettingsScreen(
         if (uri != null) {
             adjustInput = WallpaperAdjustInput.LocalUri(uri)
         }
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                systemAutofillStatus = SystemAutofillHelper.getStatus(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(statusMessage) {
@@ -287,21 +306,32 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(OrbitSpacing.xs)
                     ) {
                         OrbitSecondaryButton(
-                            text = "Manage Filter Lists (EasyPrivacy, AdGuard)",
+                            text = "Manage Filter Lists (${prefs.shieldUpdateInterval.shortLabel} · ${if (prefs.shieldSyncWifiOnly) "Wi-Fi" else "Any"})",
                             icon = Icons.Rounded.Shield,
                             onClick = onOpenShield,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_open_shield_button")
+                            modifier = Modifier.fillMaxWidth().testTag("settings_open_shield_button")
                         )
                         OrbitSecondaryButton(
                             text = "Password Manager & Autofill Vault",
                             icon = Icons.Rounded.Key,
                             onClick = onOpenPasswords,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_open_passwords_button")
+                            modifier = Modifier.fillMaxWidth().testTag("settings_open_passwords_button")
                         )
+                        if (systemAutofillStatus.isSupported) {
+                            OrbitSecondaryButton(
+                                text = if (systemAutofillStatus.isOrbitEnabled) {
+                                    "${stringResource(R.string.autofill_settings_title)} · ${stringResource(R.string.autofill_status_active)}"
+                                } else {
+                                    stringResource(R.string.autofill_action_enable)
+                                },
+                                icon = Icons.Rounded.Key,
+                                onClick = {
+                                    runCatching { context.startActivity(SystemAutofillHelper.buildRequestSetAutofillIntent(context)) }
+                                        .onFailure { viewModel.reportStatusMessage("System Autofill settings unavailable on this device") }
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("settings_system_autofill_button")
+                            )
+                        }
                     }
                 }
             }

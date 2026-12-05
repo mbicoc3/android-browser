@@ -129,6 +129,27 @@ enum class RamSaverLevel(
     }
 }
 
+enum class ShieldUpdateInterval(
+    val days: Int,
+    val displayName: String,
+    val shortLabel: String
+) {
+    DAILY(days = 1, displayName = "Every day", shortLabel = "1d"),
+    EVERY_3_DAYS(days = 3, displayName = "Every 3 days", shortLabel = "3d"),
+    WEEKLY(days = 7, displayName = "Every 7 days", shortLabel = "7d"),
+    BIWEEKLY(days = 14, displayName = "Every 14 days", shortLabel = "14d"),
+    MONTHLY(days = 30, displayName = "Every 30 days", shortLabel = "30d"),
+    MANUAL_ONLY(days = 0, displayName = "Manual only", shortLabel = "Manual");
+
+    companion object {
+        fun fromName(value: String?): ShieldUpdateInterval =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: WEEKLY
+
+        fun fromDays(days: Int): ShieldUpdateInterval =
+            entries.firstOrNull { it.days == days } ?: WEEKLY
+    }
+}
+
 val DEFAULT_SPEED_DIAL_COLLECTIONS = listOf("Quick Access", "Work & Dev", "Media & Social", "Saved")
 
 data class BrowserPreferences(
@@ -161,5 +182,8 @@ data class BrowserPreferences(
     val privateDownloadNotificationsEnabled: Boolean = false,
     val ramSaverEnabled: Boolean = true,
     val ramSaverLevel: RamSaverLevel = RamSaverLevel.BALANCED,
-    val keepMobileSitesInBrowser: Boolean = true
+    val keepMobileSitesInBrowser: Boolean = true,
+    val shieldUpdateInterval: ShieldUpdateInterval = ShieldUpdateInterval.WEEKLY,
+    val shieldSyncWifiOnly: Boolean = true,
+    val shieldUseNativeRust: Boolean = true
 )

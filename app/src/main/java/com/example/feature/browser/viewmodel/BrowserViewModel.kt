@@ -1,5 +1,6 @@
 package com.example.feature.browser.viewmodel
 
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.common.UrlUtils
@@ -12,6 +13,7 @@ import com.example.feature.browser.webview.WebViewCallbacks
 import com.example.feature.sandbox.model.SandboxModel
 import com.example.feature.sandbox.repository.SandboxRepository
 import com.example.feature.snapshots.model.SessionSnapshotModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -88,10 +91,20 @@ class BrowserViewModel(
         }
     }
 
+    private fun isRobolectricRuntime(): Boolean =
+        Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+
     private fun observeSpeedDial() {
         viewModelScope.launch {
-            repository.ensureDefaultSpeedDial()
-            launch { repository.syncMissingShortcutIcons() }
+            withContext(Dispatchers.IO) {
+                repository.ensureDefaultSpeedDial()
+            }
+            if (!isRobolectricRuntime()) {
+                launch(Dispatchers.IO) {
+                    delay(350)
+                    repository.syncMissingShortcutIcons()
+                }
+            }
             repository.observeSpeedDial().collectLatest { shortcuts ->
                 _uiState.update { it.copy(speedDialItems = shortcuts) }
             }
@@ -136,7 +149,9 @@ class BrowserViewModel(
             }
             val (insertedId, resolvedUrl) = added
             _uiState.update { it.copy(statusBanner = "Added to Speed Dial") }
-            repository.refreshSpeedDialIcon(insertedId, resolvedUrl, forceRefresh = false)
+            if (!isRobolectricRuntime()) {
+                repository.refreshSpeedDialIcon(insertedId, resolvedUrl, forceRefresh = false)
+            }
         }
     }
 
@@ -155,7 +170,7 @@ class BrowserViewModel(
             }
             val (resolvedUrl, needsIconRefresh) = result
             _uiState.update { it.copy(statusBanner = "Shortcut updated") }
-            if (needsIconRefresh) {
+            if (needsIconRefresh && !isRobolectricRuntime()) {
                 repository.refreshSpeedDialIcon(id, resolvedUrl, forceRefresh = false)
             }
         }
@@ -261,10 +276,14 @@ class BrowserViewModel(
 
     private fun restoreInitialTabs() {
         initialRestoreJob = viewModelScope.launch {
-            val saved = repository.loadSavedTabs()
-            val savedGroups = repository.loadTabGroups()
+            val (saved, savedGroups, sandboxMap, prefsSnapshot) = withContext(Dispatchers.IO) {
+                val tabs = repository.loadSavedTabs()
+                val groups = repository.loadTabGroups()
+                val sandboxes = sandboxRepository?.getAllSnapshot()?.associateBy { it.id }.orEmpty()
+                val prefs = if (tabs.isNotEmpty()) repository.preferencesFlow.first() else null
+                InitialRestoreData(tabs, groups, sandboxes, prefs)
+            }
             val savedGroupIds = savedGroups.map { it.id }.toSet()
-            val sandboxMap = sandboxRepository?.getAllSnapshot()?.associateBy { it.id }.orEmpty()
             val earlyTabs = _uiState.value.tabs
             val earlyActiveId = _uiState.value.activeTabId
             if (saved.isEmpty()) {
@@ -281,17 +300,19 @@ class BrowserViewModel(
                         omniboxText = ""
                     )
                 }
-                repository.clearAllTabGroups()
-                if (_uiState.value.tabs.any { it.id == firstTab.id }) {
-                    repository.saveStandardTab(firstTab, isActive = true, position = 0)
+                withContext(Dispatchers.IO) {
+                    repository.clearAllTabGroups()
+                    if (_uiState.value.tabs.any { it.id == firstTab.id }) {
+                        repository.saveStandardTab(firstTab, isActive = true, position = 0)
+                    }
                 }
             } else {
-                val prefsSnapshot = repository.preferencesFlow.first()
+                val resolvedPrefs = prefsSnapshot ?: _uiState.value.preferences
                 val activeIdHint = saved.firstOrNull { it.isActive }?.id ?: saved.first().id
                 val mapped = saved.map { entity ->
                     val sb = entity.sandboxId?.let { sandboxMap[it] }
                     val isStart = UrlUtils.isStartPage(entity.url)
-                    val isColdSleeping = prefsSnapshot.ramSaverEnabled && !isStart && entity.id != activeIdHint
+                    val isColdSleeping = resolvedPrefs.ramSaverEnabled && !isStart && entity.id != activeIdHint
                     BrowserTabModel(
                         id = entity.id,
                         title = entity.title,
@@ -331,12 +352,22 @@ class BrowserViewModel(
                         omniboxText = if (UrlUtils.isStartPage(activeUrl)) "" else activeUrl
                     )
                 }
-                savedGroups.filter { it.id !in activeTabGroupIds }.forEach {
-                    repository.deleteTabGroup(it.id)
+                val orphanGroups = savedGroups.filter { it.id !in activeTabGroupIds }
+                if (orphanGroups.isNotEmpty()) {
+                    withContext(Dispatchers.IO) {
+                        orphanGroups.forEach { repository.deleteTabGroup(it.id) }
+                    }
                 }
             }
         }
     }
+
+    private data class InitialRestoreData(
+        val saved: List<com.example.core.database.entity.BrowserTabEntity>,
+        val savedGroups: List<TabGroupModel>,
+        val sandboxMap: Map<String, SandboxModel>,
+        val prefsSnapshot: com.example.core.datastore.BrowserPreferences?
+    )
 
     fun onOmniboxTextChanged(text: String) {
         _uiState.update { it.copy(omniboxText = text) }

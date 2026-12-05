@@ -24,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,8 +32,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.R
+import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitConfirmDialog
 import com.example.core.ui.components.OrbitDialog
 import com.example.core.ui.components.OrbitPrimaryButton
@@ -43,7 +51,9 @@ import com.example.core.ui.components.OrbitSettingSwitchRow
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitSwitch
 import com.example.core.ui.components.OrbitTextField
+import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitSpacing
+import com.example.feature.passwords.autofill.SystemAutofillHelper
 import com.example.feature.passwords.crypto.VaultBiometricKeystoreHelper
 import com.example.feature.passwords.viewmodel.PasswordsUiState
 import com.example.feature.passwords.viewmodel.PasswordsViewModel
@@ -56,17 +66,87 @@ fun VaultSettingsTab(
     biometricHelper: VaultBiometricKeystoreHelper
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val activity = remember(context) { context.findFragmentActivity() }
     val settings = uiState.settings
     var showChangeMaster by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var resetAcknowledge by remember { mutableStateOf(false) }
+    var systemAutofillStatus by remember { mutableStateOf(SystemAutofillHelper.getStatus(context)) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                systemAutofillStatus = SystemAutofillHelper.getStatus(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(OrbitSpacing.md),
         verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
     ) {
+        item {
+            OrbitSurfaceCard {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(OrbitSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.autofill_settings_title),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = stringResource(R.string.autofill_settings_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OrbitBadgeChip(
+                            text = when {
+                                !systemAutofillStatus.isSupported -> stringResource(R.string.autofill_status_unsupported)
+                                systemAutofillStatus.isOrbitEnabled -> stringResource(R.string.autofill_status_active)
+                                else -> stringResource(R.string.autofill_status_off)
+                            },
+                            accentColor = if (systemAutofillStatus.isOrbitEnabled) OrbitEmerald else MaterialTheme.colorScheme.primary,
+                            leadingDot = systemAutofillStatus.isOrbitEnabled
+                        )
+                    }
+                    if (systemAutofillStatus.isSupported) {
+                        val buttonText = if (systemAutofillStatus.isOrbitEnabled) {
+                            stringResource(R.string.autofill_action_manage)
+                        } else {
+                            stringResource(R.string.autofill_action_enable)
+                        }
+                        OrbitSecondaryButton(
+                            text = buttonText,
+                            icon = Icons.Rounded.Key,
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(SystemAutofillHelper.buildRequestSetAutofillIntent(context))
+                                }.onFailure {
+                                    viewModel.reportError("System Autofill settings unavailable on this device")
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("vault_system_autofill_button")
+                        )
+                    }
+                }
+            }
+        }
         if (settings.biometricAvailable && activity != null) {
             item {
                 OrbitSurfaceCard {

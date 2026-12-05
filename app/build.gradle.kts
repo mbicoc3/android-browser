@@ -91,6 +91,31 @@ secrets {
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
+val enableNativeRustAdblock = providers.gradleProperty("enableNativeRustAdblock")
+  .map { it.equals("true", ignoreCase = true) }
+  .orElse(false)
+
+if (enableNativeRustAdblock.get()) {
+  val nativeRustDir = rootProject.layout.projectDirectory.dir("native/adblock-rust")
+  val jniOutputDir = layout.projectDirectory.dir("src/main/jniLibs")
+  val compileNativeRustAdblock = tasks.register<Exec>("compileNativeRustAdblock") {
+    group = "build"
+    description = "Optionally compiles native adblock-rust JNI libraries via cargo-ndk"
+    workingDir = nativeRustDir.asFile
+    commandLine(
+      "cargo", "ndk",
+      "-t", "arm64-v8a",
+      "-t", "armeabi-v7a",
+      "-t", "x86_64",
+      "-o", jniOutputDir.asFile.absolutePath,
+      "build", "--release"
+    )
+  }
+  tasks.named("preBuild").configure {
+    dependsOn(compileNativeRustAdblock)
+  }
+}
+
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {

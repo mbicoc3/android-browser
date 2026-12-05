@@ -17,8 +17,8 @@ class FilterListSyncWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext as? OrbitApplication ?: return Result.failure()
         return runCatching {
-            app.container.shieldRepository.performNetworkSync()
-            Result.success()
+            val ok = app.container.shieldRepository.performBackgroundSync()
+            if (ok) Result.success() else if (runAttemptCount < 2) Result.retry() else Result.failure()
         }.getOrElse {
             if (runAttemptCount < 2) Result.retry() else Result.failure()
         }

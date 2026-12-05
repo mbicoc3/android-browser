@@ -13,9 +13,11 @@ import com.example.core.database.dao.FilterRuleDao
 import com.example.core.database.entity.FilterListEntity
 import com.example.core.database.entity.FilterRuleEntity
 import com.example.core.datastore.BrowserPreferencesDataStore
+import com.example.core.datastore.ShieldUpdateInterval
 import com.example.core.webengine.BlockDecision
 import com.example.core.webengine.WebResourceCategory
 import com.example.feature.shield.engine.BuiltInFilterRules
+import com.example.feature.shield.engine.NativeAdblockBridge
 import com.example.feature.shield.engine.OrbitFilterEngine
 import com.example.feature.shield.model.FilterListItem
 import com.example.feature.shield.model.FilterRuleItem
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -100,6 +103,33 @@ class ShieldRepository(
 
     suspend fun setCosmeticFilteringEnabled(enabled: Boolean) {
         preferencesDataStore.setCosmeticFilteringEnabled(enabled)
+    }
+
+    suspend fun setShieldUpdateInterval(interval: ShieldUpdateInterval) {
+        preferencesDataStore.setShieldUpdateInterval(interval)
+        val prefs = preferencesDataStore.preferencesFlow.first()
+        applyPeriodicSyncSchedule(
+            interval = interval,
+            wifiOnly = prefs.shieldSyncWifiOnly,
+            forceUpdate = true
+        )
+    }
+
+    suspend fun setShieldSyncWifiOnly(wifiOnly: Boolean) {
+        preferencesDataStore.setShieldSyncWifiOnly(wifiOnly)
+        val prefs = preferencesDataStore.preferencesFlow.first()
+        applyPeriodicSyncSchedule(
+            interval = prefs.shieldUpdateInterval,
+            wifiOnly = wifiOnly,
+            forceUpdate = true
+        )
+    }
+
+    suspend fun setShieldUseNativeRust(enabled: Boolean) {
+        preferencesDataStore.setShieldUseNativeRust(enabled)
+        withContext(Dispatchers.IO) {
+            rebuildCompiledEngine(preferNativeOverride = enabled)
+        }
     }
 
     suspend fun addCustomRule(rawInput: String): Result<Unit> = withContext(Dispatchers.IO) {
@@ -175,17 +205,39 @@ class ShieldRepository(
         )
     }
 
-    fun schedulePeriodicSync() {
-        val request = PeriodicWorkRequestBuilder<FilterListSyncWorker>(7, TimeUnit.DAYS)
+    suspend fun schedulePeriodicSync(forceUpdate: Boolean = false) {
+        val prefs = preferencesDataStore.preferencesFlow.first()
+        applyPeriodicSyncSchedule(
+            interval = prefs.shieldUpdateInterval,
+            wifiOnly = prefs.shieldSyncWifiOnly,
+            forceUpdate = forceUpdate
+        )
+    }
+
+    internal fun applyPeriodicSyncSchedule(
+        interval: ShieldUpdateInterval,
+        wifiOnly: Boolean,
+        forceUpdate: Boolean
+    ) {
+        if (interval == ShieldUpdateInterval.MANUAL_ONLY || interval.days <= 0) {
+            workManager.cancelUniqueWork(FilterListSyncWorker.UNIQUE_PERIODIC_SYNC)
+            return
+        }
+        val requiredNetwork = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
+        val request = PeriodicWorkRequestBuilder<FilterListSyncWorker>(
+            interval.days.toLong(),
+            TimeUnit.DAYS
+        )
+            .setInitialDelay(5, TimeUnit.MINUTES)
             .setConstraints(
                 Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.UNMETERED)
+                    .setRequiredNetworkType(requiredNetwork)
                     .build()
             )
             .build()
         workManager.enqueueUniquePeriodicWork(
             FilterListSyncWorker.UNIQUE_PERIODIC_SYNC,
-            ExistingPeriodicWorkPolicy.KEEP,
+            if (forceUpdate) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
             request
         )
     }
@@ -202,6 +254,20 @@ class ShieldRepository(
         }
         rebuildCompiledEngine()
         syncedCount
+    }
+
+    suspend fun performBackgroundSync(): Boolean = withContext(Dispatchers.IO) {
+        if (filterListDao.count() == 0) {
+            filterListDao.upsertAll(BuiltInFilterRules.defaultFilterLists(System.currentTimeMillis()))
+        }
+        val enabledLists = filterListDao.getEnabledSnapshot()
+        if (enabledLists.isEmpty()) return@withContext true
+        var syncedCount = 0
+        for (list in enabledLists) {
+            if (syncSingleList(list)) syncedCount++
+        }
+        rebuildCompiledEngine()
+        syncedCount > 0
     }
 
     private suspend fun syncSingleList(list: FilterListEntity): Boolean {
@@ -265,13 +331,16 @@ class ShieldRepository(
         }.getOrDefault(false)
     }
 
-    private suspend fun rebuildCompiledEngine() {
+    private suspend fun rebuildCompiledEngine(preferNativeOverride: Boolean? = null) {
         val enabledLists = filterListDao.getEnabledSnapshot()
         val customRules = filterRuleDao.getEnabledSnapshot().map { it.rawRule }
+        val preferNative = preferNativeOverride ?: preferencesDataStore.preferencesFlow.first().shieldUseNativeRust
+        val nativeShouldBeActive = preferNative && NativeAdblockBridge.isAvailable()
 
         if (filterEngine.isCompiledWithDefaultSeedsOnly() &&
             customRules.isEmpty() &&
-            enabledLists.map { it.id } == DEFAULT_ENABLED_LIST_IDS
+            enabledLists.map { it.id } == DEFAULT_ENABLED_LIST_IDS &&
+            filterEngine.getStats().isNativeRustActive == nativeShouldBeActive
         ) {
             val anyCached = enabledLists.any { list ->
                 val f = File(listsDir, "${list.id}.txt")
@@ -292,7 +361,11 @@ class ShieldRepository(
             }
             list.name to rules
         }
-        filterEngine.reloadRules(listSources, customRules)
+        filterEngine.reloadRules(
+            sources = listSources,
+            customRules = customRules,
+            preferNativeEngine = preferNative
+        )
         _engineStats.value = filterEngine.getStats()
     }
 

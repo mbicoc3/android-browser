@@ -16,3 +16,5 @@
 local.properties
 .env
 debug.keystore
+/native/adblock-rust/target/
+/app/src/main/jniLibs/*/*.so

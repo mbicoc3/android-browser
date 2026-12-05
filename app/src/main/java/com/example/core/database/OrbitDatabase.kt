@@ -84,8 +84,13 @@ abstract class OrbitDatabase : RoomDatabase() {
     abstract fun sessionSnapshotDao(): SessionSnapshotDao
 
     companion object {
+        private const val DATABASE_NAME = "orbit_browser.db"
+
         @Volatile
         private var instance: OrbitDatabase? = null
+
+        @Volatile
+        private var instanceDbPath: String? = null
 
         private val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -367,28 +372,42 @@ abstract class OrbitDatabase : RoomDatabase() {
         }
 
         fun getInstance(context: Context): OrbitDatabase {
-            return instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    OrbitDatabase::class.java,
-                    "orbit_browser.db"
-                )
-                    .addMigrations(
-                        MIGRATION_2_3,
-                        MIGRATION_3_4,
-                        MIGRATION_4_5,
-                        MIGRATION_5_6,
-                        MIGRATION_6_7,
-                        MIGRATION_7_8,
-                        MIGRATION_8_9,
-                        MIGRATION_9_10,
-                        MIGRATION_10_11,
-                        MIGRATION_11_12
+            val appContext = context.applicationContext
+            val targetPath = appContext.getDatabasePath(DATABASE_NAME).absolutePath
+            val current = instance
+            if (current != null && instanceDbPath == targetPath) {
+                return current
+            }
+            return synchronized(this) {
+                val synced = instance
+                if (synced != null && instanceDbPath == targetPath) {
+                    synced
+                } else {
+                    Room.databaseBuilder(
+                        appContext,
+                        OrbitDatabase::class.java,
+                        DATABASE_NAME
                     )
-                    .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                    .fallbackToDestructiveMigration(dropAllTables = true)
-                    .build()
-                    .also { instance = it }
+                        .addMigrations(
+                            MIGRATION_2_3,
+                            MIGRATION_3_4,
+                            MIGRATION_4_5,
+                            MIGRATION_5_6,
+                            MIGRATION_6_7,
+                            MIGRATION_7_8,
+                            MIGRATION_8_9,
+                            MIGRATION_9_10,
+                            MIGRATION_10_11,
+                            MIGRATION_11_12
+                        )
+                        .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
+                        .fallbackToDestructiveMigration(dropAllTables = true)
+                        .build()
+                        .also {
+                            instance = it
+                            instanceDbPath = targetPath
+                        }
+                }
             }
         }
     }

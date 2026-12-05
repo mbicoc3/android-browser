@@ -41,7 +41,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -674,41 +676,55 @@ class LocalVaultRepository(
         clipboardClearSeconds: Int? = null,
         allowHttpAutofill: Boolean? = null
     ) = withContext(Dispatchers.IO) {
-        val metadata = dao.getMetadata() ?: return@withContext
-        dao.upsertMetadata(
-            metadata.copy(
+        lockMutex.withLock {
+            val metadata = dao.getMetadata() ?: return@withLock
+            val updatedMeta = metadata.copy(
                 autoLockTimeoutMs = autoLockTimeoutMs ?: metadata.autoLockTimeoutMs,
                 lockOnBackground = lockOnBackground ?: metadata.lockOnBackground,
                 clipboardClearSeconds = clipboardClearSeconds ?: metadata.clipboardClearSeconds,
                 allowHttpAutofill = allowHttpAutofill ?: metadata.allowHttpAutofill,
                 updatedAt = System.currentTimeMillis()
             )
-        )
-        touchActivityLocked()
+            dao.upsertMetadata(updatedMeta)
+            cachedMetadata = updatedMeta
+            _securitySettings.value = _securitySettings.value.copy(
+                autoLockTimeoutMs = updatedMeta.autoLockTimeoutMs,
+                lockOnBackground = updatedMeta.lockOnBackground,
+                clipboardClearSeconds = updatedMeta.clipboardClearSeconds,
+                allowHttpAutofill = updatedMeta.allowHttpAutofill
+            )
+            touchActivityLocked()
+        }
     }
 
     suspend fun addNeverSaveDomain(rawUrlOrDomain: String) = withContext(Dispatchers.IO) {
         val domain = DomainMatcher.normalizeDomain(rawUrlOrDomain)
         if (domain.isBlank()) return@withContext
-        val metadata = dao.getMetadata() ?: return@withContext
-        val updated = (parseNeverSaveDomains(metadata.neverSaveDomainsJson) + domain).distinct().sorted()
-        dao.upsertMetadata(
-            metadata.copy(
+        lockMutex.withLock {
+            val metadata = dao.getMetadata() ?: return@withLock
+            val updated = (parseNeverSaveDomains(metadata.neverSaveDomainsJson) + domain).distinct().sorted()
+            val updatedMeta = metadata.copy(
                 neverSaveDomainsJson = stringListAdapter.toJson(updated),
                 updatedAt = System.currentTimeMillis()
             )
-        )
+            dao.upsertMetadata(updatedMeta)
+            cachedMetadata = updatedMeta
+            _securitySettings.value = _securitySettings.value.copy(neverSaveDomains = updated)
+        }
     }
 
     suspend fun removeNeverSaveDomain(domain: String) = withContext(Dispatchers.IO) {
-        val metadata = dao.getMetadata() ?: return@withContext
-        val updated = parseNeverSaveDomains(metadata.neverSaveDomainsJson).filterNot { it == domain }
-        dao.upsertMetadata(
-            metadata.copy(
+        lockMutex.withLock {
+            val metadata = dao.getMetadata() ?: return@withLock
+            val updated = parseNeverSaveDomains(metadata.neverSaveDomainsJson).filterNot { it == domain }
+            val updatedMeta = metadata.copy(
                 neverSaveDomainsJson = stringListAdapter.toJson(updated),
                 updatedAt = System.currentTimeMillis()
             )
-        )
+            dao.upsertMetadata(updatedMeta)
+            cachedMetadata = updatedMeta
+            _securitySettings.value = _securitySettings.value.copy(neverSaveDomains = updated)
+        }
     }
 
     fun isNeverSaveDomain(url: String): Boolean {
@@ -911,6 +927,114 @@ class LocalVaultRepository(
     fun findAutofillMatches(pageUrl: String): List<AutofillMatchCandidate> {
         if (_lockState.value != VaultLockState.UNLOCKED) return emptyList()
         return matchUnlockedList(pageUrl, cachedUnlockedCredentials)
+    }
+
+    suspend fun awaitInitializedLockState(timeoutMs: Long = 2_000L): VaultLockState {
+        if (_lockState.value != VaultLockState.LOADING) return _lockState.value
+        return withTimeoutOrNull(timeoutMs) {
+            _lockState.first { it != VaultLockState.LOADING }
+        } ?: _lockState.value
+    }
+
+    suspend fun resolveSystemAutofillState(
+        lookupUrls: List<String>
+    ): com.example.feature.passwords.autofill.SystemAutofillLookupResult = withContext(Dispatchers.IO) {
+        awaitInitializedLockState()
+        lockMutex.withLock {
+            val cleanUrls = lookupUrls.filter { it.isNotBlank() }
+            val metadata = dao.getMetadata() ?: cachedMetadata
+            val neverDomains = parseNeverSaveDomains(metadata?.neverSaveDomainsJson.orEmpty())
+            val isNeverSave = cleanUrls.any { candidateUrl ->
+                val dom = DomainMatcher.normalizeDomain(candidateUrl)
+                dom.isNotBlank() && dom in neverDomains
+            }
+            val stateNow = _lockState.value
+            if (metadata == null || stateNow == VaultLockState.UNINITIALIZED) {
+                return@withContext com.example.feature.passwords.autofill.SystemAutofillLookupResult(
+                    lockState = VaultLockState.UNINITIALIZED,
+                    isNeverSave = isNeverSave,
+                    requiresAuthConfirmation = false,
+                    hasBlockedHttpMatches = false,
+                    lockedCandidateCount = 0,
+                    unlockedMatches = emptyList(),
+                    canSilentlySaveOnSubmit = !isNeverSave && hasBrowserAccessReady() &&
+                        !BrowserVaultKeyStore.isRequireAuthForBrowserAutofill(appContext)
+                )
+            }
+
+            val requireAuth = BrowserVaultKeyStore.isRequireAuthForBrowserAutofill(appContext)
+            val allowHttp = metadata.allowHttpAutofill
+            val canSilentlySave = !isNeverSave && !requireAuth && hasBrowserAccessReady()
+
+            if (stateNow == VaultLockState.UNLOCKED && !requireAuth) {
+                val merged = LinkedHashMap<String, AutofillMatchCandidate>()
+                cleanUrls.forEach { targetUrl ->
+                    matchUnlockedList(targetUrl, cachedUnlockedCredentials).forEach { match ->
+                        val prev = merged[match.credential.id]
+                        if (prev == null || match.matchQuality.rank > prev.matchQuality.rank) {
+                            merged[match.credential.id] = match
+                        }
+                    }
+                }
+                val sorted = merged.values.sortedByDescending { it.matchQuality.rank }
+                val usable = sorted.filter { it.matchQuality != DomainMatchQuality.BLOCKED_INSECURE_HTTP }
+                val blockedHttp = sorted.any { it.matchQuality == DomainMatchQuality.BLOCKED_INSECURE_HTTP }
+                return@withContext com.example.feature.passwords.autofill.SystemAutofillLookupResult(
+                    lockState = VaultLockState.UNLOCKED,
+                    isNeverSave = isNeverSave,
+                    requiresAuthConfirmation = false,
+                    hasBlockedHttpMatches = blockedHttp,
+                    lockedCandidateCount = usable.size,
+                    unlockedMatches = usable,
+                    canSilentlySaveOnSubmit = canSilentlySave
+                )
+            }
+
+            // Vault is LOCKED or strict auth is enabled: match ONLY public metadata (normalizedDomain)
+            // without unsealing DEK or decrypting plaintext passwords.
+            val allMeta = dao.getAllCredentialsSnapshot()
+            var blockedHttp = false
+            var matchedIds = 0
+            allMeta.forEach { entity ->
+                val storedDomain = if (entity.normalizedDomain.contains('.') &&
+                    !DomainMatcher.isNativeAppOrigin(entity.normalizedDomain)
+                ) {
+                    "https://${entity.normalizedDomain}"
+                } else {
+                    entity.normalizedDomain
+                }
+                var bestRank = DomainMatchQuality.NONE
+                for (targetUrl in cleanUrls) {
+                    val q = DomainMatcher.match(
+                        pageUrl = targetUrl,
+                        storedUrlOrDomain = storedDomain,
+                        allowSubdomains = true,
+                        allowInsecureHttp = allowHttp
+                    )
+                    if (q.rank > bestRank.rank) bestRank = q
+                    if (q == DomainMatchQuality.NONE && DomainMatcher.isNativeAppOrigin(targetUrl)) {
+                        val pkg = targetUrl.removePrefix("${DomainMatcher.ANDROID_APP_SCHEME}://")
+                        if (entity.normalizedDomain.equals(pkg, ignoreCase = true)) {
+                            bestRank = DomainMatchQuality.EXACT_ORIGIN
+                        }
+                    }
+                }
+                if (bestRank == DomainMatchQuality.BLOCKED_INSECURE_HTTP) {
+                    blockedHttp = true
+                } else if (bestRank != DomainMatchQuality.NONE) {
+                    matchedIds++
+                }
+            }
+            com.example.feature.passwords.autofill.SystemAutofillLookupResult(
+                lockState = stateNow,
+                isNeverSave = isNeverSave,
+                requiresAuthConfirmation = true,
+                hasBlockedHttpMatches = blockedHttp,
+                lockedCandidateCount = matchedIds,
+                unlockedMatches = emptyList(),
+                canSilentlySaveOnSubmit = canSilentlySave
+            )
+        }
     }
 
     private fun matchUnlockedList(pageUrl: String, source: List<Credential>): List<AutofillMatchCandidate> {

@@ -1,5 +1,7 @@
 package com.example.feature.shield.model
 
+import com.example.core.datastore.ShieldUpdateInterval
+
 enum class FilterRuleType(val storageKey: String, val label: String) {
     BLOCK("BLOCK", "Block"),
     EXCEPTION("EXCEPTION", "Allow"),
@@ -35,6 +37,7 @@ data class FilterRuleItem(
 data class ShieldEngineStats(
     val backendLabel: String,
     val isNativeRustActive: Boolean,
+    val nativeBinaryBundled: Boolean = false,
     val networkBlockRuleCount: Int,
     val exceptionRuleCount: Int,
     val cosmeticRuleCount: Int
@@ -53,9 +56,14 @@ data class ShieldUiState(
     val customRules: List<FilterRuleItem> = emptyList(),
     val cosmeticFilteringEnabled: Boolean = true,
     val trackerShieldEnabled: Boolean = true,
+    val updateInterval: ShieldUpdateInterval = ShieldUpdateInterval.WEEKLY,
+    val syncWifiOnly: Boolean = true,
+    val useNativeRust: Boolean = true,
+    val lastSyncedAt: Long = 0L,
     val engineStats: ShieldEngineStats = ShieldEngineStats(
         backendLabel = "OrbitFilterEngine (ABP / EasyPrivacy / Cosmetic)",
         isNativeRustActive = false,
+        nativeBinaryBundled = false,
         networkBlockRuleCount = 0,
         exceptionRuleCount = 0,
         cosmeticRuleCount = 0

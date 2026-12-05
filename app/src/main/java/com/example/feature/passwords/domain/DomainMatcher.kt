@@ -45,6 +45,14 @@ object DomainMatcher {
     )
 
     private val IPV4_REGEX = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
+    private val ANDROID_PACKAGE_REGEX = Regex("""^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$""")
+    const val ANDROID_APP_SCHEME = "androidapp"
+
+    fun nativeAppOrigin(packageName: String): String =
+        "$ANDROID_APP_SCHEME://${packageName.trim().lowercase()}"
+
+    fun isNativeAppOrigin(rawUrlOrDomain: String?): Boolean =
+        rawUrlOrDomain?.trim()?.lowercase()?.startsWith("$ANDROID_APP_SCHEME://") == true
 
     fun parseOrigin(rawUrlOrDomain: String?): NormalizedOriginInfo? {
         val raw = rawUrlOrDomain?.trim().orEmpty()
@@ -57,6 +65,21 @@ object DomainMatcher {
             lower.startsWith("orbit:")
         ) {
             return null
+        }
+
+        if (lower.startsWith("$ANDROID_APP_SCHEME://")) {
+            val pkg = lower.removePrefix("$ANDROID_APP_SCHEME://")
+                .substringBefore('/')
+                .substringBefore('?')
+                .trim()
+            if (!ANDROID_PACKAGE_REGEX.matches(pkg)) return null
+            return NormalizedOriginInfo(
+                scheme = ANDROID_APP_SCHEME,
+                host = pkg,
+                port = -1,
+                registrableDomain = pkg,
+                originKey = "$ANDROID_APP_SCHEME://$pkg"
+            )
         }
 
         val withScheme = if (lower.startsWith("http://") || lower.startsWith("https://")) {
@@ -128,6 +151,17 @@ object DomainMatcher {
     ): DomainMatchQuality {
         val pageInfo = parseOrigin(pageUrl) ?: return DomainMatchQuality.NONE
         val storedInfo = parseOrigin(storedUrlOrDomain) ?: return DomainMatchQuality.NONE
+
+        if (pageInfo.scheme == ANDROID_APP_SCHEME || storedInfo.scheme == ANDROID_APP_SCHEME) {
+            return if (pageInfo.scheme == ANDROID_APP_SCHEME &&
+                storedInfo.scheme == ANDROID_APP_SCHEME &&
+                pageInfo.host == storedInfo.host
+            ) {
+                DomainMatchQuality.EXACT_ORIGIN
+            } else {
+                DomainMatchQuality.NONE
+            }
+        }
 
         val hostWithoutWwwPage = pageInfo.host.removePrefix("www.")
         val hostWithoutWwwStored = storedInfo.host.removePrefix("www.")

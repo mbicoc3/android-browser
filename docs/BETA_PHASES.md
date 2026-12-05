@@ -14,8 +14,9 @@
 - [x] **Full-Stack Performance & Memory Optimization (`0.5.3-beta`):** Offloaded cold-start WorkManager scheduling to IO, unified OkHttp/Moshi singletons & DoH connection pools across app, Coil, and thumbnails, enabled Room SQLite Write-Ahead Logging, zero-allocation host parsing & bounded cosmetic CSS caching in `OrbitFilterEngine` (with JNI guard + streamed filter disk writes), extracted `WebViewRequestHelper`, deduplicated WebView callback state updates, parallelized & debounced Omnibox local search, and eliminated per-keystroke Start Page clipboard IPC
 - [ ] **Adaptive Large-Screen & Foldable UI:** `WindowSizeClass` `NavigationRail` & List-Detail layouts for tablets and foldables
 - [ ] **Optional Tools (if prioritized):** Distraction-free **Reader Mode** & **QR Code Scanner / Share Generator**
-- [ ] **Shield Auto-Update & Engine Options:** Configurable filter sync cadence/Wi-Fi toggle in Shield UI and optional CI NDK+Rust compilation of `liborbit_adblock_rust.so` (`native/adblock-rust/`)
-- [ ] **Autofill & Media Polish:** Android system `AutofillService` hooks, Picture-in-Picture, and media playback notification controls
+- [x] **Shield Auto-Update & Engine Options (`0.5.3-beta`):** Configurable filter sync cadence (`1d` / `3d` / `7d` / `14d` / `30d` / `Manual only`) & Wi-Fi-only toggle with immediate WorkManager rescheduling, read-write-locked `NativeAdblockBridge` toggle & graceful Kotlin fallback status UI, fixed `adblock-rust` 0.13 JNI crate + unit tests (`native/adblock-rust/`), and opt-in Gradle/CI NDK+Rust compilation of `liborbit_adblock_rust.so` (`-PenableNativeRustAdblock=true`)
+- [x] **Android System `AutofillService` (`0.5.3-beta`):** Cross-app & cross-browser `OrbitAutofillService` (API 26+), spoofing-resistant `AssistStructureParser` (`androidapp://` isolation vs trusted browsers), `AutofillTransientSessionStore`, Compose `AutofillAuthActivity` (`FLAG_SECURE` + Biometric/Device Lock/Master Password + Search Picker + Save confirmation), and System Autofill status toggles in Vault Settings & Browser Settings
+- [ ] **Media Polish:** Picture-in-Picture and media playback notification controls
 
 ---
 

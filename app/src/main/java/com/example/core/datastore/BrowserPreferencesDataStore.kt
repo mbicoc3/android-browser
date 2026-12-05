@@ -2,26 +2,27 @@ package com.example.core.datastore
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.preferencesDataStoreFile
 import com.example.core.common.SearchEngine
 import com.example.core.common.UrlUtils
 import com.example.core.network.DohProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
+import java.util.concurrent.ConcurrentHashMap
 
-private val Context.browserDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "orbit_browser_settings"
-)
+class BrowserPreferencesDataStore(context: Context) {
 
-class BrowserPreferencesDataStore(private val context: Context) {
+    private val appContext = context.applicationContext
+    private val dataStore: DataStore<Preferences> = getOrCreateDataStore(appContext)
 
-    val preferencesFlow: Flow<BrowserPreferences> = context.browserDataStore.data.map { prefs ->
+    val preferencesFlow: Flow<BrowserPreferences> = dataStore.data.map { prefs ->
         val rawWallpaper = prefs[KEY_START_WALLPAPER_URI].orEmpty()
         val activeWallpaper = if (isSupportedWallpaperValue(rawWallpaper)) {
             rawWallpaper.trim()
@@ -58,16 +59,19 @@ class BrowserPreferencesDataStore(private val context: Context) {
             privateDownloadNotificationsEnabled = prefs[KEY_PRIVATE_DOWNLOAD_NOTIFICATIONS_ENABLED] ?: false,
             ramSaverEnabled = prefs[KEY_RAM_SAVER_ENABLED] ?: true,
             ramSaverLevel = RamSaverLevel.fromName(prefs[KEY_RAM_SAVER_LEVEL]),
-            keepMobileSitesInBrowser = prefs[KEY_KEEP_MOBILE_SITES_IN_BROWSER] ?: true
+            keepMobileSitesInBrowser = prefs[KEY_KEEP_MOBILE_SITES_IN_BROWSER] ?: true,
+            shieldUpdateInterval = ShieldUpdateInterval.fromName(prefs[KEY_SHIELD_UPDATE_INTERVAL]),
+            shieldSyncWifiOnly = prefs[KEY_SHIELD_SYNC_WIFI_ONLY] ?: true,
+            shieldUseNativeRust = prefs[KEY_SHIELD_USE_NATIVE_RUST] ?: true
         )
     }
 
     suspend fun setThemeMode(mode: AppThemeMode) {
-        context.browserDataStore.edit { it[KEY_THEME_MODE] = mode.name }
+        dataStore.edit { it[KEY_THEME_MODE] = mode.name }
     }
 
     suspend fun setStartBackgroundMode(mode: StartBackgroundMode) {
-        context.browserDataStore.edit { it[KEY_START_BG_MODE] = mode.name }
+        dataStore.edit { it[KEY_START_BG_MODE] = mode.name }
     }
 
     suspend fun setStartWallpaperUri(uri: String): Set<String> {
@@ -76,7 +80,7 @@ class BrowserPreferencesDataStore(private val context: Context) {
             return emptySet()
         }
         var keepSet = emptySet<String>()
-        context.browserDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val resolved = trimmed.ifBlank { DEFAULT_START_WALLPAPER_URL }
             prefs[KEY_START_WALLPAPER_URI] = resolved
             val existing = parseRecentWallpapers(prefs[KEY_RECENT_WALLPAPERS])
@@ -96,7 +100,7 @@ class BrowserPreferencesDataStore(private val context: Context) {
     suspend fun removeRecentWallpaper(uri: String): Set<String> {
         val target = uri.trim()
         var keepSet = emptySet<String>()
-        context.browserDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val updatedRecents = parseRecentWallpapers(prefs[KEY_RECENT_WALLPAPERS])
                 .filterNot { it == target }
             prefs[KEY_RECENT_WALLPAPERS] = serializeRecentWallpapers(updatedRecents)
@@ -114,7 +118,7 @@ class BrowserPreferencesDataStore(private val context: Context) {
 
     suspend fun clearRecentWallpapers(): Set<String> {
         var keepSet = emptySet<String>()
-        context.browserDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[KEY_RECENT_WALLPAPERS] = "[]"
             val currentActive = prefs[KEY_START_WALLPAPER_URI].orEmpty().trim()
             val nextActive = if (currentActive.startsWith("/")) {
@@ -129,75 +133,75 @@ class BrowserPreferencesDataStore(private val context: Context) {
     }
 
     suspend fun setSearchEngine(engine: SearchEngine) {
-        context.browserDataStore.edit { it[KEY_SEARCH_ENGINE] = engine.id }
+        dataStore.edit { it[KEY_SEARCH_ENGINE] = engine.id }
     }
 
     suspend fun setHomepageUrl(url: String) {
-        context.browserDataStore.edit {
+        dataStore.edit {
             it[KEY_HOMEPAGE_URL] = url.ifBlank { UrlUtils.START_PAGE_URL }
         }
     }
 
     suspend fun setJavaScriptEnabled(enabled: Boolean) {
-        context.browserDataStore.edit { it[KEY_JAVASCRIPT_ENABLED] = enabled }
+        dataStore.edit { it[KEY_JAVASCRIPT_ENABLED] = enabled }
     }
 
     suspend fun setBlockTrackers(enabled: Boolean) {
-        context.browserDataStore.edit { it[KEY_BLOCK_TRACKERS] = enabled }
+        dataStore.edit { it[KEY_BLOCK_TRACKERS] = enabled }
     }
 
     suspend fun setCosmeticFilteringEnabled(enabled: Boolean) {
-        context.browserDataStore.edit { it[KEY_COSMETIC_FILTERING] = enabled }
+        dataStore.edit { it[KEY_COSMETIC_FILTERING] = enabled }
     }
 
     suspend fun setForceDarkWeb(enabled: Boolean) {
-        context.browserDataStore.edit { it[KEY_FORCE_DARK_WEB] = enabled }
+        dataStore.edit { it[KEY_FORCE_DARK_WEB] = enabled }
     }
 
     suspend fun setDesktopModeDefault(enabled: Boolean) {
-        context.browserDataStore.edit { it[KEY_DESKTOP_MODE_DEFAULT] = enabled }
+        dataStore.edit { it[KEY_DESKTOP_MODE_DEFAULT] = enabled }
     }
 
     suspend fun setClearHistoryOnExit(enabled: Boolean) {
-        context.browserDataStore.edit { it[KEY_CLEAR_HISTORY_ON_EXIT] = enabled }
+        dataStore.edit { it[KEY_CLEAR_HISTORY_ON_EXIT] = enabled }
     }
 
     suspend fun setTabViewMode(mode: TabViewMode) {
-        context.browserDataStore.edit { it[KEY_TAB_VIEW_MODE] = mode.name }
+        dataStore.edit { it[KEY_TAB_VIEW_MODE] = mode.name }
     }
 
     suspend fun setTabPreviewEnabled(enabled: Boolean) {
-        context.browserDataStore.edit { it[KEY_TAB_PREVIEW_ENABLED] = enabled }
+        dataStore.edit { it[KEY_TAB_PREVIEW_ENABLED] = enabled }
     }
 
     suspend fun setDownloadFolder(uri: String, label: String) {
-        context.browserDataStore.edit {
+        dataStore.edit {
             it[KEY_DOWNLOAD_FOLDER_URI] = uri
             it[KEY_DOWNLOAD_FOLDER_LABEL] = label.ifBlank { DEFAULT_DOWNLOAD_FOLDER_LABEL }
         }
     }
 
     suspend fun resetDownloadFolder() {
-        context.browserDataStore.edit {
+        dataStore.edit {
             it[KEY_DOWNLOAD_FOLDER_URI] = ""
             it[KEY_DOWNLOAD_FOLDER_LABEL] = DEFAULT_DOWNLOAD_FOLDER_LABEL
         }
     }
 
     suspend fun setConfirmBeforeDownload(enabled: Boolean) {
-        context.browserDataStore.edit { it[KEY_CONFIRM_BEFORE_DOWNLOAD] = enabled }
+        dataStore.edit { it[KEY_CONFIRM_BEFORE_DOWNLOAD] = enabled }
     }
 
     suspend fun setDownloadChunkCount(chunks: Int) {
-        context.browserDataStore.edit { it[KEY_DOWNLOAD_CHUNK_COUNT] = chunks.coerceIn(1, 8) }
+        dataStore.edit { it[KEY_DOWNLOAD_CHUNK_COUNT] = chunks.coerceIn(1, 8) }
     }
 
     suspend fun setDownloadWifiOnly(wifiOnly: Boolean) {
-        context.browserDataStore.edit { it[KEY_DOWNLOAD_WIFI_ONLY] = wifiOnly }
+        dataStore.edit { it[KEY_DOWNLOAD_WIFI_ONLY] = wifiOnly }
     }
 
     suspend fun setLastShareTarget(componentFlatten: String, appLabel: String) {
-        context.browserDataStore.edit {
+        dataStore.edit {
             it[KEY_LAST_SHARE_COMPONENT] = componentFlatten
             it[KEY_LAST_SHARE_APP_LABEL] = appLabel
         }
@@ -207,7 +211,7 @@ class BrowserPreferencesDataStore(private val context: Context) {
         if (index !in DEFAULT_SPEED_DIAL_COLLECTIONS.indices) return
         val clean = name.replace("|", " ").trim().take(20)
             .ifBlank { DEFAULT_SPEED_DIAL_COLLECTIONS[index] }
-        context.browserDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val current = parseCollectionNames(prefs[KEY_SPEED_DIAL_COLLECTIONS]).toMutableList()
             current[index] = clean
             prefs[KEY_SPEED_DIAL_COLLECTIONS] = current.joinToString("|")
@@ -215,35 +219,47 @@ class BrowserPreferencesDataStore(private val context: Context) {
     }
 
     suspend fun setDohProvider(provider: DohProvider) {
-        context.browserDataStore.edit { it[KEY_DOH_PROVIDER] = provider.id }
+        dataStore.edit { it[KEY_DOH_PROVIDER] = provider.id }
     }
 
     suspend fun setHideBarsOnScroll(enabled: Boolean) {
-        context.browserDataStore.edit { it[KEY_HIDE_BARS_ON_SCROLL] = enabled }
+        dataStore.edit { it[KEY_HIDE_BARS_ON_SCROLL] = enabled }
     }
 
     suspend fun setNotificationsEnabled(enabled: Boolean) {
-        context.browserDataStore.edit { it[KEY_NOTIFICATIONS_ENABLED] = enabled }
+        dataStore.edit { it[KEY_NOTIFICATIONS_ENABLED] = enabled }
     }
 
     suspend fun setDownloadNotificationsEnabled(enabled: Boolean) {
-        context.browserDataStore.edit { it[KEY_DOWNLOAD_NOTIFICATIONS_ENABLED] = enabled }
+        dataStore.edit { it[KEY_DOWNLOAD_NOTIFICATIONS_ENABLED] = enabled }
     }
 
     suspend fun setPrivateDownloadNotificationsEnabled(enabled: Boolean) {
-        context.browserDataStore.edit { it[KEY_PRIVATE_DOWNLOAD_NOTIFICATIONS_ENABLED] = enabled }
+        dataStore.edit { it[KEY_PRIVATE_DOWNLOAD_NOTIFICATIONS_ENABLED] = enabled }
     }
 
     suspend fun setRamSaverEnabled(enabled: Boolean) {
-        context.browserDataStore.edit { it[KEY_RAM_SAVER_ENABLED] = enabled }
+        dataStore.edit { it[KEY_RAM_SAVER_ENABLED] = enabled }
     }
 
     suspend fun setRamSaverLevel(level: RamSaverLevel) {
-        context.browserDataStore.edit { it[KEY_RAM_SAVER_LEVEL] = level.name }
+        dataStore.edit { it[KEY_RAM_SAVER_LEVEL] = level.name }
     }
 
     suspend fun setKeepMobileSitesInBrowser(enabled: Boolean) {
-        context.browserDataStore.edit { it[KEY_KEEP_MOBILE_SITES_IN_BROWSER] = enabled }
+        dataStore.edit { it[KEY_KEEP_MOBILE_SITES_IN_BROWSER] = enabled }
+    }
+
+    suspend fun setShieldUpdateInterval(interval: ShieldUpdateInterval) {
+        dataStore.edit { it[KEY_SHIELD_UPDATE_INTERVAL] = interval.name }
+    }
+
+    suspend fun setShieldSyncWifiOnly(wifiOnly: Boolean) {
+        dataStore.edit { it[KEY_SHIELD_SYNC_WIFI_ONLY] = wifiOnly }
+    }
+
+    suspend fun setShieldUseNativeRust(enabled: Boolean) {
+        dataStore.edit { it[KEY_SHIELD_USE_NATIVE_RUST] = enabled }
     }
 
     private fun parseCollectionNames(raw: String?): List<String> {
@@ -256,6 +272,16 @@ class BrowserPreferencesDataStore(private val context: Context) {
 
     companion object {
         const val DEFAULT_DOWNLOAD_FOLDER_LABEL = "Downloads (Default)"
+        private const val DATASTORE_FILE_NAME = "orbit_browser_settings"
+        private val storeInstances = ConcurrentHashMap<String, DataStore<Preferences>>()
+
+        private fun getOrCreateDataStore(appContext: Context): DataStore<Preferences> {
+            val file = appContext.preferencesDataStoreFile(DATASTORE_FILE_NAME)
+            val key = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
+            return storeInstances.computeIfAbsent(key) {
+                PreferenceDataStoreFactory.create(produceFile = { file })
+            }
+        }
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_START_BG_MODE = stringPreferencesKey("start_bg_mode")
         private val KEY_START_WALLPAPER_URI = stringPreferencesKey("start_wallpaper_uri")
@@ -286,6 +312,9 @@ class BrowserPreferencesDataStore(private val context: Context) {
         private val KEY_RAM_SAVER_ENABLED = booleanPreferencesKey("ram_saver_enabled")
         private val KEY_RAM_SAVER_LEVEL = stringPreferencesKey("ram_saver_level")
         private val KEY_KEEP_MOBILE_SITES_IN_BROWSER = booleanPreferencesKey("keep_mobile_sites_in_browser")
+        private val KEY_SHIELD_UPDATE_INTERVAL = stringPreferencesKey("shield_update_interval")
+        private val KEY_SHIELD_SYNC_WIFI_ONLY = booleanPreferencesKey("shield_sync_wifi_only")
+        private val KEY_SHIELD_USE_NATIVE_RUST = booleanPreferencesKey("shield_use_native_rust")
 
         internal fun parseRecentWallpapers(raw: String?): List<String> {
             if (raw.isNullOrBlank()) return emptyList()

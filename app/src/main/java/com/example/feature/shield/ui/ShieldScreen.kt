@@ -77,7 +77,8 @@ fun ShieldScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .imePadding(),
+                .imePadding()
+                .testTag("shield_list"),
             contentPadding = PaddingValues(
                 start = OrbitSpacing.md,
                 end = OrbitSpacing.md,
@@ -113,6 +114,21 @@ fun ShieldScreen(
                     checked = state.cosmeticFilteringEnabled,
                     onCheckedChange = viewModel::setCosmeticFilteringEnabled,
                     testTag = "shield_cosmetic_toggle"
+                )
+            }
+
+            item { OrbitSectionHeader(title = stringResource(R.string.shield_section_auto_update)) }
+
+            item {
+                ShieldAutoUpdateSection(
+                    updateInterval = state.updateInterval,
+                    syncWifiOnly = state.syncWifiOnly,
+                    lastSyncedAt = state.lastSyncedAt,
+                    useNativeRust = state.useNativeRust,
+                    stats = state.engineStats,
+                    onUpdateIntervalChange = viewModel::setUpdateInterval,
+                    onSyncWifiOnlyChange = viewModel::setSyncWifiOnly,
+                    onUseNativeRustChange = viewModel::setUseNativeRust
                 )
             }
 

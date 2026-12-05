@@ -38,6 +38,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -95,35 +96,35 @@ class BrowserRepository(
         }
     }
 
-    suspend fun syncMissingShortcutIcons() = supervisorScope {
-        val items = speedDialDao.getAllSnapshot()
-        val semaphore = Semaphore(4)
-        items.forEach { entity ->
-            val hasFile = entity.iconPath.isNotBlank() && File(entity.iconPath).exists()
-            if (hasFile) return@forEach
-            val host = UrlUtils.extractHost(entity.url).lowercase()
-            if (host.isBlank()) return@forEach
-            val cached = faviconExtractor.getCachedIconPathIfValid(appContext, entity.url)
-            if (cached != null) {
-                speedDialDao.updateIconPath(entity.id, cached)
-                iconCacheRevision.value += 1L
-                return@forEach
-            }
-            if (!attemptedHosts.add(host) || !inFlightIconIds.add(entity.id)) return@forEach
-            launch(Dispatchers.IO) {
-                semaphore.withPermit {
-                    try {
-                        val extracted = faviconExtractor.extractAndCacheIcon(appContext, entity.url)
-                        if (!extracted.isNullOrBlank()) {
-                            if (speedDialDao.getById(entity.id) != null) {
+    suspend fun syncMissingShortcutIcons() = withContext(Dispatchers.IO) {
+        supervisorScope {
+            val items = speedDialDao.getAllSnapshot()
+            val semaphore = Semaphore(4)
+            items.forEach { entity ->
+                val hasFile = entity.iconPath.isNotBlank() && File(entity.iconPath).exists()
+                if (hasFile) return@forEach
+                val host = UrlUtils.extractHost(entity.url).lowercase()
+                if (host.isBlank()) return@forEach
+                val cached = faviconExtractor.getCachedIconPathIfValid(appContext, entity.url)
+                if (cached != null) {
+                    speedDialDao.updateIconPath(entity.id, cached)
+                    iconCacheRevision.value += 1L
+                    return@forEach
+                }
+                if (!attemptedHosts.add(host) || !inFlightIconIds.add(entity.id)) return@forEach
+                launch(Dispatchers.IO) {
+                    semaphore.withPermit {
+                        try {
+                            val extracted = faviconExtractor.extractAndCacheIcon(appContext, entity.url)
+                            if (!extracted.isNullOrBlank() && speedDialDao.getById(entity.id) != null) {
                                 speedDialDao.updateIconPath(entity.id, extracted)
                                 iconCacheRevision.value += 1L
+                            } else if (extracted.isNullOrBlank()) {
+                                attemptedHosts.remove(host)
                             }
-                        } else {
-                            attemptedHosts.remove(host)
+                        } finally {
+                            inFlightIconIds.remove(entity.id)
                         }
-                    } finally {
-                        inFlightIconIds.remove(entity.id)
                     }
                 }
             }
@@ -242,18 +243,14 @@ class BrowserRepository(
     private suspend fun updateShortcutsMatchingHost(pageUrl: String, iconPath: String) {
         val targetHost = UrlUtils.extractHost(pageUrl).lowercase()
         if (targetHost.isBlank()) return
-        val shortcuts = speedDialDao.getAllSnapshot()
         var updatedAny = false
-        shortcuts.filter { UrlUtils.extractHost(it.url).equals(targetHost, ignoreCase = true) }
+        speedDialDao.getAllSnapshot()
+            .filter { UrlUtils.extractHost(it.url).equals(targetHost, ignoreCase = true) }
             .forEach { entity ->
-                if (entity.iconPath != iconPath) {
-                    speedDialDao.updateIconPath(entity.id, iconPath)
-                }
+                if (entity.iconPath != iconPath) speedDialDao.updateIconPath(entity.id, iconPath)
                 updatedAny = true
             }
-        if (updatedAny) {
-            iconCacheRevision.value += 1L
-        }
+        if (updatedAny) iconCacheRevision.value += 1L
     }
 
     suspend fun deleteSpeedDial(id: Long) {

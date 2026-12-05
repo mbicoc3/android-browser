@@ -55,7 +55,9 @@ fun OrbitNavHost(
     browserViewModel: BrowserViewModel,
     tabsStateProvider: () -> Pair<List<com.example.feature.browser.model.BrowserTabModel>, String>,
     webViewPool: OrbitWebViewPool,
-    externalOpenRequestId: Int = 0
+    externalOpenRequestId: Int = 0,
+    pendingNavigateRoute: String? = null,
+    onConsumedNavigateRoute: () -> Unit = {}
 ) {
     val preferences by container.preferencesDataStore.preferencesFlow
         .collectAsStateWithLifecycle(initialValue = BrowserPreferences())
@@ -69,6 +71,14 @@ fun OrbitNavHost(
     LaunchedEffect(externalOpenRequestId) {
         if (externalOpenRequestId > 0) {
             navController.popBackStack(BrowserRoutes.BROWSER, inclusive = false)
+        }
+    }
+
+    LaunchedEffect(pendingNavigateRoute) {
+        val target = pendingNavigateRoute
+        if (!target.isNullOrBlank()) {
+            navigateSingleTop(target)
+            onConsumedNavigateRoute()
         }
     }
 

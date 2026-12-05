@@ -41,7 +41,9 @@ private data class CompiledShieldSnapshot(
  * Compiles rules into an immutable domain map snapshot for O(label-depth) sub-resource lookups
  * on WebView's background IO thread, with bounded cosmetic CSS caching and optional native JNI delegation.
  */
-class OrbitFilterEngine : ContentBlockerEngine {
+class OrbitFilterEngine(
+    private val nativeBackend: NativeAdblockBackend = NativeAdblockBridge
+) : ContentBlockerEngine {
 
     private val cosmeticCacheLock = Any()
     private val cosmeticCssCache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
@@ -52,6 +54,9 @@ class OrbitFilterEngine : ContentBlockerEngine {
 
     @Volatile
     private var compiledWithDefaultSeedsOnly: Boolean = true
+
+    @Volatile
+    private var preferNativeEngine: Boolean = true
 
     @Volatile
     private var snapshot: CompiledShieldSnapshot = compileSources(
@@ -65,18 +70,21 @@ class OrbitFilterEngine : ContentBlockerEngine {
 
     fun reloadRules(
         sources: List<Pair<String, List<String>>>,
-        customRules: List<String>
+        customRules: List<String>,
+        preferNativeEngine: Boolean = this.preferNativeEngine
     ) {
+        this.preferNativeEngine = preferNativeEngine
         val compiled = compileSources(sources, customRules)
-        val nativeActive = if (NativeAdblockBridge.isAvailable()) {
+        val nativeActive = if (preferNativeEngine && nativeBackend.isAvailable()) {
             val combinedRaw = buildString {
                 sources.forEach { (_, lines) ->
                     lines.take(MAX_NATIVE_RULES_PER_LIST).forEach { appendLine(it) }
                 }
                 customRules.forEach { appendLine(it) }
             }
-            NativeAdblockBridge.rebuildEngine(combinedRaw)
+            nativeBackend.rebuildEngine(combinedRaw)
         } else {
+            nativeBackend.releaseEngine()
             false
         }
         synchronized(cosmeticCacheLock) {
@@ -95,6 +103,7 @@ class OrbitFilterEngine : ContentBlockerEngine {
                 "OrbitFilterEngine (Kotlin ABP + Cosmetic)"
             },
             isNativeRustActive = current.nativeRustActive,
+            nativeBinaryBundled = nativeBackend.isAvailable(),
             networkBlockRuleCount = current.blockRuleCount,
             exceptionRuleCount = current.exceptionRuleCount,
             cosmeticRuleCount = current.cosmeticRuleCount
@@ -112,7 +121,7 @@ class OrbitFilterEngine : ContentBlockerEngine {
         val current = snapshot
         if (current.nativeRustActive) {
             val sourcePage = documentHost?.let { "https://$it/" }.orEmpty()
-            val nativeBlocked = NativeAdblockBridge.checkNetworkUrl(
+            val nativeBlocked = nativeBackend.checkNetworkUrl(
                 url = requestUrl,
                 sourceUrl = sourcePage,
                 requestType = category.toNativeType()
@@ -172,7 +181,7 @@ class OrbitFilterEngine : ContentBlockerEngine {
 
         val current = snapshot
         if (current.nativeRustActive) {
-            NativeAdblockBridge.cosmeticCssForUrl("https://$normalizedHost/")?.let { return it }
+            nativeBackend.cosmeticCssForUrl("https://$normalizedHost/")?.let { return it }
         }
 
         synchronized(cosmeticCacheLock) {
