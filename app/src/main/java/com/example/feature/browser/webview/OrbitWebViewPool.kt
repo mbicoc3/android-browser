@@ -69,7 +69,7 @@ class OrbitWebViewPool(
             existing = null
         }
 
-        val signature = "${tab.isIncognito}_${tab.isDesktopMode}_${preferences.javaScriptEnabled}_${preferences.forceDarkWeb}_${preferences.blockTrackers}_${preferences.cosmeticFilteringEnabled}_${targetProfile.orEmpty()}"
+        val signature = "${tab.isIncognito}_${tab.isDesktopMode}_${preferences.javaScriptEnabled}_${preferences.forceDarkWeb}_${preferences.blockTrackers}_${preferences.cosmeticFilteringEnabled}_${preferences.keepMobileSitesInBrowser}_${targetProfile.orEmpty()}"
         incognitoByTabId[tab.id] = tab.isIncognito
         sandboxProfileByTabId[tab.id] = targetProfile
         runtimePreferences.getOrPut(tab.id) { AtomicReference(preferences) }.set(preferences)

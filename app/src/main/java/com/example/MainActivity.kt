@@ -51,6 +51,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             val navController = rememberNavController()
             val uiState by browserViewModel.uiState.collectAsStateWithLifecycle()
+            val memoryStats by webViewPool.memoryStats.collectAsStateWithLifecycle()
             val isIncognito = uiState.activeTab?.isIncognito == true
 
             LaunchedEffect(uiState.preferences.tabPreviewEnabled) {
@@ -71,6 +72,7 @@ class MainActivity : FragmentActivity() {
             LaunchedEffect(
                 uiState.activeTabId,
                 uiState.tabs.size,
+                memoryStats.liveWebViewCount,
                 uiState.preferences.ramSaverEnabled,
                 uiState.preferences.ramSaverLevel
             ) {

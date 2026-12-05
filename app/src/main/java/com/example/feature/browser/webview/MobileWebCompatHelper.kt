@@ -1,0 +1,274 @@
+package com.example.feature.browser.webview
+
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+
+internal sealed interface MobileNavigationAction {
+    data object LoadInWebView : MobileNavigationAction
+    data object AllowExternalIntent : MobileNavigationAction
+    data object BlockStayInBrowser : MobileNavigationAction
+    data class LoadFallbackUrl(val url: String) : MobileNavigationAction
+}
+
+/**
+ * Pure helper keeping websites like X (Twitter), Reddit, Instagram, Quora, and Pinterest running
+ * inside Orbit's mobile WebView rather than showing "unsupported browser" walls or forcing native
+ * app / Play Store redirects.
+ */
+internal object MobileWebCompatHelper {
+
+    private const val FALLBACK_MOBILE_CHROME_UA =
+        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+    private val WV_TOKEN_REGEX = Regex("""(?:;\s*wv\b|\bwv\s*;\s*|\(\s*wv\s*\))""", RegexOption.IGNORE_CASE)
+    private val VERSION_TOKEN_REGEX = Regex("""\bVersion/\d+(?:\.\d+)*\s*""", RegexOption.IGNORE_CASE)
+    private val MULTI_SPACE_REGEX = Regex("""\s{2,}""")
+
+    private val ESSENTIAL_EXTERNAL_SCHEMES = setOf(
+        "tel", "mailto", "sms", "smsto", "geo",
+        "upi", "tez", "phonepe", "paytmmp", "bhim",
+        "whatsapp", "tg", "sgnl"
+    )
+
+    private val ESSENTIAL_INTENT_TOKENS = listOf(
+        "scheme=upi",
+        "scheme=tel",
+        "scheme=mailto",
+        "scheme=sms",
+        "package=com.google.android.apps.nbu.paisa.user",
+        "package=com.phonepe.app",
+        "package=net.one97.paytm",
+        "package=in.org.npci.upiapp"
+    )
+
+    private val BLOCKED_APP_SCHEMES = setOf(
+        "market", "twitter", "x", "reddit", "instagram", "fb", "fbapi",
+        "fb-messenger", "threads", "quora", "pinterest", "tiktok",
+        "musically", "snssdk", "snssdk1233", "medium", "linkedin",
+        "youtube", "vnd.youtube", "twitch", "discord", "spotify"
+    )
+
+    private val APP_NAG_HOSTS = setOf(
+        "x.com", "twitter.com", "mobile.twitter.com", "mobile.x.com",
+        "reddit.com", "www.reddit.com", "old.reddit.com",
+        "instagram.com", "www.instagram.com",
+        "threads.net", "www.threads.net",
+        "quora.com", "www.quora.com",
+        "pinterest.com", "www.pinterest.com",
+        "tiktok.com", "www.tiktok.com",
+        "medium.com", "facebook.com", "m.facebook.com"
+    )
+
+    private val INTENT_FALLBACK_REGEX = Regex(
+        """(?:^|;)S\.browser_fallback_url=([^;]+)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun buildMobileBrowserUserAgent(defaultUserAgent: String?): String {
+        val raw = defaultUserAgent?.trim().orEmpty()
+        if (raw.isEmpty()) return FALLBACK_MOBILE_CHROME_UA
+
+        val cleaned = raw
+            .replace(WV_TOKEN_REGEX, "")
+            .replace(VERSION_TOKEN_REGEX, "")
+            .replace("(; ", "(")
+            .replace("; )", ")")
+            .replace("()", "")
+            .replace(MULTI_SPACE_REGEX, " ")
+            .trim()
+
+        return cleaned.ifEmpty { FALLBACK_MOBILE_CHROME_UA }
+    }
+
+    fun resolveNavigationAction(
+        rawUrl: String,
+        currentDocHost: String?,
+        isRedirect: Boolean,
+        keepInBrowser: Boolean
+    ): MobileNavigationAction {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return MobileNavigationAction.LoadInWebView
+
+        val scheme = extractSchemeLower(trimmed)
+        if (scheme == "http" || scheme == "https" || scheme == "about" ||
+            scheme == "data" || scheme == "blob" || scheme == "file"
+        ) {
+            if (keepInBrowser && (scheme == "http" || scheme == "https")) {
+                val targetHost = WebViewRequestHelper.extractHostLower(trimmed)
+                if (isForcedStoreUrl(trimmed, targetHost) &&
+                    targetHost != currentDocHost &&
+                    (isRedirect || isKnownAppNagHost(currentDocHost))
+                ) {
+                    return MobileNavigationAction.BlockStayInBrowser
+                }
+            }
+            return MobileNavigationAction.LoadInWebView
+        }
+
+        if (scheme in ESSENTIAL_EXTERNAL_SCHEMES) {
+            return MobileNavigationAction.AllowExternalIntent
+        }
+
+        if (scheme == "intent") {
+            val lower = trimmed.lowercase()
+            if (ESSENTIAL_INTENT_TOKENS.any { lower.contains(it) }) {
+                return MobileNavigationAction.AllowExternalIntent
+            }
+            val fallback = extractIntentFallbackUrl(trimmed)
+            if (keepInBrowser) {
+                return if (fallback != null) {
+                    MobileNavigationAction.LoadFallbackUrl(fallback)
+                } else {
+                    MobileNavigationAction.BlockStayInBrowser
+                }
+            }
+            return MobileNavigationAction.AllowExternalIntent
+        }
+
+        if (keepInBrowser && scheme in BLOCKED_APP_SCHEMES) {
+            val fallback = extractQueryFallbackUrl(trimmed)
+            return if (fallback != null) {
+                MobileNavigationAction.LoadFallbackUrl(fallback)
+            } else {
+                MobileNavigationAction.BlockStayInBrowser
+            }
+        }
+
+        return MobileNavigationAction.AllowExternalIntent
+    }
+
+    fun buildMobileCompatScript(host: String?): String {
+        val normalizedHost = host?.lowercase().orEmpty()
+        val extraCss = siteSpecificAppNagCss(normalizedHost)
+        val totalCss = BASE_APP_NAG_CSS + if (extraCss.isNotEmpty()) " $extraCss" else ""
+        val escapedCss = escapeJsSingleQuoted(totalCss)
+
+        return """
+            (function(){
+              try {
+                var cssId='__orbit_mobile_compat_css';
+                var style=document.getElementById(cssId);
+                if(!style){
+                  style=document.createElement('style');
+                  style.id=cssId;
+                  (document.head||document.documentElement).appendChild(style);
+                }
+                style.textContent='$escapedCss';
+                if(!window.__orbitMobileCompatInstalled){
+                  window.__orbitMobileCompatInstalled=true;
+                  var blocked=/^(intent|market|twitter|x|reddit|instagram|fb|fbapi|threads|quora|pinterest|tiktok|musically|snssdk\d*|medium):/i;
+                  document.addEventListener('click',function(e){
+                    var el=e.target&&e.target.closest?e.target.closest('a[href]'):null;
+                    if(!el)return;
+                    var href=(el.getAttribute('href')||'').trim();
+                    if(blocked.test(href)){
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }
+                  },true);
+                  var origOpen=window.open;
+                  if(typeof origOpen==='function'){
+                    window.open=function(u){
+                      if(typeof u==='string'&&blocked.test(u.trim()))return null;
+                      return origOpen.apply(this,arguments);
+                    };
+                  }
+                }
+                var hasModal=!!document.querySelector('[role="dialog"],[aria-modal="true"]');
+                if(!hasModal){
+                  if(document.documentElement&&getComputedStyle(document.documentElement).overflow==='hidden'){
+                    document.documentElement.style.setProperty('overflow','auto','important');
+                  }
+                  if(document.body&&getComputedStyle(document.body).overflow==='hidden'){
+                    document.body.style.setProperty('overflow','auto','important');
+                  }
+                }
+              } catch(e){}
+            })();
+        """.trimIndent()
+    }
+
+    internal fun extractIntentFallbackUrl(intentUri: String): String? {
+        val match = INTENT_FALLBACK_REGEX.find(intentUri) ?: return null
+        val encoded = match.groupValues.getOrNull(1)?.trim().orEmpty()
+        if (encoded.isEmpty()) return null
+        val decoded = runCatching {
+            URLDecoder.decode(encoded, StandardCharsets.UTF_8.name())
+        }.getOrDefault(encoded).trim()
+        return decoded.takeIf { isHttpUrl(it) }
+    }
+
+    private fun extractQueryFallbackUrl(rawUrl: String): String? {
+        val queryStart = rawUrl.indexOf('?')
+        if (queryStart < 0 || queryStart + 1 >= rawUrl.length) return null
+        val query = rawUrl.substring(queryStart + 1).substringBefore('#')
+        for (pair in query.split('&')) {
+            val eqIdx = pair.indexOf('=')
+            if (eqIdx <= 0) continue
+            val key = pair.substring(0, eqIdx).lowercase()
+            if (key == "fallback_url" || key == "browser_fallback_url" || key == "url" || key == "link") {
+                val rawVal = pair.substring(eqIdx + 1)
+                val decoded = runCatching {
+                    URLDecoder.decode(rawVal, StandardCharsets.UTF_8.name())
+                }.getOrDefault(rawVal).trim()
+                if (isHttpUrl(decoded)) return decoded
+            }
+        }
+        return null
+    }
+
+    private fun isForcedStoreUrl(rawUrl: String, host: String?): Boolean {
+        if (host == null) return false
+        if (host == "play.google.com") {
+            return rawUrl.contains("/store/apps", ignoreCase = true)
+        }
+        return host == "apps.apple.com" || host == "itunes.apple.com"
+    }
+
+    private fun isKnownAppNagHost(host: String?): Boolean {
+        if (host.isNullOrBlank()) return false
+        return host in APP_NAG_HOSTS ||
+            host.endsWith(".x.com") ||
+            host.endsWith(".twitter.com") ||
+            host.endsWith(".reddit.com") ||
+            host.endsWith(".quora.com") ||
+            host.endsWith(".pinterest.com")
+    }
+
+    private fun siteSpecificAppNagCss(host: String): String = when {
+        host == "x.com" || host.endsWith(".x.com") ||
+            host == "twitter.com" || host.endsWith(".twitter.com") ->
+            """[data-testid="OpenInApp"],a[href*="play.google.com/store/apps/details?id=com.twitter.android"]{display:none!important;}"""
+        host == "reddit.com" || host.endsWith(".reddit.com") ->
+            """shreddit-async-loader[bundlename="bottom_bar_xpromo"],shreddit-experience-tree,faceplate-tracker[source="xpromo"],.XPromoPopup,[slot="xpromo-app-selector"]{display:none!important;}"""
+        host == "quora.com" || host.endsWith(".quora.com") ->
+            """div[class*="OpenInApp"],div[class*="AppInstallBanner"]{display:none!important;}"""
+        host == "pinterest.com" || host.endsWith(".pinterest.com") ->
+            """[data-test-id="open-app-button"],[data-test-id="app-banner"]{display:none!important;}"""
+        else -> ""
+    }
+
+    private fun extractSchemeLower(url: String): String {
+        val colon = url.indexOf(':')
+        if (colon <= 0) return ""
+        return url.substring(0, colon).lowercase()
+    }
+
+    private fun isHttpUrl(url: String): Boolean =
+        url.startsWith("https://", ignoreCase = true) ||
+            url.startsWith("http://", ignoreCase = true)
+
+    private fun escapeJsSingleQuoted(input: String): String = buildString(input.length + 16) {
+        for (c in input) {
+            when (c) {
+                '\\' -> append("\\\\")
+                '\'' -> append("\\'")
+                '\n', '\r' -> append(' ')
+                else -> append(c)
+            }
+        }
+    }
+
+    private const val BASE_APP_NAG_CSS =
+        """[data-testid="open-in-app-button"],[data-testid="app-banner"],.smartbanner,#branch-banner-iframe,.branch-journeys-top,a[href^="twitter://"],a[href^="x://"],a[href^="intent://"]{display:none!important;}"""
+}

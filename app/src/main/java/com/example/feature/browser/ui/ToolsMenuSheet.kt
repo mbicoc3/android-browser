@@ -240,6 +240,7 @@ private fun GesturesGuideSlide() {
             "Hold/swipe + on page" to "Go Home",
             "Swipe URL bar L / R" to "Switch tab",
             "Swipe down URL bar" to "Tab switcher",
+            "Swipe tab L / R" to "Close tab",
             "Long-press Tabs" to "Private tab",
             "Pull down page" to "Reload",
             "Swipe Start grid" to "4 shortcut pages"

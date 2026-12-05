@@ -97,46 +97,49 @@ internal fun BrowserWebStage(
         )
     }
 
-    val pinBarsInLayout = !preferences.hideBarsOnScroll || isImeVisible || findInPageVisible
+    val pinBarsInLayout = !preferences.hideBarsOnScroll ||
+        isImeVisible ||
+        findInPageVisible ||
+        !canAllowHideBars
+    val dockBarsInLayout = pinBarsInLayout || scrollCoordinator.barsDockedInLayout
     val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val navBottomPx = with(density) { navBottomDp.toPx() }
     val imeBottomDp = with(density) { imeBottomPx.toDp() }
     val pinnedTopDp = with(density) { pinnedTopBarHeightPx.toDp() }
+    val dockedBottomDp = with(density) { bottomChromeHeightPx.toDp() }
+    val topInsetPx = if (dockBarsInLayout) pinnedTopBarHeightPx else 0
+    val topInsetDp = if (dockBarsInLayout) pinnedTopDp else 0.dp
     val bottomInsetDp = when {
         isImeVisible -> imeBottomDp
-        pinBarsInLayout -> with(density) { bottomChromeHeightPx.toDp() }
+        dockBarsInLayout -> dockedBottomDp
         else -> navBottomDp
     }
 
-    val topThresholdPx = with(density) { 12.dp.roundToPx() }
-
     LaunchedEffect(activeTab.id) {
-        val webView = webViewPool.getIfPresent(activeTab.id)
-        val atTop = (webView?.scrollY ?: 0) <= topThresholdPx
-        scrollCoordinator.resetShown(animate = false, expandHeaderSpacer = atTop)
-        (webView as? OrbitPullRefreshWebView)?.syncBarsHiddenState(false)
+        scrollCoordinator.resetShown(animate = false)
+        (webViewPool.getIfPresent(activeTab.id) as? OrbitPullRefreshWebView)
+            ?.syncBarsHiddenState(false)
     }
 
     LaunchedEffect(activeTab.url) {
-        val webView = webViewPool.getIfPresent(activeTab.id)
-        if ((webView?.scrollY ?: 0) <= topThresholdPx) {
-            scrollCoordinator.resetShown(animate = true, expandHeaderSpacer = true)
-            (webView as? OrbitPullRefreshWebView)?.syncBarsHiddenState(false)
-        }
+        scrollCoordinator.resetShown(animate = true)
+        (webViewPool.getIfPresent(activeTab.id) as? OrbitPullRefreshWebView)
+            ?.syncBarsHiddenState(false)
     }
 
-    LaunchedEffect(pinBarsInLayout, canAllowHideBars) {
-        if (pinBarsInLayout || !canAllowHideBars) {
-            val webView = webViewPool.getIfPresent(activeTab.id)
-            val atTop = (webView?.scrollY ?: 0) <= topThresholdPx
-            scrollCoordinator.resetShown(animate = false, expandHeaderSpacer = atTop)
-            (webView as? OrbitPullRefreshWebView)?.syncBarsHiddenState(false)
+    LaunchedEffect(pinBarsInLayout) {
+        if (pinBarsInLayout) {
+            scrollCoordinator.resetShown(animate = false)
+            (webViewPool.getIfPresent(activeTab.id) as? OrbitPullRefreshWebView)
+                ?.syncBarsHiddenState(false)
         }
     }
 
     LaunchedEffect(showBars, pinBarsInLayout) {
         if (!pinBarsInLayout) {
             scrollCoordinator.setOverlayBarsVisible(showBars)
+            (webViewPool.getIfPresent(activeTab.id) as? OrbitPullRefreshWebView)
+                ?.syncBarsHiddenState(!showBars)
         }
     }
 
@@ -158,16 +161,9 @@ internal fun BrowserWebStage(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(
-                        top = if (pinBarsInLayout) pinnedTopDp else 0.dp,
+                        top = topInsetDp,
                         bottom = bottomInsetDp
                     )
-                    .graphicsLayer {
-                        translationY = if (pinBarsInLayout) {
-                            0f
-                        } else {
-                            scrollCoordinator.headerSpacerPx
-                        }
-                    }
             ) {
                 BrowserWebViewport(
                     context = context,
@@ -180,6 +176,7 @@ internal fun BrowserWebStage(
                     pullRefreshCallbacks = pullRefreshCallbacks,
                     scrollCoordinator = if (pinBarsInLayout) null else scrollCoordinator,
                     canAllowHideBars = canAllowHideBars,
+                    dockedTopInsetPx = topInsetPx,
                     pullRefreshFraction = pullRefreshFraction,
                     isPullRefreshing = isPullRefreshing,
                     onContextMenuRequested = onContextMenuRequested,
@@ -205,12 +202,7 @@ internal fun BrowserWebStage(
                     }
                     .graphicsLayer {
                         val topPx = scrollCoordinator.topHeaderHeightPx
-                        val headerFraction = (scrollCoordinator.headerSpacerPx / topPx).coerceIn(0f, 1f)
-                        val shownRatio = if (pinBarsInLayout) {
-                            1f
-                        } else {
-                            maxOf(headerFraction, scrollCoordinator.overlayProgress)
-                        }
+                        val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
                         translationY = -topPx * (1f - shownRatio)
                         alpha = shownRatio
                     }
@@ -230,13 +222,7 @@ internal fun BrowserWebStage(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .graphicsLayer {
-                        val headerFraction = (scrollCoordinator.headerSpacerPx /
-                            scrollCoordinator.topHeaderHeightPx).coerceIn(0f, 1f)
-                        val shownRatio = if (pinBarsInLayout) {
-                            1f
-                        } else {
-                            maxOf(headerFraction, scrollCoordinator.overlayProgress)
-                        }
+                        val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
                         translationY = (pinnedTopBarHeightPx * shownRatio - size.height).coerceAtLeast(0f)
                         alpha = 1f
                     }
@@ -258,13 +244,7 @@ internal fun BrowserWebStage(
                         }
                         .graphicsLayer {
                             val bottomPx = scrollCoordinator.bottomChromeHeightPx
-                            val headerFraction = (scrollCoordinator.headerSpacerPx /
-                                scrollCoordinator.topHeaderHeightPx).coerceIn(0f, 1f)
-                            val shownRatio = if (pinBarsInLayout) {
-                                1f
-                            } else {
-                                maxOf(headerFraction, scrollCoordinator.overlayProgress)
-                            }
+                            val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
                             translationY = bottomPx * (1f - shownRatio)
                         }
                 ) {
@@ -281,13 +261,7 @@ internal fun BrowserWebStage(
                         translationY = if (isImeVisible) {
                             0f
                         } else {
-                            val headerFraction = (scrollCoordinator.headerSpacerPx /
-                                scrollCoordinator.topHeaderHeightPx).coerceIn(0f, 1f)
-                            val shownRatio = if (pinBarsInLayout) {
-                                1f
-                            } else {
-                                maxOf(headerFraction, scrollCoordinator.overlayProgress)
-                            }
+                            val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
                             val barExtraPx = (scrollCoordinator.bottomChromeHeightPx - navBottomPx)
                                 .coerceAtLeast(0f)
                             -barExtraPx * shownRatio
@@ -310,6 +284,7 @@ internal fun BrowserWebViewport(
     pullRefreshCallbacks: PullRefreshCallbacks,
     scrollCoordinator: WebChromeScrollCoordinator? = null,
     canAllowHideBars: Boolean,
+    dockedTopInsetPx: Int = 0,
     pullRefreshFraction: Float,
     isPullRefreshing: Boolean,
     onContextMenuRequested: (WebContextMenuTarget) -> Unit,
@@ -349,6 +324,7 @@ internal fun BrowserWebViewport(
                 pullWebView.chromeScrollCoordinator = scrollCoordinator
                 pullWebView.scrollToHideEnabled = canAllowHideBars
                 pullWebView.onScrollBarsVisibilityChanged = stableScrollBars
+                pullWebView.updateDockedTopInsetPx(dockedTopInsetPx)
             }
             if (webView.parent !== container) {
                 (webView.parent as? ViewGroup)?.removeView(webView)
@@ -366,7 +342,10 @@ internal fun BrowserWebViewport(
             if (pendingUrl != null && !UrlUtils.isStartPage(pendingUrl)) {
                 webView.loadUrl(pendingUrl)
             } else if (!justRestored && webView.url.isNullOrBlank() && !UrlUtils.isStartPage(activeTab.url)) {
-                webView.loadUrl(activeTab.url)
+                val hasBackForwardHistory = runCatching { webView.copyBackForwardList().size > 0 }.getOrDefault(false)
+                if (!hasBackForwardHistory) {
+                    webView.loadUrl(activeTab.url)
+                }
             }
         }
     )

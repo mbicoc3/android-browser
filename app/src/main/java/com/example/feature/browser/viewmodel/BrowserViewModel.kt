@@ -478,6 +478,7 @@ class BrowserViewModel(
     }
 
     fun openUrlInNewTab(url: String, isIncognito: Boolean = false, groupId: String? = null) {
+        val now = System.currentTimeMillis()
         val validGroupId = groupId?.takeIf { gid ->
             _uiState.value.tabGroups.any { it.id == gid && it.isIncognito == isIncognito }
         }
@@ -489,11 +490,16 @@ class BrowserViewModel(
             isDesktopMode = _uiState.value.preferences.desktopModeDefault,
             isLoading = !UrlUtils.isStartPage(url),
             progress = if (UrlUtils.isStartPage(url)) 0 else 10,
-            groupId = validGroupId
+            groupId = validGroupId,
+            lastActiveAt = now
         )
         _uiState.update { state ->
+            val prevId = state.activeTabId
+            val updatedExisting = state.tabs.map { tab ->
+                if (tab.id == prevId) tab.copy(lastActiveAt = now) else tab
+            }
             state.copy(
-                tabs = state.tabs + newTab,
+                tabs = updatedExisting + newTab,
                 activeTabId = newTab.id,
                 isOmniboxFocused = false,
                 suggestions = emptyList(),
@@ -512,6 +518,7 @@ class BrowserViewModel(
     }
 
     fun openUrlInSandbox(url: String, sandbox: SandboxModel) {
+        val now = System.currentTimeMillis()
         val targetUrl = when {
             !UrlUtils.isStartPage(url) && url.isNotBlank() -> url
             sandbox.startUrl.isNotBlank() -> sandbox.startUrl
@@ -529,11 +536,16 @@ class BrowserViewModel(
             sandboxId = sandbox.id,
             sandboxName = sandbox.name,
             sandboxProfileName = sandbox.profileName,
-            sandboxColorHex = sandbox.colorHex
+            sandboxColorHex = sandbox.colorHex,
+            lastActiveAt = now
         )
         _uiState.update { state ->
+            val prevId = state.activeTabId
+            val updatedExisting = state.tabs.map { tab ->
+                if (tab.id == prevId) tab.copy(lastActiveAt = now) else tab
+            }
             state.copy(
-                tabs = state.tabs + newTab,
+                tabs = updatedExisting + newTab,
                 activeTabId = newTab.id,
                 isOmniboxFocused = false,
                 suggestions = emptyList(),

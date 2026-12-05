@@ -178,6 +178,10 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesDataStore.setDesktopModeDefault(enabled) }
     }
 
+    fun setKeepMobileSitesInBrowser(enabled: Boolean) {
+        viewModelScope.launch { preferencesDataStore.setKeepMobileSitesInBrowser(enabled) }
+    }
+
     fun setTabViewMode(mode: com.example.core.datastore.TabViewMode) {
         viewModelScope.launch { preferencesDataStore.setTabViewMode(mode) }
     }

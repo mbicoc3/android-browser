@@ -33,6 +33,17 @@ object OrbitWebViewFactory {
     private const val DESKTOP_USER_AGENT =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
+    @Volatile
+    private var cachedCleanMobileUa: String? = null
+
+    private fun resolveCleanMobileUserAgent(context: Context): String {
+        cachedCleanMobileUa?.let { return it }
+        val rawDefault = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
+        return MobileWebCompatHelper.buildMobileBrowserUserAgent(rawDefault).also {
+            cachedCleanMobileUa = it
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     fun createWebView(
         context: Context,
@@ -232,46 +243,27 @@ object OrbitWebViewFactory {
                     val uri = request?.url ?: return false
                     val rawUrl = uri.toString()
                     val scheme = uri.scheme?.lowercase().orEmpty()
-                    if (scheme == "http" || scheme == "https" || scheme == "about" ||
-                        scheme == "data" || scheme == "blob" ||
-                        (scheme == "file" && UrlUtils.isOfflineArchiveUrl(rawUrl))
-                    ) {
-                        return false
+                    if (scheme == "file") {
+                        return !UrlUtils.isOfflineArchiveUrl(rawUrl)
                     }
-                    if (scheme == "intent") {
-                        val parsed = runCatching {
-                            Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME).apply {
-                                addCategory(Intent.CATEGORY_BROWSABLE)
-                                component = null
-                                selector = null
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                        }.getOrNull()
-                        if (parsed != null) {
-                            val launched = runCatching {
-                                context.startActivity(parsed)
-                                true
-                            }.getOrDefault(false)
-                            if (!launched) {
-                                val fallbackUrl = parsed.getStringExtra("browser_fallback_url")
-                                if (!fallbackUrl.isNullOrBlank() &&
-                                    (fallbackUrl.startsWith("http://", ignoreCase = true) ||
-                                        fallbackUrl.startsWith("https://", ignoreCase = true))
-                                ) {
-                                    view?.loadUrl(fallbackUrl)
-                                }
-                            }
+                    val action = MobileWebCompatHelper.resolveNavigationAction(
+                        rawUrl = rawUrl,
+                        currentDocHost = currentDocumentHost,
+                        isRedirect = request.isRedirect,
+                        keepInBrowser = preferencesProvider().keepMobileSitesInBrowser
+                    )
+                    return when (action) {
+                        MobileNavigationAction.LoadInWebView -> false
+                        MobileNavigationAction.BlockStayInBrowser -> true
+                        is MobileNavigationAction.LoadFallbackUrl -> {
+                            view?.loadUrl(action.url)
+                            true
                         }
-                        return true
-                    }
-                    runCatching {
-                        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                            addCategory(Intent.CATEGORY_BROWSABLE)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        MobileNavigationAction.AllowExternalIntent -> {
+                            launchExternalUri(context, view, rawUrl, uri, scheme)
+                            true
                         }
-                        context.startActivity(intent)
                     }
-                    return true
                 }
 
                 override fun shouldInterceptRequest(
@@ -329,6 +321,13 @@ object OrbitWebViewFactory {
                             view.evaluateJavascript(WebViewRequestHelper.buildCosmeticInjectScript(css), null)
                         }
                     }
+                    if (view != null &&
+                        currentPreferences.keepMobileSitesInBrowser &&
+                        currentPreferences.javaScriptEnabled &&
+                        !UrlUtils.isStartPage(resolvedUrl)
+                    ) {
+                        view.evaluateJavascript(MobileWebCompatHelper.buildMobileCompatScript(host), null)
+                    }
 
                     if (view != null && !UrlUtils.isStartPage(resolvedUrl)) {
                         WebMediaInspector.inspectDirectImage(view, resolvedUrl) { imageInfo ->
@@ -369,7 +368,11 @@ object OrbitWebViewFactory {
                     super.doUpdateVisitedHistory(view, url, isReload)
                     if (!url.isNullOrBlank() && !UrlUtils.isStartPage(url)) {
                         val currentPreferences = preferencesProvider()
+                        val host = WebViewRequestHelper.extractHostLower(url)
                         passwordCoordinator?.onPageNavigated(tabId, url)
+                        if (view != null && currentPreferences.keepMobileSitesInBrowser && currentPreferences.javaScriptEnabled) {
+                            view.evaluateJavascript(MobileWebCompatHelper.buildMobileCompatScript(host), null)
+                        }
                         if (view != null && passwordCoordinator != null && currentPreferences.javaScriptEnabled) {
                             WebFormInspector.attachFormDetector(view, url)
                         }
@@ -448,7 +451,11 @@ object OrbitWebViewFactory {
         settings.loadWithOverviewMode = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         settings.cacheMode = if (isIncognito) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
-        settings.userAgentString = if (isDesktopMode) DESKTOP_USER_AGENT else null
+        settings.userAgentString = when {
+            isDesktopMode -> DESKTOP_USER_AGENT
+            preferences.keepMobileSitesInBrowser -> resolveCleanMobileUserAgent(webView.context)
+            else -> null
+        }
 
         runCatching {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
@@ -483,6 +490,48 @@ object OrbitWebViewFactory {
                 setAcceptCookie(!isIncognito)
                 setAcceptThirdPartyCookies(webView, !isIncognito && !preferences.blockTrackers)
             }
+        }
+    }
+
+    private fun launchExternalUri(
+        context: Context,
+        view: WebView?,
+        rawUrl: String,
+        uri: Uri,
+        scheme: String
+    ) {
+        if (scheme == "intent") {
+            val parsed = runCatching {
+                Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    component = null
+                    selector = null
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }.getOrNull()
+            if (parsed != null) {
+                val launched = runCatching {
+                    context.startActivity(parsed)
+                    true
+                }.getOrDefault(false)
+                if (!launched) {
+                    val fallbackUrl = parsed.getStringExtra("browser_fallback_url")
+                    if (!fallbackUrl.isNullOrBlank() &&
+                        (fallbackUrl.startsWith("http://", ignoreCase = true) ||
+                            fallbackUrl.startsWith("https://", ignoreCase = true))
+                    ) {
+                        view?.loadUrl(fallbackUrl)
+                    }
+                }
+            }
+            return
+        }
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
         }
     }
 }

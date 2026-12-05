@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.FormatColorFill
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -370,6 +371,16 @@ fun SettingsScreen(
                     checked = prefs.desktopModeDefault,
                     onCheckedChange = viewModel::setDesktopModeDefault,
                     testTag = "setting_desktop_default"
+                )
+            }
+            item {
+                OrbitSettingSwitchRow(
+                    title = stringResource(R.string.settings_keep_mobile_in_browser),
+                    subtitle = stringResource(R.string.settings_keep_mobile_in_browser_subtitle),
+                    icon = Icons.Rounded.PhoneAndroid,
+                    checked = prefs.keepMobileSitesInBrowser,
+                    onCheckedChange = viewModel::setKeepMobileSitesInBrowser,
+                    testTag = "setting_keep_mobile_in_browser"
                 )
             }
             item {

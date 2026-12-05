@@ -103,33 +103,42 @@ fun TabGridCard(
     val outerShape = RoundedCornerShape(20.dp)
     val innerShape = RoundedCornerShape(14.dp)
 
-    Surface(
+    TabSwipeToCloseContainer(
+        itemKey = tab.id,
         shape = outerShape,
-        color = containerColor,
-        border = BorderStroke(
-            width = if (effectiveSelected) 2.dp else if (!selectionMode && hasSandbox) 1.4.dp else OrbitControlTokens.HairlineWidth,
-            color = if (isHighlighted) cardAccent else palette.hairline
-        ),
-        shadowElevation = if (effectiveSelected) 2.dp else 0.dp,
+        enabled = !selectionMode,
+        onDismiss = onClose,
+        compactBackdrop = true,
         modifier = modifier
             .fillMaxWidth()
             .height(cardHeight)
-            .clip(outerShape)
-            .combinedClickable(
-                onClick = if (selectionMode) onToggleSelection else onSelect,
-                onLongClick = if (selectionMode) {
-                    null
-                } else {
-                    onLongPress?.let { action ->
-                        {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            action()
+    ) {
+        Surface(
+            shape = outerShape,
+            color = containerColor,
+            border = BorderStroke(
+                width = if (effectiveSelected) 2.dp else if (!selectionMode && hasSandbox) 1.4.dp else OrbitControlTokens.HairlineWidth,
+                color = if (isHighlighted) cardAccent else palette.hairline
+            ),
+            shadowElevation = if (effectiveSelected) 2.dp else 0.dp,
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(outerShape)
+                .combinedClickable(
+                    onClick = if (selectionMode) onToggleSelection else onSelect,
+                    onLongClick = if (selectionMode) {
+                        null
+                    } else {
+                        onLongPress?.let { action ->
+                            {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                action()
+                            }
                         }
                     }
-                }
-            )
-            .testTag("tab_card_${tab.id}")
-    ) {
+                )
+                .testTag("tab_card_${tab.id}")
+        ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier
@@ -243,6 +252,7 @@ fun TabGridCard(
                 }
             }
         }
+        }
     }
 }
 
@@ -275,12 +285,24 @@ fun TabListRow(
         else -> MaterialTheme.colorScheme.primary
     }
 
-    OrbitSurfaceCard(
-        selected = if (selectionMode) isSelected else (isActive || hasSandbox),
-        accentColor = rowAccent,
-        onClick = null,
-        modifier = modifier.testTag("tab_list_row_${tab.id}")
+    val listShape = RoundedCornerShape(OrbitControlTokens.CardCornerRadius)
+
+    TabSwipeToCloseContainer(
+        itemKey = tab.id,
+        shape = listShape,
+        enabled = !selectionMode,
+        onDismiss = onClose,
+        compactBackdrop = false,
+        modifier = modifier.fillMaxWidth()
     ) {
+        OrbitSurfaceCard(
+            selected = if (selectionMode) isSelected else (isActive || hasSandbox),
+            accentColor = rowAccent,
+            onClick = null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("tab_list_row_${tab.id}")
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -408,6 +430,7 @@ fun TabListRow(
                     )
                 }
             }
+        }
         }
     }
 }

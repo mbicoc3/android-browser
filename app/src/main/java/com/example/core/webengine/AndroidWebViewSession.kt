@@ -1,5 +1,6 @@
 package com.example.core.webengine
 
+import android.view.ViewGroup
 import android.webkit.WebView
 
 /**
@@ -75,6 +76,7 @@ class AndroidWebViewSession(
     override fun destroySession() {
         runCatching { webView.onPause() }
         webView.stopLoading()
+        (webView.parent as? ViewGroup)?.removeView(webView)
         webView.clearHistory()
         webView.destroy()
     }

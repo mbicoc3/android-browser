@@ -59,7 +59,6 @@ fun OrbitNavHost(
 ) {
     val preferences by container.preferencesDataStore.preferencesFlow
         .collectAsStateWithLifecycle(initialValue = BrowserPreferences())
-    val previewVersions by webViewPool.previewStore.tabVersions.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
     val navigateSingleTop: (String) -> Unit = { route ->
         navController.navigate(route) {
@@ -146,6 +145,7 @@ fun OrbitNavHost(
 
         composable(BrowserRoutes.TABS) {
             val browserState by browserViewModel.uiState.collectAsStateWithLifecycle()
+            val previewVersions by webViewPool.previewStore.tabVersions.collectAsStateWithLifecycle()
             val tabs = browserState.tabs.ifEmpty { tabsStateProvider().first }
             val activeTabId = browserState.activeTabId.ifBlank { tabsStateProvider().second }
             TabsScreen(

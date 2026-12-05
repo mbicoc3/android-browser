@@ -10,9 +10,9 @@ import kotlin.math.abs
 
 /**
  * [WebView] subclass supporting:
- * 1) 1:1 finger-tracked top-header collapse/reveal at `scrollY == 0` via [chromeScrollCoordinator]
- * 2) Mid-page GPU-composited overlay chrome visibility toggling without ever moving/resizing the WebView
- * 3) Native pull-down-to-refresh ONLY after the header is fully expanded and Chromium confirms top overscroll
+ * 1) Gesture-driven chrome bar hide/show via [chromeScrollCoordinator] with layout-shift scroll
+ *    compensation and window-coordinate touch anchoring so content never jumps or overlaps bars
+ * 2) Native pull-down-to-refresh ONLY when starting at `scrollY == 0` and Chromium confirms top overscroll
  */
 open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
 
@@ -51,6 +51,17 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
         }
     }
 
+    fun updateDockedTopInsetPx(nextTopPx: Int) {
+        if (currentDockedTopPx < 0) {
+            currentDockedTopPx = nextTopPx
+            return
+        }
+        if (currentDockedTopPx != nextTopPx) {
+            pendingTopInsetShiftPx += (nextTopPx - currentDockedTopPx)
+            currentDockedTopPx = nextTopPx
+        }
+    }
+
     private val density = resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val triggerThresholdPx = 112f * density
@@ -60,14 +71,16 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
     private val showBarsThresholdPx = 40f * density
     private val topRevealSafePx = 10f * density
 
+    private val windowLoc = IntArray(2)
+    private var downWindowY = 0
+    private var currentDockedTopPx = -1
+    private var pendingTopInsetShiftPx = 0
+    private var isCompensatingLayoutScroll = false
+
     private var downRawX = 0f
     private var downRawY = 0f
     private var lastMoveRawX = 0f
     private var lastMoveRawY = 0f
-    private var lastStepRawDy = 0f
-    private var recentNonZeroRawDy = 0f
-    private var recentRawDyUptimeMs = 0L
-    private var pullOriginRawY = 0f
     private var barTrackLastRawY = 0f
     private var barAccumDy = 0f
     private var hasClearedBarSlop = false
@@ -77,12 +90,7 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
     private var isPointerDown = false
     private var canEnterPullThisGesture = false
     private var isPullActive = false
-    private var isDraggingHeader = false
-    private var headerDragLinksOverlay = true
-    private var hasHandedOffAfterHeader = false
-    private var syntheticDownTimeMs = 0L
-    private var handoffRawY = 0f
-    private var handoffLocalY = 0f
+    private var pullOriginRawY = 0f
     private var sentCancelToSuper = false
     private var overscrollAccumPx = 0f
     private var currentFraction = 0f
@@ -104,25 +112,47 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
         super.onWindowFocusChanged(hasWindowFocus)
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val shiftTop = pendingTopInsetShiftPx
+        pendingTopInsetShiftPx = 0
+        if (shiftTop == 0 || oldh <= 0 || w != oldw || h == oldh) {
+            return
+        }
+        isCompensatingLayoutScroll = true
+        try {
+            if (shiftTop > 0 && h < oldh && scrollY > topRevealSafePx) {
+                val maxScrollY = (computeVerticalScrollRange() - h).coerceAtLeast(0)
+                val allowedDown = (maxScrollY - scrollY).coerceAtLeast(0)
+                val delta = minOf(shiftTop, allowedDown)
+                if (delta > 0) {
+                    scrollBy(0, delta)
+                }
+            } else if (shiftTop < 0 && h > oldh && scrollY > 0) {
+                val delta = minOf(scrollY, -shiftTop)
+                if (delta > 0) {
+                    scrollBy(0, -delta)
+                }
+            }
+        } finally {
+            isCompensatingLayoutScroll = false
+        }
+    }
+
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
+        if (isCompensatingLayoutScroll) return
+
         if (t > 0 || t != oldt) {
             canEnterPullThisGesture = false
         }
-        if (scrollToHideEnabled) {
+        if (scrollToHideEnabled && barsCurrentlyHidden && t <= topRevealSafePx && t < oldt) {
             val now = SystemClock.uptimeMillis()
-            if (barsCurrentlyHidden && t <= topRevealSafePx && t < oldt) {
-                barsCurrentlyHidden = false
-                barAccumDy = 0f
-                lastBarToggleUptimeMs = now
-                chromeScrollCoordinator?.setOverlayBarsVisible(true)
-                onScrollBarsVisibilityChanged?.invoke(true)
-            }
-            val coord = chromeScrollCoordinator
-            if (coord != null && t == 0 && oldt > 0 && !isPointerDown) {
-                barsCurrentlyHidden = false
-                coord.settleHeaderAtTop(expand = true)
-            }
+            barsCurrentlyHidden = false
+            barAccumDy = 0f
+            lastBarToggleUptimeMs = now
+            chromeScrollCoordinator?.setOverlayBarsVisible(true)
+            onScrollBarsVisibilityChanged?.invoke(true)
         }
     }
 
@@ -138,37 +168,29 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
         isTouchEvent: Boolean
     ): Boolean {
         var nextDeltaY = deltaY
-        val coord = chromeScrollCoordinator
         val totalDx = lastMoveRawX - downRawX
         val totalDy = lastMoveRawY - downRawY
 
-        if (isPointerDown && isTouchEvent && scrollY <= 0 && deltaY < 0) {
-            if (coord != null &&
-                scrollToHideEnabled &&
-                coord.headerSpacerPx < coord.topHeaderHeightPx - 0.5f &&
-                !isDraggingHeader
-            ) {
-                isDraggingHeader = true
-                headerDragLinksOverlay = false
-                nextDeltaY = 0
-            } else if (pullRefreshEnabled &&
-                canEnterPullThisGesture &&
-                (coord == null || !scrollToHideEnabled || coord.headerSpacerPx >= coord.topHeaderHeightPx - 0.5f) &&
-                totalDy > touchSlop * 2f &&
-                abs(totalDy) > abs(totalDx) * 1.4f
-            ) {
-                if (!isPullActive) {
-                    overscrollAccumPx += (-deltaY).toFloat()
-                    if (overscrollAccumPx >= overscrollActivationThresholdPx) {
-                        isPullActive = true
-                        pullOriginRawY = lastMoveRawY
-                        currentFraction = 0f
-                        pullRefreshCallbacks?.onPullProgress(0f)
-                        nextDeltaY = 0
-                    }
-                } else {
+        if (isPointerDown &&
+            isTouchEvent &&
+            scrollY <= 0 &&
+            deltaY < 0 &&
+            pullRefreshEnabled &&
+            canEnterPullThisGesture &&
+            totalDy > touchSlop * 2f &&
+            abs(totalDy) > abs(totalDx) * 1.4f
+        ) {
+            if (!isPullActive) {
+                overscrollAccumPx += (-deltaY).toFloat()
+                if (overscrollAccumPx >= overscrollActivationThresholdPx) {
+                    isPullActive = true
+                    pullOriginRawY = lastMoveRawY
+                    currentFraction = 0f
+                    pullRefreshCallbacks?.onPullProgress(0f)
                     nextDeltaY = 0
                 }
+            } else {
+                nextDeltaY = 0
             }
         }
 
@@ -187,21 +209,16 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 chromeScrollCoordinator?.stopAnimations()
+                getLocationInWindow(windowLoc)
+                downWindowY = windowLoc[1]
                 downRawX = event.rawX
                 downRawY = event.rawY
                 lastMoveRawX = event.rawX
                 lastMoveRawY = event.rawY
-                lastStepRawDy = 0f
-                recentNonZeroRawDy = 0f
-                recentRawDyUptimeMs = 0L
                 barTrackLastRawY = event.rawY
                 barAccumDy = 0f
                 hasClearedBarSlop = false
                 isPointerDown = true
-                isDraggingHeader = false
-                headerDragLinksOverlay = true
-                hasHandedOffAfterHeader = false
-                syntheticDownTimeMs = 0L
                 canEnterPullThisGesture = pullRefreshEnabled && (scrollY == 0 && !canScrollVertically(-1))
                 isPullActive = false
                 sentCancelToSuper = false
@@ -211,10 +228,6 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
 
             MotionEvent.ACTION_POINTER_DOWN -> {
                 canEnterPullThisGesture = false
-                if (isDraggingHeader) {
-                    chromeScrollCoordinator?.settleHeaderAtTop(expand = true)
-                    isDraggingHeader = false
-                }
                 barAccumDy = 0f
                 hasClearedBarSlop = false
                 if (isPullActive) {
@@ -225,25 +238,17 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
             MotionEvent.ACTION_MOVE -> {
                 if (event.pointerCount > 1) {
                     canEnterPullThisGesture = false
-                    isDraggingHeader = false
                     barAccumDy = 0f
                     hasClearedBarSlop = false
                     if (isPullActive) {
                         resetPullState(notifyCancel = true)
                     }
-                    return dispatchAdjustedMoveIfNeeded(event)
+                    return dispatchToSuperWithWindowShift(event)
                 }
 
-                val stepRawDy = event.rawY - lastMoveRawY
-                lastStepRawDy = stepRawDy
-                if (abs(stepRawDy) > 0.5f) {
-                    recentNonZeroRawDy = stepRawDy
-                    recentRawDyUptimeMs = SystemClock.uptimeMillis()
-                }
                 lastMoveRawX = event.rawX
                 lastMoveRawY = event.rawY
 
-                val coord = chromeScrollCoordinator
                 val totalDx = event.rawX - downRawX
                 val totalDy = event.rawY - downRawY
 
@@ -265,78 +270,6 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
                     return true
                 }
 
-                if (isDraggingHeader && coord != null) {
-                    if (!sentCancelToSuper) {
-                        sendCancelToSuper(event)
-                    }
-                    val nextSpacer = coord.headerSpacerPx + stepRawDy
-                    if (nextSpacer <= 0f) {
-                        coord.snapHeaderSpacer(0f)
-                        barsCurrentlyHidden = true
-                        barAccumDy = 0f
-                        hasClearedBarSlop = false
-                        lastBarToggleUptimeMs = SystemClock.uptimeMillis()
-                        isDraggingHeader = false
-                        sentCancelToSuper = false
-                        hasHandedOffAfterHeader = true
-                        syntheticDownTimeMs = (event.eventTime - 8L).coerceAtLeast(1L)
-                        handoffRawY = event.rawY
-                        handoffLocalY = event.y
-                        onScrollBarsVisibilityChanged?.invoke(false)
-                        dispatchSyntheticDownAndMove(event)
-                        return true
-                    }
-                    if (nextSpacer >= coord.topHeaderHeightPx) {
-                        if (headerDragLinksOverlay) {
-                            coord.snapHeaderSpacer(coord.topHeaderHeightPx)
-                        } else {
-                            coord.snapExpandHeaderOnly(coord.topHeaderHeightPx)
-                        }
-                        headerDragLinksOverlay = true
-                        barsCurrentlyHidden = false
-                        if (pullRefreshEnabled && canEnterPullThisGesture && scrollY <= 0) {
-                            isDraggingHeader = false
-                            isPullActive = true
-                            pullOriginRawY = event.rawY
-                            overscrollAccumPx = 0f
-                            currentFraction = 0f
-                            pullRefreshCallbacks?.onPullProgress(0f)
-                        }
-                        return true
-                    }
-                    if (headerDragLinksOverlay) {
-                        coord.snapHeaderSpacer(nextSpacer)
-                    } else {
-                        coord.snapExpandHeaderOnly(nextSpacer)
-                    }
-                    return true
-                }
-
-                if (coord != null &&
-                    scrollToHideEnabled &&
-                    scrollY <= 0 &&
-                    !canScrollVertically(-1) &&
-                    abs(totalDy) > touchSlop &&
-                    abs(totalDy) > abs(totalDx) * 1.15f
-                ) {
-                    val collapsingAtTop = stepRawDy < 0f &&
-                        coord.headerSpacerPx > 0.5f &&
-                        canPageScrollVertically()
-                    val expandingAtTop = stepRawDy > 0f &&
-                        coord.headerSpacerPx < coord.topHeaderHeightPx - 0.5f &&
-                        coord.headerSpacerPx > 0f
-                    if (collapsingAtTop || expandingAtTop) {
-                        isDraggingHeader = true
-                        headerDragLinksOverlay = coord.overlayProgress <= (coord.headerSpacerPx / coord.topHeaderHeightPx) + 0.05f
-                        if (!sentCancelToSuper) {
-                            sendCancelToSuper(event)
-                        }
-                        val nextSpacer = (coord.headerSpacerPx + stepRawDy).coerceIn(0f, coord.topHeaderHeightPx)
-                        if (headerDragLinksOverlay) coord.snapHeaderSpacer(nextSpacer) else coord.snapExpandHeaderOnly(nextSpacer)
-                        return true
-                    }
-                }
-
                 if (canEnterPullThisGesture &&
                     (totalDy < -touchSlop ||
                         (abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy)) ||
@@ -347,10 +280,8 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
 
                 trackScrollBarsVisibility(event.rawY, totalDx, totalDy)
 
-                val handled = dispatchAdjustedMoveIfNeeded(event)
-                if (isDraggingHeader && !sentCancelToSuper) {
-                    sendCancelToSuper(event)
-                } else if (pullRefreshEnabled && isPullActive && !sentCancelToSuper) {
+                val handled = dispatchToSuperWithWindowShift(event)
+                if (pullRefreshEnabled && isPullActive && !sentCancelToSuper) {
                     sendCancelToSuper(event)
                 }
                 return handled
@@ -361,32 +292,6 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
                 canEnterPullThisGesture = false
                 barAccumDy = 0f
                 hasClearedBarSlop = false
-                val coord = chromeScrollCoordinator
-
-                if (isDraggingHeader) {
-                    isDraggingHeader = false
-                    sentCancelToSuper = false
-                    if (coord != null) {
-                        val activeVelocityDy = if (SystemClock.uptimeMillis() - recentRawDyUptimeMs <= 90L) {
-                            recentNonZeroRawDy
-                        } else {
-                            0f
-                        }
-                        val expand = when {
-                            coord.headerSpacerPx <= 0.5f -> false
-                            coord.headerSpacerPx >= coord.topHeaderHeightPx - 0.5f -> true
-                            activeVelocityDy < -2f -> false
-                            activeVelocityDy > 2f -> true
-                            !headerDragLinksOverlay -> true
-                            else -> coord.headerSpacerPx >= coord.topHeaderHeightPx * 0.5f
-                        }
-                        headerDragLinksOverlay = true
-                        barsCurrentlyHidden = !expand
-                        coord.settleHeaderAtTop(expand = expand)
-                        onScrollBarsVisibilityChanged?.invoke(expand)
-                    }
-                    return true
-                }
 
                 if (pullRefreshEnabled && isPullActive) {
                     val shouldTrigger = event.actionMasked == MotionEvent.ACTION_UP &&
@@ -404,21 +309,15 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
                 }
                 overscrollAccumPx = 0f
 
-                val wasHandoff = hasHandedOffAfterHeader
-                val result = dispatchAdjustedMoveIfNeeded(event)
-                hasHandedOffAfterHeader = false
-                syntheticDownTimeMs = 0L
-                handoffRawY = 0f
-                handoffLocalY = 0f
-                if (coord != null &&
-                    scrollToHideEnabled &&
-                    !wasHandoff &&
-                    lastStepRawDy >= 0f &&
-                    scrollY == 0 &&
-                    coord.headerSpacerPx < coord.topHeaderHeightPx - 0.5f
+                val result = dispatchToSuperWithWindowShift(event)
+                if (scrollToHideEnabled &&
+                    barsCurrentlyHidden &&
+                    scrollY <= topRevealSafePx &&
+                    lastMoveRawY >= downRawY
                 ) {
                     barsCurrentlyHidden = false
-                    coord.settleHeaderAtTop(expand = true)
+                    lastBarToggleUptimeMs = SystemClock.uptimeMillis()
+                    chromeScrollCoordinator?.setOverlayBarsVisible(true)
                     onScrollBarsVisibilityChanged?.invoke(true)
                 }
                 return result
@@ -428,34 +327,27 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
         return super.onTouchEvent(event)
     }
 
+    private fun dispatchToSuperWithWindowShift(event: MotionEvent): Boolean {
+        if (event.pointerCount > 1) {
+            return super.onTouchEvent(event)
+        }
+        getLocationInWindow(windowLoc)
+        val shiftY = (windowLoc[1] - downWindowY).toFloat()
+        if (abs(shiftY) <= 0.5f) {
+            return super.onTouchEvent(event)
+        }
+        val adjusted = MotionEvent.obtain(event)
+        adjusted.offsetLocation(0f, shiftY)
+        val handled = super.onTouchEvent(adjusted)
+        adjusted.recycle()
+        return handled
+    }
+
     private fun canPageScrollVertically(): Boolean =
         canScrollVertically(1) ||
             canScrollVertically(-1) ||
             scrollY > 0 ||
             @Suppress("DEPRECATION") (contentHeight * scale > height * 1.04f)
-
-    private fun dispatchSyntheticDownAndMove(source: MotionEvent) {
-        OrbitWebTouchHandoff.dispatchSyntheticDownAndMove(
-            source = source,
-            downTimeMs = syntheticDownTimeMs,
-            touchSlop = touchSlop,
-            viewHeight = height,
-            dispatchSuper = { ev -> super.onTouchEvent(ev) }
-        )
-    }
-
-    private fun dispatchAdjustedMoveIfNeeded(event: MotionEvent): Boolean {
-        if (!hasHandedOffAfterHeader || syntheticDownTimeMs == 0L) {
-            return super.onTouchEvent(event)
-        }
-        return OrbitWebTouchHandoff.dispatchAdjustedMove(
-            event = event,
-            downTimeMs = syntheticDownTimeMs,
-            handoffRawY = handoffRawY,
-            handoffLocalY = handoffLocalY,
-            dispatchSuper = { ev -> super.onTouchEvent(ev) }
-        )
-    }
 
     private fun trackScrollBarsVisibility(rawY: Float, totalDx: Float, totalDy: Float) {
         if (!scrollToHideEnabled) {
@@ -513,7 +405,11 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
 
     private fun sendCancelToSuper(source: MotionEvent) {
         sentCancelToSuper = true
-        OrbitWebTouchHandoff.sendCancel(source) { ev -> super.onTouchEvent(ev) }
+        val cancelEvent = MotionEvent.obtain(source).apply {
+            action = MotionEvent.ACTION_CANCEL
+        }
+        super.onTouchEvent(cancelEvent)
+        cancelEvent.recycle()
     }
 
     private fun resetPullState(notifyCancel: Boolean) {
@@ -530,14 +426,6 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
     private fun resetAllTouchTracking(notifyCancel: Boolean) {
         isPointerDown = false
         canEnterPullThisGesture = false
-        isDraggingHeader = false
-        headerDragLinksOverlay = true
-        hasHandedOffAfterHeader = false
-        syntheticDownTimeMs = 0L
-        handoffRawY = 0f
-        handoffLocalY = 0f
-        recentNonZeroRawDy = 0f
-        recentRawDyUptimeMs = 0L
         barAccumDy = 0f
         hasClearedBarSlop = false
         resetPullState(notifyCancel = notifyCancel)

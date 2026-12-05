@@ -319,13 +319,8 @@ fun TabsScreen(
                 hasTabs = visibleModeTabs.isNotEmpty(),
                 onSelectMode = onChangeViewMode,
                 onToggleSelectionMode = {
-                    if (selectionMode) {
-                        selectionMode = false
-                        selectedTabIds = emptySet()
-                    } else {
-                        selectionMode = true
-                        selectedTabIds = emptySet()
-                    }
+                    selectionMode = !selectionMode
+                    selectedTabIds = emptySet()
                 },
                 onAutoGroup = { onAutoGroupTabs(showPrivateSection) },
                 onNewGroup = {
@@ -443,7 +438,8 @@ fun TabsScreen(
                             selectionMode = selectionMode,
                             isSelected = tab.id in activeSelectedIds,
                             onToggleSelection = { toggleTabSelection(tab.id) },
-                            onLongPress = { enterSelectionWithTab(tab) }
+                            onLongPress = { enterSelectionWithTab(tab) },
+                            modifier = Modifier.animateItem()
                         )
                     }
                 }
@@ -505,7 +501,8 @@ fun TabsScreen(
                             selectionMode = selectionMode,
                             isSelected = tab.id in activeSelectedIds,
                             onToggleSelection = { toggleTabSelection(tab.id) },
-                            onLongPress = { enterSelectionWithTab(tab) }
+                            onLongPress = { enterSelectionWithTab(tab) },
+                            modifier = Modifier.animateItem()
                         )
                     }
                 }
@@ -547,4 +544,3 @@ fun TabsScreen(
         }
     )
 }
-

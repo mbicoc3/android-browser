@@ -356,4 +356,6 @@
     <string name="settings_ram_saver_toggle">Auto-Sleep Inactive Tabs</string>
     <string name="settings_ram_saver_subtitle">Hibernate idle background tabs while keeping history &amp; scroll position</string>
     <string name="settings_ram_saver_sleep_now">Sleep Background Tabs Now</string>
+    <string name="settings_keep_mobile_in_browser">Keep Mobile Sites in Browser</string>
+    <string name="settings_keep_mobile_in_browser_subtitle">Run sites like X, Reddit &amp; Instagram in mobile view without forced app prompts</string>
 </resources>

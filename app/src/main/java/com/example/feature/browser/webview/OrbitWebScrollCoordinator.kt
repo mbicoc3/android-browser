@@ -29,7 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
@@ -139,7 +139,7 @@ object OrbitScrollBarMath {
         showThresholdPx: Float,
         topSafePx: Float
     ): Boolean? {
-        if (!canScrollPage && scrollY <= topSafePx) {
+        if (!canScrollPage && scrollY <= topSafePx && accumDy >= 0f) {
             return if (currentlyHidden) true else null
         }
         if (scrollY <= topSafePx && accumDy > 0f) {
@@ -156,9 +156,9 @@ object OrbitScrollBarMath {
 }
 
 /**
- * Coordinates 1:1 finger-tracked top-header collapse/reveal at `scrollY == 0` and GPU-composited
- * overlay chrome slides mid-page (`scrollY > 0`) so [OrbitPullRefreshWebView] never shifts or
- * resizes underneath the user's finger during active page scrolling.
+ * Coordinates smooth chrome slide transitions on scroll while cleanly docking WebView bounds
+ * between the top and bottom chrome whenever bars are visible so page headers/footers never
+ * get trapped underneath either bar.
  */
 @Stable
 class WebChromeScrollCoordinator(
@@ -172,9 +172,6 @@ class WebChromeScrollCoordinator(
     var bottomChromeHeightPx by mutableFloatStateOf(initialBottomBarPx.coerceAtLeast(1f))
         internal set
 
-    var headerSpacerPx by mutableFloatStateOf(initialTopBarPx.coerceAtLeast(0f))
-        private set
-
     var overlayProgress by mutableFloatStateOf(1f)
         private set
 
@@ -182,118 +179,78 @@ class WebChromeScrollCoordinator(
     val overlayBarsVisible: Boolean
         get() = _overlayBarsVisible
 
-    private var headerAnimJob: Job? = null
+    var barsDockedInLayout by mutableStateOf(true)
+        private set
+
     private var overlayAnimJob: Job? = null
-    private var headerTargetPx = initialTopBarPx.coerceAtLeast(0f)
     private var overlayTarget = 1f
 
-    private val animSpec = tween<Float>(durationMillis = 180, easing = FastOutSlowInEasing)
+    private val animSpec = tween<Float>(durationMillis = 150, easing = FastOutSlowInEasing)
 
     fun updateMeasuredSizes(topPx: Int, bottomPx: Int) {
         if (topPx > 0) {
-            val prevTop = topHeaderHeightPx
-            val nextTop = topPx.toFloat()
-            val wasFullyExpanded = headerSpacerPx >= (prevTop - 1f)
-            topHeaderHeightPx = nextTop
-            if (wasFullyExpanded && headerAnimJob?.isActive != true) {
-                headerSpacerPx = nextTop
-                headerTargetPx = nextTop
-            }
+            topHeaderHeightPx = topPx.toFloat()
         }
         if (bottomPx > 0) {
             bottomChromeHeightPx = bottomPx.toFloat()
         }
     }
 
-    fun snapHeaderSpacer(nextSpacerPx: Float) {
-        headerAnimJob?.cancel()
-        overlayAnimJob?.cancel()
-        val clamped = nextSpacerPx.coerceIn(0f, topHeaderHeightPx)
-        val fraction = (clamped / topHeaderHeightPx).coerceIn(0f, 1f)
-        headerSpacerPx = clamped
-        headerTargetPx = clamped
-        overlayProgress = fraction
-        overlayTarget = fraction
-        _overlayBarsVisible = fraction > 0.05f
-    }
-
-    fun snapExpandHeaderOnly(nextSpacerPx: Float) {
-        headerAnimJob?.cancel()
-        val clamped = nextSpacerPx.coerceIn(0f, topHeaderHeightPx)
-        val fraction = (clamped / topHeaderHeightPx).coerceIn(0f, 1f)
-        headerSpacerPx = clamped
-        headerTargetPx = clamped
-        if (fraction > overlayProgress) {
-            overlayAnimJob?.cancel()
-            overlayProgress = fraction
-            overlayTarget = fraction
-            _overlayBarsVisible = true
-        }
-    }
-
-    fun settleHeaderAtTop(expand: Boolean) {
-        val targetSpacer = if (expand) topHeaderHeightPx else 0f
-        val targetOverlay = if (expand) 1f else 0f
-        animateHeaderTo(targetSpacer)
-        setOverlayBarsVisible(expand)
-        if (!expand) {
-            overlayTarget = targetOverlay
-        }
-    }
-
-    fun setOverlayBarsVisible(visible: Boolean) {
+    fun setOverlayBarsVisible(visible: Boolean, dockImmediatelyIfShown: Boolean = false) {
         val target = if (visible) 1f else 0f
+        if (!visible) {
+            barsDockedInLayout = false
+        } else if (dockImmediatelyIfShown) {
+            barsDockedInLayout = true
+        }
         if (_overlayBarsVisible == visible &&
-            (overlayTarget == target && (overlayAnimJob?.isActive == true || overlayProgress == target))
+            overlayTarget == target &&
+            (overlayAnimJob?.isActive == true || overlayProgress == target)
         ) {
+            if (visible && overlayProgress >= 0.99f && !barsDockedInLayout) {
+                barsDockedInLayout = true
+            }
             return
         }
         _overlayBarsVisible = visible
         overlayTarget = target
         overlayAnimJob?.cancel()
         val start = overlayProgress
-        if (start == target) return
+        if (start == target) {
+            barsDockedInLayout = visible
+            return
+        }
         overlayAnimJob = scope.launch {
             Animatable(start).animateTo(target, animSpec) {
                 overlayProgress = value
+            }
+            if (visible && overlayTarget == 1f) {
+                overlayProgress = 1f
+                barsDockedInLayout = true
             }
         }
     }
 
     fun stopAnimations() {
-        headerAnimJob?.cancel()
         overlayAnimJob?.cancel()
     }
 
-    fun resetShown(animate: Boolean = false, expandHeaderSpacer: Boolean = true) {
+    fun resetShown(animate: Boolean = false) {
         _overlayBarsVisible = true
-        val targetHeader = if (expandHeaderSpacer) topHeaderHeightPx else 0f
-        if (animate) {
-            animateHeaderTo(targetHeader)
-            setOverlayBarsVisible(true)
-        } else {
-            headerAnimJob?.cancel()
+        overlayTarget = 1f
+        barsDockedInLayout = true
+        if (animate && overlayProgress < 0.99f) {
             overlayAnimJob?.cancel()
-            headerSpacerPx = targetHeader
-            headerTargetPx = targetHeader
-            overlayProgress = 1f
-            overlayTarget = 1f
-        }
-    }
-
-    private fun animateHeaderTo(targetPx: Float) {
-        val clamped = targetPx.coerceIn(0f, topHeaderHeightPx)
-        if (headerTargetPx == clamped && (headerAnimJob?.isActive == true || headerSpacerPx == clamped)) {
-            return
-        }
-        headerTargetPx = clamped
-        headerAnimJob?.cancel()
-        val start = headerSpacerPx
-        if (start == clamped) return
-        headerAnimJob = scope.launch {
-            Animatable(start).animateTo(clamped, animSpec) {
-                headerSpacerPx = value
+            val start = overlayProgress
+            overlayAnimJob = scope.launch {
+                Animatable(start).animateTo(1f, animSpec) {
+                    overlayProgress = value
+                }
+                overlayProgress = 1f
             }
+        } else {
+            overlayAnimJob?.cancel()
+            overlayProgress = 1f
         }
     }
 }
@@ -349,7 +306,7 @@ fun OrbitWebPullRefreshOverlay(
                             },
                             modifier = Modifier
                                 .size(22.dp)
-                                .rotate(clampedProgress * 260f)
+                                .graphicsLayer { rotationZ = clampedProgress * 260f }
                         )
                     }
                 }

@@ -187,17 +187,18 @@ fun StartPageContent(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
+            val wallpaperScrimBrush = remember {
+                Brush.verticalGradient(
+                    0.0f to OrbitWallpaperScrimTop,
+                    0.48f to OrbitWallpaperScrimMid,
+                    0.78f to OrbitWallpaperScrimLow,
+                    1.0f to OrbitWallpaperScrimBottom
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to OrbitWallpaperScrimTop,
-                            0.48f to OrbitWallpaperScrimMid,
-                            0.78f to OrbitWallpaperScrimLow,
-                            1.0f to OrbitWallpaperScrimBottom
-                        )
-                    )
+                    .background(wallpaperScrimBrush)
             )
             if (isIncognito) {
                 Box(
@@ -316,8 +317,9 @@ fun StartPageContent(
                         .testTag("speed_dial_collections_pager")
                 ) { pageIndex ->
                     val pageItems = groupedShortcuts.getOrElse(pageIndex) { emptyList() }
-                    val slots: List<GridSlot> =
+                    val slots: List<GridSlot> = remember(pageItems) {
                         pageItems.map { GridSlot.Shortcut(it) } + GridSlot.AddButton
+                    }
                     val needsPageScroll = slots.size > maxCollectionRows * 5
 
                     Column(

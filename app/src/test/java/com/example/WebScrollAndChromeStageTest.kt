@@ -164,7 +164,7 @@ class WebScrollAndChromeStageTest {
     }
 
     @Test
-    fun orbitPullRefreshWebView_collapsesHeader1to1AtTopAndKeepsHeaderSpacerZeroMidPage() {
+    fun orbitPullRefreshWebView_docksWhenBarsShown_expandsOnHide_andCompensatesScroll() {
         val context = composeRule.activity
         val frameClock = androidx.compose.runtime.BroadcastFrameClock()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + frameClock)
@@ -173,36 +173,51 @@ class WebScrollAndChromeStageTest {
             initialBottomBarPx = 52f,
             scope = scope
         )
-        val webView = TestablePullRefreshWebView(context).apply {
-            fakeCanScrollDown = true
+        val compensatedScrollDeltas = mutableListOf<Int>()
+        val webView = object : OrbitPullRefreshWebView(context) {
+            override fun canScrollVertically(direction: Int): Boolean =
+                if (direction > 0) true else super.canScrollVertically(direction)
+
+            override fun computeVerticalScrollRange(): Int = 2400
+
+            override fun scrollBy(x: Int, y: Int) {
+                compensatedScrollDeltas.add(y)
+                super.scrollBy(x, y)
+            }
+
+            fun triggerSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+                onSizeChanged(w, h, oldw, oldh)
+            }
+        }.apply {
             scrollToHideEnabled = true
             chromeScrollCoordinator = coordinator
         }
 
-        // At scrollY == 0, dragging UP collapses headerSpacerPx 1:1 with finger
+        assertTrue(coordinator.barsDockedInLayout)
+        assertTrue(coordinator.overlayBarsVisible)
+
+        // Downward scroll (> 56dp drag up) hides bars and immediately undocks layout behind sliding bars
         val t0 = SystemClock.uptimeMillis()
         val down = MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, 120f, 500f, 0)
         webView.onTouchEvent(down)
         down.recycle()
 
-        val movePastSlop = MotionEvent.obtain(t0, t0 + 16L, MotionEvent.ACTION_MOVE, 120f, 476f, 0)
-        webView.onTouchEvent(movePastSlop)
-        movePastSlop.recycle()
-        assertEquals(24f, coordinator.headerSpacerPx, 0.5f)
-        assertTrue(coordinator.overlayProgress in 0.45f..0.55f)
+        val moveSlop = MotionEvent.obtain(t0, t0 + 16L, MotionEvent.ACTION_MOVE, 120f, 470f, 0)
+        webView.onTouchEvent(moveSlop)
+        moveSlop.recycle()
 
-        // Completing the 48dp drag sets headerSpacerPx == 0f and hands off seamlessly
-        val moveCollapseFinish = MotionEvent.obtain(t0, t0 + 32L, MotionEvent.ACTION_MOVE, 120f, 440f, 0)
-        webView.onTouchEvent(moveCollapseFinish)
-        moveCollapseFinish.recycle()
-        assertEquals(0f, coordinator.headerSpacerPx, 0.01f)
-        assertFalse(coordinator.overlayBarsVisible)
+        val hideDrag = MotionEvent.obtain(t0, t0 + 32L, MotionEvent.ACTION_MOVE, 120f, 220f, 0)
+        webView.onTouchEvent(hideDrag)
+        hideDrag.recycle()
 
-        val up = MotionEvent.obtain(t0, t0 + 48L, MotionEvent.ACTION_UP, 120f, 440f, 0)
+        val up = MotionEvent.obtain(t0, t0 + 48L, MotionEvent.ACTION_UP, 120f, 220f, 0)
         webView.onTouchEvent(up)
         up.recycle()
 
-        // Mid-page (scrollY = 400): scrolling UP reveals overlay bars while headerSpacerPx STAYS 0f!
+        assertFalse(coordinator.overlayBarsVisible)
+        assertFalse(coordinator.barsDockedInLayout)
+
+        // Mid-page (scrollY = 400): upward scroll (> 40dp drag down) reveals overlay bars and docks after slide-in
         org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(400))
         composeRule.mainClock.advanceTimeBy(400)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
@@ -212,51 +227,34 @@ class WebScrollAndChromeStageTest {
         webView.onTouchEvent(midDown)
         midDown.recycle()
 
-        val midSlop = MotionEvent.obtain(t1, t1 + 16L, MotionEvent.ACTION_MOVE, 120f, 320f, 0)
+        val midSlop = MotionEvent.obtain(t1, t1 + 16L, MotionEvent.ACTION_MOVE, 120f, 325f, 0)
         webView.onTouchEvent(midSlop)
         midSlop.recycle()
 
-        val midRevealDrag = MotionEvent.obtain(t1, t1 + 32L, MotionEvent.ACTION_MOVE, 120f, 390f, 0)
+        val midRevealDrag = MotionEvent.obtain(t1, t1 + 32L, MotionEvent.ACTION_MOVE, 120f, 460f, 0)
         webView.onTouchEvent(midRevealDrag)
         midRevealDrag.recycle()
 
-        // Pump frame clock across the 180ms reveal animation
+        // Pump frame clock across the 150ms reveal animation
         var frameTimeNs = 1_000_000_000L
-        repeat(4) {
+        repeat(5) {
             frameClock.sendFrame(frameTimeNs)
-            frameTimeNs += 100_000_000L
+            frameTimeNs += 60_000_000L
         }
         assertTrue("Mid-page upward scroll should reveal overlay bars", coordinator.overlayBarsVisible)
         assertEquals(1f, coordinator.overlayProgress, 0.01f)
-        assertEquals(
-            "WebView headerSpacerPx must stay 0f mid-page so scrolling up never jumps the page",
-            0f,
-            coordinator.headerSpacerPx,
-            0.01f
-        )
+        assertTrue("Settled reveal must dock WebView bounds between bars", coordinator.barsDockedInLayout)
 
-        // Continuing the same mid-page scroll-up to scrollY == 0 must NOT flicker overlayProgress
-        // and must NOT accidentally trigger pull-to-refresh
-        var pullTriggeredOrProgressed = false
-        webView.pullRefreshEnabled = true
-        webView.pullRefreshCallbacks = object : PullRefreshCallbacks {
-            override fun onPullProgress(fraction: Float) { pullTriggeredOrProgressed = true }
-            override fun onPullTriggered() { pullTriggeredOrProgressed = true }
-            override fun onPullCancelled() = Unit
-        }
-        webView.scrollTo(0, 0)
-        webView.triggerOverScrollBy(0, -10, 0, 0, 0, 600, 0, 80, isTouchEvent = true)
-        val atTopReveal1 = MotionEvent.obtain(t1, t1 + 48L, MotionEvent.ACTION_MOVE, 120f, 410f, 0)
-        webView.onTouchEvent(atTopReveal1)
-        atTopReveal1.recycle()
-        assertEquals(20f, coordinator.headerSpacerPx, 0.5f)
-        assertEquals(1f, coordinator.overlayProgress, 0.01f)
-
-        val atTopRevealFull = MotionEvent.obtain(t1, t1 + 64L, MotionEvent.ACTION_MOVE, 120f, 460f, 0)
-        webView.onTouchEvent(atTopRevealFull)
-        atTopRevealFull.recycle()
-        assertEquals(48f, coordinator.headerSpacerPx, 0.01f)
-        assertFalse("Continuous scroll-up from mid-page must never engage pull-to-refresh", pullTriggeredOrProgressed)
+        // Verify top-inset scroll compensation triggers for hide (-100) and dock (+100), not bottom-only IME resizes
+        webView.updateDockedTopInsetPx(100)
+        webView.triggerSizeChanged(400, 700, 0, 0)
+        webView.scrollTo(0, 400)
+        webView.updateDockedTopInsetPx(0)
+        webView.triggerSizeChanged(400, 860, 400, 700)
+        webView.updateDockedTopInsetPx(100)
+        webView.triggerSizeChanged(400, 700, 400, 860)
+        webView.triggerSizeChanged(400, 500, 400, 700) // IME shrink with unchanged top inset
+        assertEquals(listOf(-100, 100), compensatedScrollDeltas)
 
         scope.cancel()
     }
@@ -386,15 +384,32 @@ class WebScrollAndChromeStageTest {
         composeRule.onNodeWithTag("stage_top_chrome").assertIsDisplayed()
         composeRule.onNodeWithTag("stage_bottom_chrome").assertIsDisplayed()
 
+        val topChromeBounds = composeRule.onNodeWithTag("stage_top_chrome").fetchSemanticsNode().boundsInRoot
+        val bottomChromeBounds = composeRule.onNodeWithTag("stage_bottom_chrome").fetchSemanticsNode().boundsInRoot
         val initialWebView = pool.getIfPresent(tab.id)
         assertNotNull(initialWebView)
         val webHostContainer = initialWebView!!.parent as android.view.ViewGroup
         val initialWidth = webHostContainer.width
         val initialHeight = webHostContainer.height
+        val containerLoc = IntArray(2)
+        val topLoc = FloatArray(2)
+        webHostContainer.getLocationInWindow(containerLoc)
+        val webTop = containerLoc[1]
+        val webBottom = webTop + initialHeight
+        topLoc[0] = topChromeBounds.bottom
+        topLoc[1] = bottomChromeBounds.top
         assertTrue("Expected positive container width, got $initialWidth", initialWidth > 0)
         assertTrue("Expected positive container height, got $initialHeight", initialHeight > 0)
+        assertTrue(
+            "WebView top ($webTop) must start at or below topChrome bottom (${topChromeBounds.bottom})",
+            webTop >= topChromeBounds.bottom.toInt() - 1
+        )
+        assertTrue(
+            "WebView bottom ($webBottom) must end at or above bottomChrome top (${bottomChromeBounds.top})",
+            webBottom <= bottomChromeBounds.top.toInt() + 1
+        )
 
-        // Hide chrome bars via GPU translation
+        // Hide chrome bars -> WebView expands cleanly to full unobstructed viewport height
         composeRule.runOnUiThread { showBarsState = false }
         composeRule.mainClock.advanceTimeBy(250)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
@@ -403,9 +418,12 @@ class WebScrollAndChromeStageTest {
         val afterHideWebView = pool.getIfPresent(tab.id)
         assertSame(initialWebView, afterHideWebView)
         assertEquals(initialWidth, webHostContainer.width)
-        assertEquals(initialHeight, webHostContainer.height)
+        assertTrue(
+            "WebView should expand when chrome bars hide (was $initialHeight, now ${webHostContainer.height})",
+            webHostContainer.height > initialHeight
+        )
 
-        // Reveal chrome bars again without resizing AndroidView container
+        // Reveal chrome bars again -> WebView docks cleanly back between top and bottom bars without overlap
         composeRule.runOnUiThread { showBarsState = true }
         composeRule.mainClock.advanceTimeBy(250)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()

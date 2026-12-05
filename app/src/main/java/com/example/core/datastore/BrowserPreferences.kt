@@ -160,5 +160,6 @@ data class BrowserPreferences(
     val downloadNotificationsEnabled: Boolean = true,
     val privateDownloadNotificationsEnabled: Boolean = false,
     val ramSaverEnabled: Boolean = true,
-    val ramSaverLevel: RamSaverLevel = RamSaverLevel.BALANCED
+    val ramSaverLevel: RamSaverLevel = RamSaverLevel.BALANCED,
+    val keepMobileSitesInBrowser: Boolean = true
 )

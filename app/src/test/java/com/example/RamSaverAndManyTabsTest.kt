@@ -114,7 +114,17 @@ class RamSaverAndManyTabsTest {
         @Suppress("DEPRECATION")
         assertTrue(WebTabHibernationStore.shouldHibernateBackgroundOnTrim(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN))
         @Suppress("DEPRECATION")
+        assertTrue(WebTabHibernationStore.shouldHibernateBackgroundOnTrim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW))
+        @Suppress("DEPRECATION")
+        assertFalse(WebTabHibernationStore.shouldAggressivelyTrimPreviews(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN))
+        @Suppress("DEPRECATION")
+        assertFalse(WebTabHibernationStore.shouldAggressivelyTrimPreviews(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND))
+        @Suppress("DEPRECATION")
         assertTrue(WebTabHibernationStore.shouldAggressivelyTrimPreviews(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL))
+        @Suppress("DEPRECATION")
+        assertTrue(WebTabHibernationStore.shouldAggressivelyTrimPreviews(ComponentCallbacks2.TRIM_MEMORY_MODERATE))
+        @Suppress("DEPRECATION")
+        assertTrue(WebTabHibernationStore.shouldAggressivelyTrimPreviews(ComponentCallbacks2.TRIM_MEMORY_COMPLETE))
     }
 
     @Test

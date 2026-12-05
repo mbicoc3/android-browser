@@ -57,7 +57,8 @@ class BrowserPreferencesDataStore(private val context: Context) {
             downloadNotificationsEnabled = prefs[KEY_DOWNLOAD_NOTIFICATIONS_ENABLED] ?: true,
             privateDownloadNotificationsEnabled = prefs[KEY_PRIVATE_DOWNLOAD_NOTIFICATIONS_ENABLED] ?: false,
             ramSaverEnabled = prefs[KEY_RAM_SAVER_ENABLED] ?: true,
-            ramSaverLevel = RamSaverLevel.fromName(prefs[KEY_RAM_SAVER_LEVEL])
+            ramSaverLevel = RamSaverLevel.fromName(prefs[KEY_RAM_SAVER_LEVEL]),
+            keepMobileSitesInBrowser = prefs[KEY_KEEP_MOBILE_SITES_IN_BROWSER] ?: true
         )
     }
 
@@ -241,6 +242,10 @@ class BrowserPreferencesDataStore(private val context: Context) {
         context.browserDataStore.edit { it[KEY_RAM_SAVER_LEVEL] = level.name }
     }
 
+    suspend fun setKeepMobileSitesInBrowser(enabled: Boolean) {
+        context.browserDataStore.edit { it[KEY_KEEP_MOBILE_SITES_IN_BROWSER] = enabled }
+    }
+
     private fun parseCollectionNames(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return DEFAULT_SPEED_DIAL_COLLECTIONS
         val parts = raw.split("|")
@@ -280,6 +285,7 @@ class BrowserPreferencesDataStore(private val context: Context) {
         private val KEY_PRIVATE_DOWNLOAD_NOTIFICATIONS_ENABLED = booleanPreferencesKey("private_download_notifications_enabled")
         private val KEY_RAM_SAVER_ENABLED = booleanPreferencesKey("ram_saver_enabled")
         private val KEY_RAM_SAVER_LEVEL = stringPreferencesKey("ram_saver_level")
+        private val KEY_KEEP_MOBILE_SITES_IN_BROWSER = booleanPreferencesKey("keep_mobile_sites_in_browser")
 
         internal fun parseRecentWallpapers(raw: String?): List<String> {
             if (raw.isNullOrBlank()) return emptyList()
