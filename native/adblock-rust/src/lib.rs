@@ -1,4 +1,3 @@
-use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 use adblock::Engine;
 use jni::objects::{JClass, JString};
@@ -6,15 +5,13 @@ use jni::sys::{jboolean, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 
 fn build_engine(rules_text: &str) -> Engine {
-    let mut filter_set = FilterSet::new(false);
-    let rules: Vec<String> = rules_text
+    let normalized_rules: String = rules_text
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
-        .map(ToString::to_string)
-        .collect();
-    filter_set.add_filters(&rules, ParseOptions::default());
-    Engine::from_filter_set(filter_set, true)
+        .collect::<Vec<_>>()
+        .join("\n");
+    Engine::new_with_list_text(normalized_rules)
 }
 
 fn is_safe_css_selector(selector: &str) -> bool {
@@ -62,10 +59,10 @@ pub extern "system" fn Java_com_example_feature_shield_engine_NativeAdblockBridg
         .map(Into::into)
         .unwrap_or_else(|_| "other".into());
 
-    match Request::new(&req_url, &src_url, &req_type) {
+    match Request::new(&req_url, &src_url, &req_type, "") {
         Ok(request) => {
             let result = engine.check_network_request(&request);
-            if result.matched && result.exception.is_none() {
+            if result.filter.is_some() && (result.exception.is_none() || result.important) {
                 JNI_TRUE
             } else {
                 JNI_FALSE
@@ -139,15 +136,17 @@ mod tests {
             "https://tracker.example.net/pixel.js",
             "https://example.com/",
             "script",
+            "",
         )
         .unwrap();
         let blocked_res = engine.check_network_request(&blocked_req);
-        assert!(blocked_res.matched && blocked_res.exception.is_none());
+        assert!(blocked_res.filter.is_some() && blocked_res.exception.is_none());
 
         let allowed_req = Request::new(
             "https://allowed.example.net/sdk.js",
             "https://example.com/",
             "script",
+            "",
         )
         .unwrap();
         let allowed_res = engine.check_network_request(&allowed_req);

@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import android.os.Looper
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -63,6 +64,11 @@ class ShieldSyncAndNativeEngineTest {
             .allowMainThreadQueries()
             .build()
         dataStore = BrowserPreferencesDataStore(context)
+        runBlocking {
+            dataStore.setShieldUpdateInterval(ShieldUpdateInterval.WEEKLY)
+            dataStore.setShieldSyncWifiOnly(true)
+            dataStore.setShieldUseNativeRust(true)
+        }
         workManager = WorkManager.getInstance(context)
         workManager.cancelUniqueWork(FilterListSyncWorker.UNIQUE_PERIODIC_SYNC)
     }
@@ -70,6 +76,11 @@ class ShieldSyncAndNativeEngineTest {
     @After
     fun tearDown() {
         workManager.cancelUniqueWork(FilterListSyncWorker.UNIQUE_PERIODIC_SYNC)
+        runBlocking {
+            dataStore.setShieldUpdateInterval(ShieldUpdateInterval.WEEKLY)
+            dataStore.setShieldSyncWifiOnly(true)
+            dataStore.setShieldUseNativeRust(true)
+        }
         shadowOf(Looper.getMainLooper()).idle()
         db.close()
     }
@@ -242,18 +253,30 @@ class ShieldSyncAndNativeEngineTest {
         composeRule.onNodeWithTag("shield_list")
             .performScrollToNode(hasTestTag("shield_interval_manual_only"))
         composeRule.onNodeWithTag("shield_interval_manual_only").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("shield_list")
             .performScrollToNode(hasTestTag("shield_wifi_only_switch"))
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            runCatching {
+                SemanticsProperties.Disabled in
+                    composeRule.onNodeWithTag("shield_wifi_only_switch").fetchSemanticsNode().config
+            }.getOrDefault(false)
+        }
         composeRule.onNodeWithTag("shield_wifi_only_switch").assertIsNotEnabled()
 
         // Re-selecting Daily re-enables Wi-Fi-only switch
         composeRule.onNodeWithTag("shield_list")
             .performScrollToNode(hasTestTag("shield_interval_daily"))
         composeRule.onNodeWithTag("shield_interval_daily").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("shield_list")
             .performScrollToNode(hasTestTag("shield_wifi_only_switch"))
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            runCatching {
+                SemanticsProperties.Disabled !in
+                    composeRule.onNodeWithTag("shield_wifi_only_switch").fetchSemanticsNode().config
+            }.getOrDefault(false)
+        }
         composeRule.onNodeWithTag("shield_wifi_only_switch").assertIsEnabled()
     }
 
