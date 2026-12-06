@@ -56,7 +56,8 @@
             android:name=".feature.passwords.autofill.OrbitAutofillService"
             android:exported="true"
             android:label="@string/autofill_service_label"
-            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE"
+            tools:targetApi="o">
             <intent-filter>
                 <action android:name="android.service.autofill.AutofillService" />
             </intent-filter>
@@ -70,7 +71,8 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:theme="@style/Theme.MyApplication"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize"
+            tools:targetApi="o" />
 
         <activity
             android:name=".feature.passwords.autofill.OrbitAutofillSettingsActivity"

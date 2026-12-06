@@ -30,6 +30,11 @@ class AutofillAuthActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            setResult(RESULT_CANCELED)
+            finish()
+            return
+        }
         // Prevent OS screenshots / recent-apps snapshots of unlocked credentials
         window.setFlags(
             WindowManager.LayoutParams.FLAG_SECURE,
