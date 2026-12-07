@@ -53,6 +53,7 @@ class BrowserPreferencesDataStore(context: Context) {
             lastShareAppLabel = prefs[KEY_LAST_SHARE_APP_LABEL].orEmpty(),
             speedDialCollectionNames = parseCollectionNames(prefs[KEY_SPEED_DIAL_COLLECTIONS]),
             dohProvider = DohProvider.fromId(prefs[KEY_DOH_PROVIDER]),
+            siteUnblockMode = SiteUnblockMode.fromId(prefs[KEY_SITE_UNBLOCK_MODE]),
             hideBarsOnScroll = prefs[KEY_HIDE_BARS_ON_SCROLL] ?: true,
             notificationsEnabled = prefs[KEY_NOTIFICATIONS_ENABLED] ?: true,
             downloadNotificationsEnabled = prefs[KEY_DOWNLOAD_NOTIFICATIONS_ENABLED] ?: true,
@@ -222,6 +223,10 @@ class BrowserPreferencesDataStore(context: Context) {
         dataStore.edit { it[KEY_DOH_PROVIDER] = provider.id }
     }
 
+    suspend fun setSiteUnblockMode(mode: SiteUnblockMode) {
+        dataStore.edit { it[KEY_SITE_UNBLOCK_MODE] = mode.id }
+    }
+
     suspend fun setHideBarsOnScroll(enabled: Boolean) {
         dataStore.edit { it[KEY_HIDE_BARS_ON_SCROLL] = enabled }
     }
@@ -305,6 +310,7 @@ class BrowserPreferencesDataStore(context: Context) {
         private val KEY_LAST_SHARE_APP_LABEL = stringPreferencesKey("last_share_app_label")
         private val KEY_SPEED_DIAL_COLLECTIONS = stringPreferencesKey("speed_dial_collections")
         private val KEY_DOH_PROVIDER = stringPreferencesKey("doh_provider")
+        private val KEY_SITE_UNBLOCK_MODE = stringPreferencesKey("site_unblock_mode")
         private val KEY_HIDE_BARS_ON_SCROLL = booleanPreferencesKey("hide_bars_on_scroll")
         private val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         private val KEY_DOWNLOAD_NOTIFICATIONS_ENABLED = booleanPreferencesKey("download_notifications_enabled")

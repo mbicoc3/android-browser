@@ -4,6 +4,10 @@ import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.common.UrlUtils
+import com.example.core.datastore.SiteUnblockMode
+import com.example.core.network.DohProvider
+import com.example.core.network.NetworkClientFactory
+import com.example.core.network.OrbitSiteUnblockManager
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.BrowserUiState
 import com.example.feature.browser.model.TabGroupModel
@@ -36,7 +40,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 class BrowserViewModel(
     private val repository: BrowserRepository,
-    private val sandboxRepository: SandboxRepository? = null
+    private val sandboxRepository: SandboxRepository? = null,
+    private val siteUnblockManager: OrbitSiteUnblockManager? = null
 ) : ViewModel(), WebViewCallbacks {
 
     private val _uiState = MutableStateFlow(BrowserUiState())
@@ -463,6 +468,7 @@ class BrowserViewModel(
                 findInPageQuery = if (goingToStart) "" else state.findInPageQuery,
                 findMatchIndex = if (goingToStart) 0 else state.findMatchIndex,
                 findTotalMatches = if (goingToStart) 0 else state.findTotalMatches,
+                blockedSiteHint = if (state.blockedSiteHint?.tabId == activeTab.id) null else state.blockedSiteHint,
                 tabs = state.tabs.map { tab ->
                     if (tab.id == activeTab.id) {
                         val hadPreviousWeb = UrlUtils.isStartPage(tab.url) && tab.backToWebUrl != null
@@ -661,6 +667,7 @@ class BrowserViewModel(
                 suggestions = emptyList(),
                 localMatches = emptyList(),
                 findInPageVisible = false,
+                blockedSiteHint = state.blockedSiteHint?.takeIf { it.tabId == target.id },
                 tabs = state.tabs.map { tab ->
                     when (tab.id) {
                         target.id -> tab.copy(isSleeping = false, lastActiveAt = now)
@@ -703,7 +710,8 @@ class BrowserViewModel(
                     tabs = listOf(replacement),
                     tabGroups = emptyList(),
                     activeTabId = replacement.id,
-                    omniboxText = ""
+                    omniboxText = "",
+                    blockedSiteHint = null
                 )
             }
             viewModelScope.launch {
@@ -716,7 +724,8 @@ class BrowserViewModel(
                 it.copy(
                     tabs = remaining,
                     activeTabId = newActive.id,
-                    omniboxText = if (UrlUtils.isStartPage(newActive.url)) "" else newActive.url
+                    omniboxText = if (UrlUtils.isStartPage(newActive.url)) "" else newActive.url,
+                    blockedSiteHint = it.blockedSiteHint?.takeIf { hint -> hint.tabId == newActive.id }
                 )
             }
             tabGroupHandler.pruneEmptyGroupsAfterTabRemoval()
@@ -753,7 +762,8 @@ class BrowserViewModel(
                     tabs = listOf(replacement),
                     tabGroups = emptyList(),
                     activeTabId = replacement.id,
-                    omniboxText = ""
+                    omniboxText = "",
+                    blockedSiteHint = null
                 )
             }
             viewModelScope.launch {
@@ -770,7 +780,8 @@ class BrowserViewModel(
                 it.copy(
                     tabs = remaining,
                     activeTabId = newActive.id,
-                    omniboxText = if (UrlUtils.isStartPage(newActive.url)) "" else newActive.url
+                    omniboxText = if (UrlUtils.isStartPage(newActive.url)) "" else newActive.url,
+                    blockedSiteHint = it.blockedSiteHint?.takeIf { hint -> hint.tabId == newActive.id }
                 )
             }
             tabGroupHandler.pruneEmptyGroupsAfterTabRemoval()
@@ -798,7 +809,8 @@ class BrowserViewModel(
                 tabGroups = emptyList(),
                 activeTabId = freshTab.id,
                 omniboxText = "",
-                findInPageVisible = false
+                findInPageVisible = false,
+                blockedSiteHint = null
             )
         }
         viewModelScope.launch {
@@ -879,6 +891,7 @@ class BrowserViewModel(
                     localMatches = emptyList(),
                     omniboxText = "",
                     findInPageVisible = false,
+                    blockedSiteHint = if (state.blockedSiteHint?.tabId == active.id) null else state.blockedSiteHint,
                     tabs = state.tabs.map { tab ->
                         if (tab.id == active.id) {
                             tab.copy(
@@ -999,6 +1012,7 @@ class BrowserViewModel(
         } else {
             _uiState.update { state ->
                 state.copy(
+                    blockedSiteHint = if (state.blockedSiteHint?.tabId == active.id) null else state.blockedSiteHint,
                     tabs = state.tabs.map { tab ->
                         if (tab.id == active.id) tab.copy(isLoading = true, progress = 8) else tab
                     }
@@ -1028,6 +1042,7 @@ class BrowserViewModel(
                 findInPageQuery = "",
                 findMatchIndex = 0,
                 findTotalMatches = 0,
+                blockedSiteHint = if (state.blockedSiteHint?.tabId == active.id) null else state.blockedSiteHint,
                 tabs = state.tabs.map { tab ->
                     if (tab.id == active.id) {
                         tab.copy(
@@ -1112,6 +1127,61 @@ class BrowserViewModel(
         _uiState.update { it.copy(statusBanner = null) }
     }
 
+    fun dismissBlockedSiteHint() {
+        _uiState.update { it.copy(blockedSiteHint = null) }
+    }
+
+    fun toggleSiteUnblockQuick(enabled: Boolean) {
+        val targetMode = if (enabled) SiteUnblockMode.DOH_AND_DPI else SiteUnblockMode.OFF
+        siteUnblockManager?.applyMode(targetMode)
+        viewModelScope.launch {
+            repository.setSiteUnblockMode(targetMode)
+        }
+        _uiState.update {
+            it.copy(
+                statusBanner = if (enabled) {
+                    "Site Unblock active (DoH + Anti-DPI)"
+                } else {
+                    "Site Unblock turned off"
+                }
+            )
+        }
+    }
+
+    fun enableUnblockAndRetry() {
+        val hint = _uiState.value.blockedSiteHint ?: return
+        val currentMode = _uiState.value.preferences.siteUnblockMode
+        val currentDoh = _uiState.value.preferences.dohProvider
+        val bannerMsg = if (currentMode != SiteUnblockMode.DOH_AND_DPI) {
+            siteUnblockManager?.applyMode(SiteUnblockMode.DOH_AND_DPI)
+            viewModelScope.launch {
+                repository.setSiteUnblockMode(SiteUnblockMode.DOH_AND_DPI)
+            }
+            "Site Unblock enabled · Retrying"
+        } else {
+            val rotation = listOf(DohProvider.CLOUDFLARE, DohProvider.GOOGLE, DohProvider.QUAD9)
+            val nextIdx = (rotation.indexOf(currentDoh) + 1) % rotation.size
+            val nextProvider = rotation[nextIdx]
+            NetworkClientFactory.setDohProvider(nextProvider)
+            viewModelScope.launch {
+                repository.setDohProvider(nextProvider)
+            }
+            "Switched to ${nextProvider.displayName} · Retrying"
+        }
+
+        _uiState.update { state ->
+            state.copy(
+                blockedSiteHint = null,
+                statusBanner = bannerMsg,
+                tabs = state.tabs.map { tab ->
+                    if (tab.id == hint.tabId) tab.copy(isLoading = true, progress = 10) else tab
+                }
+            )
+        }
+        pendingLoadUrls[hint.tabId] = hint.url
+        _webCommands.tryEmit(WebCommand.LoadUrl(hint.tabId, hint.url))
+    }
+
     private fun persistTabById(tabId: String) {
         val tabs = _uiState.value.tabs
         val idx = tabs.indexOfFirst { it.id == tabId }
@@ -1176,5 +1246,17 @@ class BrowserViewModel(
         canGoForward = canGoForward,
         isReload = isReload,
         pageTitle = pageTitle
+    )
+
+    override fun onMainFrameNetworkError(
+        tabId: String,
+        url: String,
+        errorCode: Int,
+        description: String
+    ) = callbackHandler.onMainFrameNetworkError(
+        tabId = tabId,
+        url = url,
+        errorCode = errorCode,
+        description = description
     )
 }

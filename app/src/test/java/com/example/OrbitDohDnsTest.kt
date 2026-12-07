@@ -14,10 +14,46 @@ class OrbitDohDnsTest {
     fun dohProviderDefaultsAndLookupWorkCorrectly() {
         assertEquals("https://cloudflare-dns.com/dns-query", DohProvider.CLOUDFLARE.dohUrl)
         assertEquals("one.one.one.one", DohProvider.CLOUDFLARE.privateDnsHostname)
+        assertEquals("https://dns.google/dns-query", DohProvider.GOOGLE.dohUrl)
+        assertEquals("dns.google", DohProvider.GOOGLE.privateDnsHostname)
         assertEquals("https://dns.quad9.net/dns-query", DohProvider.QUAD9.dohUrl)
         assertEquals("https://dns.adguard-dns.com/dns-query", DohProvider.ADGUARD.dohUrl)
         assertEquals(DohProvider.ADGUARD, DohProvider.fromId("adguard"))
+        assertEquals(DohProvider.GOOGLE, DohProvider.fromId("google"))
         assertEquals(DohProvider.CLOUDFLARE, DohProvider.fromId("unknown"))
+    }
+
+    @Test
+    fun buildUnblockProviderOrder_fallsBackAcrossFreeDohResolvers() {
+        val fromSystem = OrbitDohDns.buildUnblockProviderOrder(DohProvider.SYSTEM)
+        assertEquals(
+            listOf(DohProvider.CLOUDFLARE, DohProvider.GOOGLE, DohProvider.QUAD9),
+            fromSystem
+        )
+        val fromAdguard = OrbitDohDns.buildUnblockProviderOrder(DohProvider.ADGUARD)
+        assertEquals(
+            listOf(DohProvider.ADGUARD, DohProvider.CLOUDFLARE, DohProvider.GOOGLE, DohProvider.QUAD9),
+            fromAdguard
+        )
+    }
+
+    @Test
+    fun isPublicRoutableAddress_rejectsSinkholeAndPrivateIps() {
+        assertFalse(OrbitDohDns.isPublicRoutableAddress(java.net.InetAddress.getByName("0.0.0.0")))
+        assertFalse(OrbitDohDns.isPublicRoutableAddress(java.net.InetAddress.getByName("127.0.0.1")))
+        assertFalse(OrbitDohDns.isPublicRoutableAddress(java.net.InetAddress.getByName("10.0.0.1")))
+        assertFalse(OrbitDohDns.isPublicRoutableAddress(java.net.InetAddress.getByName("192.168.1.1")))
+        assertFalse(OrbitDohDns.isPublicRoutableAddress(java.net.InetAddress.getByName("::1")))
+        assertTrue(OrbitDohDns.isPublicRoutableAddress(java.net.InetAddress.getByName("1.1.1.1")))
+        assertTrue(OrbitDohDns.isPublicRoutableAddress(java.net.InetAddress.getByName("93.184.216.34")))
+    }
+
+    @Test
+    fun orderIpv4First_placesIpv4AheadOfIpv6() {
+        val v6 = java.net.InetAddress.getByName("2606:4700:4700::1111")
+        val v4 = java.net.InetAddress.getByName("1.1.1.1")
+        val ordered = OrbitDohDns.orderIpv4First(listOf(v6, v4))
+        assertEquals(listOf(v4, v6), ordered)
     }
 
     @Test

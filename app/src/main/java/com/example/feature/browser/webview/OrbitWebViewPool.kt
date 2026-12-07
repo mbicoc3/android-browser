@@ -431,5 +431,14 @@ class OrbitWebViewPool(
             override fun onVisualStateReady(tabId: String, url: String?) {
                 scheduleVisualPreviewCapture(tabId = tabId, delayMs = 100L, force = true, expectedUrl = url)
             }
+
+            override fun onMainFrameNetworkError(
+                tabId: String,
+                url: String,
+                errorCode: Int,
+                description: String
+            ) {
+                callbacks.onMainFrameNetworkError(tabId, url, errorCode, description)
+            }
         }
 }

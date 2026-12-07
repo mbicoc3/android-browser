@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
+import com.example.core.datastore.SiteUnblockMode
 import com.example.core.registry.BrowserFeatureModule
 import com.example.core.registry.BrowserToolRegistry
 import com.example.core.ui.components.OrbitActionPill
@@ -57,7 +59,9 @@ fun ToolsMenuSheet(
     onToggleCosmeticFiltering: (Boolean) -> Unit,
     onReloadActivePage: () -> Unit,
     onDismiss: () -> Unit,
-    onModuleClick: (BrowserFeatureModule) -> Unit
+    onModuleClick: (BrowserFeatureModule) -> Unit,
+    siteUnblockMode: SiteUnblockMode = SiteUnblockMode.DOH_AND_DPI,
+    onToggleSiteUnblock: (Boolean) -> Unit = {}
 ) {
     val modules = remember { BrowserToolRegistry.getQuickSheetTools() }
     val toolPages = remember(modules) {
@@ -89,7 +93,7 @@ fun ToolsMenuSheet(
 
     OrbitModalBottomSheet(
         onDismissRequest = onDismiss,
-        scrollable = false
+        scrollable = true
     ) {
         OrbitSheetHeader(
             title = "Orbit",
@@ -142,6 +146,21 @@ fun ToolsMenuSheet(
                 modifier = Modifier.weight(1f)
             )
         }
+
+        OrbitCompactSwitchTile(
+            label = if (siteUnblockMode.isEnabled) {
+                stringResource(R.string.menu_site_unblock_active, siteUnblockMode.shortLabel)
+            } else {
+                stringResource(R.string.menu_site_unblock_label)
+            },
+            icon = Icons.Rounded.Public,
+            checked = siteUnblockMode.isEnabled,
+            enabled = true,
+            activeTint = OrbitEmerald,
+            testTag = "menu_toggle_site_unblock",
+            onCheckedChange = onToggleSiteUnblock,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         OrbitSheetPagerTabs(
             tabs = pageTitles,

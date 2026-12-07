@@ -18,8 +18,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -42,7 +43,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,10 +63,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -78,6 +76,7 @@ import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitControlTokens
 import com.example.core.ui.components.OrbitSearchPillSurface
 import com.example.core.ui.components.rememberOrbitSurfacePalette
+import com.example.core.ui.components.rememberSynchronizedTextFieldState
 import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitIncognitoPurple
 import com.example.core.ui.theme.OrbitMonoStyle
@@ -183,16 +182,21 @@ fun BrowserOmniboxBar(
                             .padding(start = 8.dp, end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        var wasFocused by remember { mutableStateOf(false) }
-                        var lastCursorEndRequestId by remember { mutableStateOf(cursorEndRequestId) }
-                        var focusedFieldValue by remember(activeTab?.id) {
-                            mutableStateOf(
-                                TextFieldValue(
-                                    text = omniboxText,
-                                    selection = TextRange(omniboxText.length)
-                                )
-                            )
-                        }
+                        val unfocusedDisplay = if (isStartPage) "" else UrlUtils.extractHost(currentUrl)
+                        val externalOmniboxText = if (isOmniboxFocused) omniboxText else unfocusedDisplay
+                        var hasComposeFocus by remember(activeTab?.id) { mutableStateOf(false) }
+                        val textSync = rememberSynchronizedTextFieldState(
+                            externalText = externalOmniboxText,
+                            isFocused = isOmniboxFocused,
+                            onTextChange = { updated ->
+                                if (isOmniboxFocused || hasComposeFocus) {
+                                    onTextChange(updated)
+                                }
+                            },
+                            cursorEndRequestId = cursorEndRequestId,
+                            selectAllOnFocusGain = true,
+                            syncKey = activeTab?.id
+                        )
                         val inspectAction = if (!isStartPage) onInspectSiteData else null
                         Box(
                             modifier = Modifier
@@ -235,46 +239,7 @@ fun BrowserOmniboxBar(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.CenterStart
                         ) {
-                            LaunchedEffect(isOmniboxFocused, omniboxText, activeTab?.id, cursorEndRequestId) {
-                                val forceCursorEnd = cursorEndRequestId != lastCursorEndRequestId
-                                if (forceCursorEnd) {
-                                    lastCursorEndRequestId = cursorEndRequestId
-                                    focusedFieldValue = TextFieldValue(
-                                        text = omniboxText,
-                                        selection = TextRange(omniboxText.length)
-                                    )
-                                } else if (isOmniboxFocused) {
-                                    if (!wasFocused) {
-                                        focusedFieldValue = TextFieldValue(
-                                            text = omniboxText,
-                                            selection = if (omniboxText.isNotEmpty()) {
-                                                TextRange(0, omniboxText.length)
-                                            } else {
-                                                TextRange.Zero
-                                            }
-                                        )
-                                    } else if (focusedFieldValue.text != omniboxText) {
-                                        focusedFieldValue = TextFieldValue(
-                                            text = omniboxText,
-                                            selection = TextRange(omniboxText.length)
-                                        )
-                                    }
-                                } else if (focusedFieldValue.text != omniboxText) {
-                                    focusedFieldValue = TextFieldValue(
-                                        text = omniboxText,
-                                        selection = TextRange(omniboxText.length)
-                                    )
-                                }
-                                wasFocused = isOmniboxFocused
-                            }
-                            val unfocusedDisplay = if (isStartPage) "" else UrlUtils.extractHost(currentUrl)
-                            val activeFieldValue = if (isOmniboxFocused) {
-                                focusedFieldValue
-                            } else {
-                                TextFieldValue(unfocusedDisplay, TextRange(unfocusedDisplay.length))
-                            }
-
-                            if ((isOmniboxFocused && focusedFieldValue.text.isEmpty()) ||
+                            if ((isOmniboxFocused && textSync.state.text.isEmpty()) ||
                                 (!isOmniboxFocused && isStartPage)
                             ) {
                                 Text(
@@ -286,34 +251,30 @@ fun BrowserOmniboxBar(
                                 )
                             }
                             BasicTextField(
-                                value = activeFieldValue,
-                                onValueChange = { updated ->
-                                    focusedFieldValue = updated
-                                    if (updated.text != omniboxText) {
-                                        onTextChange(updated.text)
-                                    }
-                                },
-                                singleLine = true,
+                                state = textSync.state,
+                                inputTransformation = textSync.inputTransformation,
+                                lineLimits = TextFieldLineLimits.SingleLine,
                                 textStyle = OrbitMonoStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                 keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Uri,
+                                    keyboardType = KeyboardType.Text,
                                     imeAction = ImeAction.Go
                                 ),
-                                keyboardActions = KeyboardActions(
-                                    onGo = {
-                                        val queryToSubmit = if (isOmniboxFocused) {
-                                            focusedFieldValue.text
-                                        } else {
-                                            omniboxText
-                                        }
-                                        onSubmitInput(queryToSubmit)
+                                onKeyboardAction = KeyboardActionHandler {
+                                    val queryToSubmit = if (isOmniboxFocused) {
+                                        textSync.state.text.toString()
+                                    } else {
+                                        omniboxText
                                     }
-                                ),
+                                    onSubmitInput(queryToSubmit)
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .focusRequester(focusRequester)
-                                    .onFocusChanged { onFocusChange(it.isFocused) }
+                                    .onFocusChanged {
+                                        hasComposeFocus = it.isFocused
+                                        onFocusChange(it.isFocused)
+                                    }
                                     .testTag("omnibox_input")
                             )
                         }
@@ -366,12 +327,9 @@ fun BrowserOmniboxBar(
 
                         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
                             if (isOmniboxFocused) {
-                                if (omniboxText.isNotEmpty() || focusedFieldValue.text.isNotEmpty()) {
+                                if (omniboxText.isNotEmpty() || textSync.state.text.isNotEmpty()) {
                                     IconButton(
-                                        onClick = {
-                                            focusedFieldValue = TextFieldValue("")
-                                            onTextChange("")
-                                        },
+                                        onClick = { textSync.clear() },
                                         modifier = Modifier
                                             .size(30.dp)
                                             .clip(CircleShape)
@@ -386,7 +344,7 @@ fun BrowserOmniboxBar(
                                     IconButton(
                                         onClick = {
                                             val queryToSubmit = if (isOmniboxFocused) {
-                                                focusedFieldValue.text
+                                                textSync.state.text.toString()
                                             } else {
                                                 omniboxText
                                             }

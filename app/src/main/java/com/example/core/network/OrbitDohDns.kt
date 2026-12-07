@@ -6,7 +6,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.ByteArrayOutputStream
+import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.Proxy
 import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
@@ -51,6 +53,7 @@ class OrbitDohDns(
 
     private val dohHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .proxy(Proxy.NO_PROXY)
             .dns(bootstrapDns)
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
@@ -100,6 +103,54 @@ class OrbitDohDns(
         }
 
         return systemFallback.lookup(clean)
+    }
+
+    /**
+     * Resolves [hostname] specifically for site-unblock tunneling:
+     * - Always prefers encrypted DoH providers even if [currentProvider] is [DohProvider.SYSTEM]
+     * - Automatically fails over to secondary DoH resolvers if the primary DoH endpoint is blocked
+     * - Rejects ISP sinkhole/bogon/loopback IPs (e.g. 0.0.0.0, 127.0.0.1, ::)
+     * - Orders IPv4 addresses ahead of IPv6 for fast TCP fallback on mobile/IPv4-only networks
+     */
+    fun resolveForUnblock(hostname: String): List<InetAddress> {
+        val clean = hostname.trim()
+        if (clean.isEmpty()) throw UnknownHostException("Empty hostname")
+        if (isIpLiteral(clean)) {
+            return listOf(InetAddress.getByName(clean))
+        }
+
+        val candidates = buildUnblockProviderOrder(currentProvider)
+        for (provider in candidates) {
+            val cacheKey = "unblock:${provider.id}:${clean.lowercase()}"
+            val now = System.currentTimeMillis()
+            val cached = cache[cacheKey]?.takeIf { it.expiresAtMs > now && it.addresses.isNotEmpty() }
+            if (cached != null) {
+                return cached.addresses
+            }
+
+            val dohResult = runCatching { queryDohRecords(provider, clean) }.getOrNull()
+            val usable = dohResult?.first
+                ?.filter { isPublicRoutableAddress(it) }
+                ?.let { orderIpv4First(it) }
+                .orEmpty()
+            if (usable.isNotEmpty()) {
+                val ttlSec = dohResult?.second ?: DEFAULT_TTL_SEC
+                if (cache.size >= MAX_CACHE_ENTRIES) {
+                    pruneCache(now)
+                }
+                cache[cacheKey] = CachedResolution(
+                    addresses = usable,
+                    expiresAtMs = now + (ttlSec.coerceIn(MIN_TTL_SEC, MAX_TTL_SEC) * 1_000L)
+                )
+                return usable
+            }
+        }
+
+        val fallback = runCatching { systemFallback.lookup(clean) }.getOrDefault(emptyList())
+            .filter { isPublicRoutableAddress(it) }
+            .let { orderIpv4First(it) }
+        if (fallback.isNotEmpty()) return fallback
+        throw UnknownHostException("Unable to resolve $clean via DoH")
     }
 
     fun testProvider(provider: DohProvider, testHost: String = "example.com"): Result<List<String>> {
@@ -189,6 +240,45 @@ class OrbitDohDns(
 
         internal fun isIpLiteral(host: String): Boolean {
             return IPV4_REGEX.matches(host) || host.contains(':')
+        }
+
+        internal fun buildUnblockProviderOrder(primary: DohProvider): List<DohProvider> {
+            val defaults = listOf(DohProvider.CLOUDFLARE, DohProvider.GOOGLE, DohProvider.QUAD9)
+            return if (primary == DohProvider.SYSTEM || primary.dohUrl.isBlank()) {
+                defaults
+            } else {
+                (listOf(primary) + defaults).distinct()
+            }
+        }
+
+        internal fun isPublicRoutableAddress(address: InetAddress): Boolean {
+            if (address.isAnyLocalAddress ||
+                address.isLoopbackAddress ||
+                address.isLinkLocalAddress ||
+                address.isSiteLocalAddress ||
+                address.isMulticastAddress
+            ) {
+                return false
+            }
+            val bytes = address.address
+            if (bytes.size == 4) {
+                val b0 = bytes[0].toInt() and 0xFF
+                val b1 = bytes[1].toInt() and 0xFF
+                if (b0 == 0 || b0 == 127) return false // 0.0.0.0/8, 127.0.0.0/8
+                if (b0 == 100 && b1 in 64..127) return false // CGNAT 100.64.0.0/10
+                if (b0 >= 240) return false // Reserved 240.0.0.0/4 & broadcast
+            } else if (bytes.size == 16) {
+                val b0 = bytes[0].toInt() and 0xFF
+                if ((b0 and 0xFE) == 0xFC) return false // IPv6 Unique Local fc00::/7
+            }
+            return true
+        }
+
+        internal fun orderIpv4First(addresses: List<InetAddress>): List<InetAddress> {
+            if (addresses.size <= 1) return addresses
+            val v4 = addresses.filterIsInstance<Inet4Address>()
+            val v6 = addresses.filterNot { it is Inet4Address }
+            return v4 + v6
         }
 
         /**

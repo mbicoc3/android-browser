@@ -267,6 +267,14 @@ class BrowserRepository(
         preferencesDataStore.setThemeMode(mode)
     }
 
+    suspend fun setDohProvider(provider: com.example.core.network.DohProvider) {
+        preferencesDataStore.setDohProvider(provider)
+    }
+
+    suspend fun setSiteUnblockMode(mode: com.example.core.datastore.SiteUnblockMode) {
+        preferencesDataStore.setSiteUnblockMode(mode)
+    }
+
     suspend fun setStartBackgroundMode(mode: com.example.core.datastore.StartBackgroundMode) {
         preferencesDataStore.setStartBackgroundMode(mode)
     }

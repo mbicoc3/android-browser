@@ -19,8 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
@@ -38,7 +39,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,11 +59,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,6 +74,7 @@ import com.example.core.common.SearchEngine
 import com.example.core.network.FaviconHtmlParser
 import com.example.core.ui.components.OrbitControlTokens
 import com.example.core.ui.components.OrbitSearchPillSurface
+import com.example.core.ui.components.rememberSynchronizedTextFieldState
 import com.example.core.ui.theme.OrbitCyan
 import com.example.core.ui.theme.OrbitDarkOnSurface
 import com.example.core.ui.theme.OrbitDarkOnSurfaceVariant
@@ -209,7 +208,7 @@ internal fun FloatingStartSearchPill(
     focusRequester: FocusRequester,
     onTextChange: (String) -> Unit,
     onFocusChange: (Boolean) -> Unit,
-    onSubmit: () -> Unit,
+    onSubmit: (String) -> Unit,
     onEngineIconClick: () -> Unit,
     onPasteAndGo: () -> Unit
 ) {
@@ -232,31 +231,13 @@ internal fun FloatingStartSearchPill(
         else -> OrbitLightPrimary
     }
 
-    var wasFocused by remember { mutableStateOf(false) }
-    var lastHandledCursorEndId by remember { mutableStateOf(cursorEndRequestId) }
-    var fieldValue by remember {
-        mutableStateOf(TextFieldValue(text = query, selection = TextRange(query.length)))
-    }
-
-    LaunchedEffect(isFocused, query, cursorEndRequestId) {
-        val forceCursorEnd = cursorEndRequestId != lastHandledCursorEndId
-        if (forceCursorEnd) {
-            lastHandledCursorEndId = cursorEndRequestId
-            fieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
-        } else if (isFocused) {
-            if (!wasFocused) {
-                fieldValue = TextFieldValue(
-                    text = query,
-                    selection = if (query.isNotEmpty()) TextRange(0, query.length) else TextRange.Zero
-                )
-            } else if (fieldValue.text != query) {
-                fieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
-            }
-        } else if (fieldValue.text != query) {
-            fieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
-        }
-        wasFocused = isFocused
-    }
+    val textSync = rememberSynchronizedTextFieldState(
+        externalText = query,
+        isFocused = isFocused,
+        onTextChange = onTextChange,
+        cursorEndRequestId = cursorEndRequestId,
+        selectAllOnFocusGain = true
+    )
 
     OrbitSearchPillSurface(
         focused = isFocused,
@@ -308,7 +289,7 @@ internal fun FloatingStartSearchPill(
                 modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.CenterStart
             ) {
-                if (query.isEmpty()) {
+                if (textSync.state.text.isEmpty()) {
                     Text(
                         text = stringResource(R.string.omnibox_placeholder),
                         style = MaterialTheme.typography.bodyLarge,
@@ -318,21 +299,18 @@ internal fun FloatingStartSearchPill(
                     )
                 }
                 BasicTextField(
-                    value = fieldValue,
-                    onValueChange = { updated ->
-                        fieldValue = updated
-                        if (updated.text != query) {
-                            onTextChange(updated.text)
-                        }
-                    },
-                    singleLine = true,
+                    state = textSync.state,
+                    inputTransformation = textSync.inputTransformation,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = textColor),
                     cursorBrush = SolidColor(activeAccent),
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
+                        keyboardType = KeyboardType.Text,
                         imeAction = ImeAction.Go
                     ),
-                    keyboardActions = KeyboardActions(onGo = { onSubmit() }),
+                    onKeyboardAction = KeyboardActionHandler {
+                        onSubmit(textSync.state.text.toString())
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester)
@@ -341,12 +319,9 @@ internal fun FloatingStartSearchPill(
                 )
             }
 
-            if (query.isNotEmpty()) {
+            if (textSync.state.text.isNotEmpty() || query.isNotEmpty()) {
                 IconButton(
-                    onClick = {
-                        fieldValue = TextFieldValue("", TextRange.Zero)
-                        onTextChange("")
-                    },
+                    onClick = { textSync.clear() },
                     modifier = Modifier
                         .size(36.dp)
                         .testTag("start_search_clear_button")
@@ -359,7 +334,7 @@ internal fun FloatingStartSearchPill(
                     )
                 }
                 IconButton(
-                    onClick = onSubmit,
+                    onClick = { onSubmit(textSync.state.text.toString()) },
                     modifier = Modifier
                         .size(36.dp)
                         .testTag("start_search_go_button")

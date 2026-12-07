@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.OfflinePin
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RestorePage
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
@@ -98,6 +99,15 @@ object BrowserToolRegistry {
             icon = Icons.Rounded.Shield,
             category = ToolCategory.PRIVACY,
             badgeText = "ABP"
+        ),
+        BrowserFeatureModule(
+            id = "site_unblock",
+            title = "Site Unblock",
+            subtitle = "Free DoH + Anti-DPI bypass (No VPN)",
+            route = BrowserRoutes.SETTINGS,
+            icon = Icons.Rounded.Public,
+            category = ToolCategory.PRIVACY,
+            badgeText = "FREE"
         ),
         BrowserFeatureModule(
             id = "site_data",

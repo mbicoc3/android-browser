@@ -10,6 +10,7 @@ import android.webkit.JsResult
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceResponse
+import android.webkit.WebViewClient
 import com.example.core.webengine.WebResourceCategory
 import com.example.feature.browser.model.DirectImageInfo
 import java.io.ByteArrayInputStream
@@ -69,6 +70,12 @@ interface WebViewCallbacks {
         pageTitle: String? = null
     ) {}
     fun onVisualStateReady(tabId: String, url: String?) {}
+    fun onMainFrameNetworkError(
+        tabId: String,
+        url: String,
+        errorCode: Int,
+        description: String
+    ) {}
 }
 
 /**
@@ -209,5 +216,13 @@ internal object WebViewRequestHelper {
         val start = endIdx - suffix.length
         if (start < 0) return false
         return str.regionMatches(start, suffix, 0, suffix.length, ignoreCase = true)
+    }
+
+    fun isLikelyBlockedNetworkError(errorCode: Int): Boolean {
+        return errorCode == WebViewClient.ERROR_HOST_LOOKUP ||
+            errorCode == WebViewClient.ERROR_CONNECT ||
+            errorCode == WebViewClient.ERROR_TIMEOUT ||
+            errorCode == WebViewClient.ERROR_IO ||
+            errorCode == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE
     }
 }

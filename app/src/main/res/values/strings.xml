@@ -412,4 +412,18 @@
     <string name="shield_native_rust_not_bundled_title">Optional Native Rust Engine</string>
     <string name="shield_native_rust_not_bundled_subtitle">Not bundled in this APK — OrbitFilterEngine Kotlin fallback is active</string>
     <string name="shield_engine_kotlin_badge">Kotlin ABP</string>
+
+    <!-- Free Site Unblock (No VPN) -->
+    <string name="unblock_section_title">Free Site Unblock (No VPN)</string>
+    <string name="unblock_section_subtitle">Bypass ISP DNS blocks &amp; DPI filters on-device using encrypted DoH + TLS SNI splitting</string>
+    <string name="unblock_test_action">Test Unblock Engine</string>
+    <string name="unblock_status_bypassed">%1$d requests tunneled · %2$s</string>
+    <string name="unblock_status_ready">Ready · Local DoH + Anti-DPI tunnel active</string>
+    <string name="unblock_status_off">Off · Standard ISP network active</string>
+    <string name="menu_site_unblock_label">Site Unblock (No VPN)</string>
+    <string name="menu_site_unblock_active">Site Unblock · %1$s</string>
+    <string name="unblock_banner_title">Site blocked or unreachable</string>
+    <string name="unblock_banner_subtitle">Try Orbit free DoH + Anti-DPI bypass to load %1$s</string>
+    <string name="unblock_banner_action_enable">Unblock &amp; Retry</string>
+    <string name="unblock_banner_action_rotate">Switch DNS &amp; Retry</string>
 </resources>

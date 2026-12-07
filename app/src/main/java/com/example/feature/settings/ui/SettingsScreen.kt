@@ -90,6 +90,8 @@ fun SettingsScreen(
     val crashDiagnostics by viewModel.crashDiagnostics.collectAsStateWithLifecycle()
     val privateDnsStatus by viewModel.privateDnsStatus.collectAsStateWithLifecycle()
     val dohTestState by viewModel.dohTestState.collectAsStateWithLifecycle()
+    val siteUnblockStatus by viewModel.siteUnblockStatus.collectAsStateWithLifecycle()
+    val unblockTestState by viewModel.unblockTestState.collectAsStateWithLifecycle()
     val notificationPermission by viewModel.notificationPermission.collectAsStateWithLifecycle()
     val statusMessage by viewModel.cleanupScheduledMessage.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -336,7 +338,7 @@ fun SettingsScreen(
                 }
             }
             item {
-                OrbitSectionHeader(title = "DNS Privacy · DoH & Private DNS")
+                OrbitSectionHeader(title = "Site Unblock · DoH & Private DNS")
             }
             item {
                 DnsPrivacySection(
@@ -346,7 +348,12 @@ fun SettingsScreen(
                     onSelectDohProvider = viewModel::setDohProvider,
                     onTestDoh = viewModel::testDohResolution,
                     onOpenPrivateDnsSettings = viewModel::openPrivateDnsSettings,
-                    onNotify = viewModel::reportStatusMessage
+                    onNotify = viewModel::reportStatusMessage,
+                    selectedUnblockMode = prefs.siteUnblockMode,
+                    siteUnblockStatus = siteUnblockStatus,
+                    unblockTestState = unblockTestState,
+                    onSelectUnblockMode = viewModel::setSiteUnblockMode,
+                    onTestUnblockEngine = viewModel::testSiteUnblockEngine
                 )
             }
             item {

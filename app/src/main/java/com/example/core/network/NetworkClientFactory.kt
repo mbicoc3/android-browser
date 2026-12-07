@@ -18,12 +18,19 @@ object NetworkClientFactory {
 
     val dohDns: OrbitDohDns by lazy { OrbitDohDns(DohProvider.CLOUDFLARE) }
 
+    val siteUnblockManager: OrbitSiteUnblockManager by lazy { OrbitSiteUnblockManager(dohDns) }
+
     val sharedOkHttpClient: OkHttpClient by lazy { createOkHttpClient() }
 
     val sharedMoshi: Moshi by lazy { createMoshi() }
 
     fun setDohProvider(provider: DohProvider) {
         dohDns.setProvider(provider)
+        siteUnblockManager.refreshStats()
+    }
+
+    fun setSiteUnblockMode(mode: com.example.core.datastore.SiteUnblockMode) {
+        siteUnblockManager.applyMode(mode)
     }
 
     fun currentDohProvider(): DohProvider = dohDns.currentProvider

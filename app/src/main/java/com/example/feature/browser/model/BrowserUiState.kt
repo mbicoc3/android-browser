@@ -105,6 +105,13 @@ sealed interface WebCommand {
     data class DestroyTab(val tabId: String) : WebCommand
 }
 
+data class BlockedSiteHint(
+    val tabId: String,
+    val url: String,
+    val errorCode: Int,
+    val description: String
+)
+
 data class BrowserUiState(
     val tabs: List<BrowserTabModel> = emptyList(),
     val tabGroups: List<TabGroupModel> = emptyList(),
@@ -121,6 +128,7 @@ data class BrowserUiState(
     val findInPageQuery: String = "",
     val findMatchIndex: Int = 0,
     val findTotalMatches: Int = 0,
+    val blockedSiteHint: BlockedSiteHint? = null,
     val preferences: BrowserPreferences = BrowserPreferences(),
     val statusBanner: String? = null
 ) {

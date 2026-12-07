@@ -17,11 +17,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import android.net.Uri
 import com.example.core.datastore.RamSaverLevel
+import com.example.core.datastore.SiteUnblockMode
 import com.example.core.datastore.StartBackgroundMode
 import com.example.core.network.DohProvider
 import com.example.core.network.NetworkClientFactory
 import com.example.core.network.OrbitPrivateDnsHelper
+import com.example.core.network.OrbitSiteUnblockManager
 import com.example.core.network.PrivateDnsStatus
+import com.example.core.network.SiteUnblockStatus
 import com.example.core.notifications.NotificationPermissionSnapshot
 import com.example.core.notifications.OrbitNotificationManager
 import com.example.feature.browser.repository.WallpaperStorageHelper
@@ -43,7 +46,8 @@ data class DohTestState(
 class SettingsViewModel(
     private val appContext: Context,
     private val preferencesDataStore: BrowserPreferencesDataStore,
-    private val workManager: WorkManager
+    private val workManager: WorkManager,
+    private val siteUnblockManager: OrbitSiteUnblockManager? = null
 ) : ViewModel() {
 
     val preferences: StateFlow<BrowserPreferences> = preferencesDataStore.preferencesFlow
@@ -68,6 +72,12 @@ class SettingsViewModel(
 
     private val _dohTestState = MutableStateFlow(DohTestState())
     val dohTestState: StateFlow<DohTestState> = _dohTestState.asStateFlow()
+
+    val siteUnblockStatus: StateFlow<SiteUnblockStatus> =
+        (siteUnblockManager ?: NetworkClientFactory.siteUnblockManager).status
+
+    private val _unblockTestState = MutableStateFlow(DohTestState())
+    val unblockTestState: StateFlow<DohTestState> = _unblockTestState.asStateFlow()
 
     private val _notificationPermission = MutableStateFlow(
         OrbitNotificationManager.getPermissionSnapshot(appContext)
@@ -270,6 +280,37 @@ class SettingsViewModel(
                         isTesting = false,
                         isSuccess = false,
                         resultSummary = "Resolution failed: ${err.message ?: "Network unavailable"}"
+                    )
+                }
+            )
+        }
+    }
+
+    fun setSiteUnblockMode(mode: SiteUnblockMode) {
+        (siteUnblockManager ?: NetworkClientFactory.siteUnblockManager).applyMode(mode)
+        _unblockTestState.value = DohTestState()
+        viewModelScope.launch { preferencesDataStore.setSiteUnblockMode(mode) }
+    }
+
+    fun testSiteUnblockEngine() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _unblockTestState.value = DohTestState(isTesting = true, resultSummary = null)
+            val manager = siteUnblockManager ?: NetworkClientFactory.siteUnblockManager
+            val res = manager.testUnblockEngine("example.com")
+            _unblockTestState.value = res.fold(
+                onSuccess = { report ->
+                    val pathLabel = if (report.viaLoopbackProxy) "Proxy+Anti-DPI" else "Direct DoH"
+                    DohTestState(
+                        isTesting = false,
+                        isSuccess = true,
+                        resultSummary = "$pathLabel (${report.tlsProtocol}) OK in ${report.elapsedMs}ms · ${report.dnsIps.firstOrNull().orEmpty()}"
+                    )
+                },
+                onFailure = { err ->
+                    DohTestState(
+                        isTesting = false,
+                        isSuccess = false,
+                        resultSummary = "Unblock check failed: ${err.message ?: "Network unavailable"}"
                     )
                 }
             )

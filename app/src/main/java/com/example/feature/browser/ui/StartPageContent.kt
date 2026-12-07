@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -236,33 +237,34 @@ fun StartPageContent(
                 Spacer(modifier = Modifier.height(OrbitSpacing.md))
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 560.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                FloatingStartSearchPill(
-                    query = omniboxText,
-                    isFocused = isOmniboxFocused,
-                    cursorEndRequestId = cursorEndRequestId,
-                    isIncognito = isIncognito,
-                    isDarkTheme = isDarkTheme,
-                    searchEngine = searchEngine,
-                    focusRequester = focusRequester,
-                    onTextChange = onOmniboxTextChange,
-                    onFocusChange = onOmniboxFocusChange,
-                    onSubmit = { onSubmitSearch(omniboxText) },
-                    onEngineIconClick = onCycleSearchEngine,
-                    onPasteAndGo = {
-                        val clip = OrbitClipboardHelper.readClipboardText(context, clipboardManager)
-                        if (clip.isNotBlank()) {
-                            onSubmitSearch(clip)
-                        } else {
-                            focusRequester.requestFocus()
+            key("start_search_column") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 560.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    FloatingStartSearchPill(
+                        query = omniboxText,
+                        isFocused = isOmniboxFocused,
+                        cursorEndRequestId = cursorEndRequestId,
+                        isIncognito = isIncognito,
+                        isDarkTheme = isDarkTheme,
+                        searchEngine = searchEngine,
+                        focusRequester = focusRequester,
+                        onTextChange = onOmniboxTextChange,
+                        onFocusChange = onOmniboxFocusChange,
+                        onSubmit = onSubmitSearch,
+                        onEngineIconClick = onCycleSearchEngine,
+                        onPasteAndGo = {
+                            val clip = OrbitClipboardHelper.readClipboardText(context, clipboardManager)
+                            if (clip.isNotBlank()) {
+                                onSubmitSearch(clip)
+                            } else {
+                                focusRequester.requestFocus()
+                            }
                         }
-                    }
-                )
+                    )
 
                 if (isOmniboxFocused && (omniboxText.isNotBlank() || suggestions.isNotEmpty() || localMatches.isNotEmpty() || hasClipboardText)) {
                     Spacer(modifier = Modifier.height(OrbitSpacing.sm))
@@ -288,9 +290,12 @@ fun StartPageContent(
                         )
                     }
                 }
+                }
+            }
 
-                Spacer(modifier = Modifier.height(OrbitSpacing.lg))
+            Spacer(modifier = Modifier.height(OrbitSpacing.lg))
 
+            if (!isOmniboxFocused) {
                 val groupedShortcuts = remember(speedDialItems, normalizedCollections) {
                     (0 until normalizedCollections.size).map { colIdx ->
                         speedDialItems.filter { it.collectionIndex == colIdx }

@@ -191,8 +191,11 @@ class AppContainer(context: Context) {
         )
     }
 
+    val siteUnblockManager: com.example.core.network.OrbitSiteUnblockManager
+        get() = NetworkClientFactory.siteUnblockManager
+
     fun browserViewModelFactory(): ViewModelProvider.Factory = factory {
-        BrowserViewModel(browserRepository, sandboxRepository)
+        BrowserViewModel(browserRepository, sandboxRepository, siteUnblockManager)
     }
 
     fun sandboxesViewModelFactory(): ViewModelProvider.Factory = factory {
@@ -239,7 +242,7 @@ class AppContainer(context: Context) {
     }
 
     fun settingsViewModelFactory(): ViewModelProvider.Factory = factory {
-        SettingsViewModel(appContext, preferencesDataStore, workManager)
+        SettingsViewModel(appContext, preferencesDataStore, workManager, siteUnblockManager)
     }
 
     fun shieldViewModelFactory(): ViewModelProvider.Factory = factory {

@@ -3,6 +3,7 @@ package com.example.feature.browser.viewmodel
 import android.graphics.Bitmap
 import android.webkit.URLUtil
 import com.example.core.common.UrlUtils
+import com.example.feature.browser.model.BlockedSiteHint
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.BrowserUiState
 import com.example.feature.browser.model.DirectImageInfo
@@ -56,6 +57,7 @@ internal class BrowserWebCallbackHandler(
                 localMatches = if (isTargetActive) emptyList() else state.localMatches,
                 omniboxText = if (isTargetActive) "" else state.omniboxText,
                 findInPageVisible = if (isTargetActive) false else state.findInPageVisible,
+                blockedSiteHint = if (state.blockedSiteHint?.tabId == tabId) null else state.blockedSiteHint,
                 tabs = state.tabs.map { tab ->
                     if (tab.id == tabId) {
                         tab.copy(
@@ -91,6 +93,7 @@ internal class BrowserWebCallbackHandler(
         val isRealWebPage = !UrlUtils.isStartPage(url)
         uiState.update { state ->
             state.copy(
+                blockedSiteHint = if (isRealWebPage && state.blockedSiteHint?.tabId == tabId) null else state.blockedSiteHint,
                 omniboxText = if (state.activeTabId == tabId && !state.isOmniboxFocused) {
                     if (isRealWebPage) url else ""
                 } else state.omniboxText,
@@ -270,6 +273,30 @@ internal class BrowserWebCallbackHandler(
                     url = url
                 )
             }
+        }
+    }
+
+    override fun onMainFrameNetworkError(
+        tabId: String,
+        url: String,
+        errorCode: Int,
+        description: String
+    ) {
+        val isHttpUrl = url.startsWith("http://", ignoreCase = true) ||
+            url.startsWith("https://", ignoreCase = true)
+        if (!isHttpUrl || UrlUtils.isStartPage(url)) return
+        val matchedTab = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
+        if (UrlUtils.isStartPage(matchedTab.url)) return
+
+        uiState.update { state ->
+            state.copy(
+                blockedSiteHint = BlockedSiteHint(
+                    tabId = tabId,
+                    url = url,
+                    errorCode = errorCode,
+                    description = description
+                )
+            )
         }
     }
 

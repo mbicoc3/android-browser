@@ -9,6 +9,7 @@ import android.os.Build
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -307,6 +308,27 @@ object OrbitWebViewFactory {
                         currentDocumentHost = WebViewRequestHelper.extractHostLower(url)
                         passwordCoordinator?.onPageNavigated(tabId, url)
                         callbacks.onPageStarted(tabId, url)
+                    }
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true && error != null) {
+                        val failedUrl = request.url?.toString().orEmpty()
+                        if (WebViewRequestHelper.isLikelyBlockedNetworkError(error.errorCode) &&
+                            failedUrl.isNotBlank()
+                        ) {
+                            callbacks.onMainFrameNetworkError(
+                                tabId = tabId,
+                                url = failedUrl,
+                                errorCode = error.errorCode,
+                                description = error.description?.toString().orEmpty()
+                            )
+                        }
                     }
                 }
 

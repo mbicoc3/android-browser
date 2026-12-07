@@ -98,7 +98,9 @@ internal fun BrowserOverlaysHost(
             onToggleCosmeticFiltering = onToggleCosmeticFiltering,
             onReloadActivePage = viewModel::reloadOrStop,
             onDismiss = onDismissToolsSheet,
-            onModuleClick = onModuleAction
+            onModuleClick = onModuleAction,
+            siteUnblockMode = preferences.siteUnblockMode,
+            onToggleSiteUnblock = viewModel::toggleSiteUnblockQuick
         )
     }
 

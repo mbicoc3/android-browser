@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,10 +25,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.core.datastore.SiteUnblockMode
 import com.example.core.network.DohProvider
 import com.example.core.network.PrivateDnsMode
 import com.example.core.network.PrivateDnsStatus
+import com.example.core.network.SiteUnblockStatus
 import com.example.core.ui.components.OrbitActionPill
 import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitRadioOptionRow
@@ -46,11 +51,115 @@ fun DnsPrivacySection(
     onSelectDohProvider: (DohProvider) -> Unit,
     onTestDoh: (DohProvider) -> Unit,
     onOpenPrivateDnsSettings: () -> Unit,
-    onNotify: (String) -> Unit
+    onNotify: (String) -> Unit,
+    selectedUnblockMode: SiteUnblockMode = SiteUnblockMode.DOH_AND_DPI,
+    siteUnblockStatus: SiteUnblockStatus = SiteUnblockStatus(),
+    unblockTestState: DohTestState = DohTestState(),
+    onSelectUnblockMode: (SiteUnblockMode) -> Unit = {},
+    onTestUnblockEngine: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
     Column(verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)) {
+        OrbitSurfaceCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(OrbitSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(OrbitSpacing.xs)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Public,
+                            contentDescription = null,
+                            tint = if (selectedUnblockMode.isEnabled) {
+                                OrbitEmerald
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.unblock_section_title),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = stringResource(R.string.unblock_section_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    OrbitBadgeChip(
+                        text = when {
+                            !selectedUnblockMode.isEnabled -> "OFF"
+                            siteUnblockStatus.isTunnelActive -> "ACTIVE"
+                            else -> selectedUnblockMode.shortLabel.uppercase()
+                        },
+                        accentColor = if (selectedUnblockMode.isEnabled) OrbitEmerald else null,
+                        leadingDot = selectedUnblockMode.isEnabled
+                    )
+                }
+
+                SiteUnblockMode.entries.forEach { mode ->
+                    OrbitRadioOptionRow(
+                        title = mode.displayName,
+                        subtitle = mode.subtitle,
+                        selected = selectedUnblockMode == mode,
+                        onClick = { onSelectUnblockMode(mode) },
+                        radioTestTag = "settings_unblock_${mode.id}"
+                    )
+                }
+
+                val statusLine = when {
+                    !selectedUnblockMode.isEnabled -> stringResource(R.string.unblock_status_off)
+                    siteUnblockStatus.bypassedRequestsCount > 0L -> stringResource(
+                        R.string.unblock_status_bypassed,
+                        siteUnblockStatus.bypassedRequestsCount,
+                        siteUnblockStatus.lastBypassedHost.orEmpty().ifBlank { "ready" }
+                    )
+                    else -> stringResource(R.string.unblock_status_ready)
+                }
+                Text(
+                    text = statusLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selectedUnblockMode.isEnabled) {
+                        OrbitEmerald
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.testTag("settings_unblock_status_text")
+                )
+
+                OrbitSecondaryButton(
+                    text = stringResource(R.string.unblock_test_action),
+                    onClick = onTestUnblockEngine,
+                    isLoading = unblockTestState.isTesting,
+                    icon = Icons.Rounded.NetworkCheck,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_test_unblock_button")
+                )
+
+                unblockTestState.resultSummary?.let { summary ->
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (unblockTestState.isSuccess) OrbitEmerald else MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+
         OrbitSurfaceCard {
             Column(
                 modifier = Modifier

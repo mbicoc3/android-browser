@@ -20,6 +20,14 @@ enum class DohProvider(
         privateDnsHostname = "one.one.one.one",
         bootstrapIps = listOf("1.1.1.1", "1.0.0.1")
     ),
+    GOOGLE(
+        id = "google",
+        displayName = "Google DNS (8.8.8.8)",
+        subtitle = "High-availability global DoH · 8.8.8.8",
+        dohUrl = "https://dns.google/dns-query",
+        privateDnsHostname = "dns.google",
+        bootstrapIps = listOf("8.8.8.8", "8.8.4.4")
+    ),
     QUAD9(
         id = "quad9",
         displayName = "Quad9 (9.9.9.9)",

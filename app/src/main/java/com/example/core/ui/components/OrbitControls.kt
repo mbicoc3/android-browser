@@ -17,6 +17,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -425,69 +427,154 @@ fun OrbitTextField(
         cursorColor = primary
     )
 
-    BasicTextField(
+    if (visualTransformation == VisualTransformation.None) {
+        val textSync = rememberSynchronizedTextFieldState(
+            externalText = value,
+            isFocused = false,
+            onTextChange = onValueChange
+        )
+        val currentText = textSync.state.text.toString()
+        BasicTextField(
+            state = textSync.state,
+            modifier = modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = OrbitControlTokens.InputMinHeight),
+            enabled = enabled,
+            readOnly = readOnly,
+            inputTransformation = textSync.inputTransformation,
+            lineLimits = if (singleLine) {
+                TextFieldLineLimits.SingleLine
+            } else {
+                TextFieldLineLimits.MultiLine(
+                    minHeightInLines = minLines,
+                    maxHeightInLines = maxLines
+                )
+            },
+            textStyle = effectiveTextStyle,
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = keyboardActions.toKeyboardActionHandler(keyboardOptions.imeAction),
+            interactionSource = interactionSource,
+            cursorBrush = SolidColor(if (isError) MaterialTheme.colorScheme.error else primary),
+            decorator = TextFieldDecorator { innerTextField ->
+                OrbitTextFieldDecorationBox(
+                    value = currentText,
+                    innerTextField = innerTextField,
+                    enabled = enabled,
+                    singleLine = singleLine,
+                    visualTransformation = visualTransformation,
+                    interactionSource = interactionSource,
+                    isError = isError,
+                    label = label,
+                    placeholder = placeholder,
+                    leadingIcon = leadingIcon,
+                    trailingIcon = trailingIcon,
+                    supportingText = supportingText,
+                    colors = colors,
+                    shape = shape
+                )
+            }
+        )
+    } else {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = OrbitControlTokens.InputMinHeight),
+            enabled = enabled,
+            readOnly = readOnly,
+            singleLine = singleLine,
+            minLines = minLines,
+            maxLines = maxLines,
+            textStyle = effectiveTextStyle,
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            interactionSource = interactionSource,
+            cursorBrush = SolidColor(if (isError) MaterialTheme.colorScheme.error else primary),
+            decorationBox = { innerTextField ->
+                OrbitTextFieldDecorationBox(
+                    value = value,
+                    innerTextField = innerTextField,
+                    enabled = enabled,
+                    singleLine = singleLine,
+                    visualTransformation = visualTransformation,
+                    interactionSource = interactionSource,
+                    isError = isError,
+                    label = label,
+                    placeholder = placeholder,
+                    leadingIcon = leadingIcon,
+                    trailingIcon = trailingIcon,
+                    supportingText = supportingText,
+                    colors = colors,
+                    shape = shape
+                )
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OrbitTextFieldDecorationBox(
+    value: String,
+    innerTextField: @Composable () -> Unit,
+    enabled: Boolean,
+    singleLine: Boolean,
+    visualTransformation: VisualTransformation,
+    interactionSource: MutableInteractionSource,
+    isError: Boolean,
+    label: String?,
+    placeholder: String?,
+    leadingIcon: (@Composable () -> Unit)?,
+    trailingIcon: (@Composable () -> Unit)?,
+    supportingText: (@Composable () -> Unit)?,
+    colors: androidx.compose.material3.TextFieldColors,
+    shape: Shape
+) {
+    OutlinedTextFieldDefaults.DecorationBox(
         value = value,
-        onValueChange = onValueChange,
-        modifier = modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = OrbitControlTokens.InputMinHeight),
+        innerTextField = innerTextField,
         enabled = enabled,
-        readOnly = readOnly,
         singleLine = singleLine,
-        minLines = minLines,
-        maxLines = maxLines,
-        textStyle = effectiveTextStyle,
         visualTransformation = visualTransformation,
-        keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
         interactionSource = interactionSource,
-        cursorBrush = SolidColor(if (isError) MaterialTheme.colorScheme.error else primary),
-        decorationBox = { innerTextField ->
-            OutlinedTextFieldDefaults.DecorationBox(
-                value = value,
-                innerTextField = innerTextField,
+        isError = isError,
+        label = label?.let { text ->
+            {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        placeholder = placeholder?.let { text ->
+            {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        supportingText = supportingText,
+        colors = colors,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        container = {
+            OutlinedTextFieldDefaults.Container(
                 enabled = enabled,
-                singleLine = singleLine,
-                visualTransformation = visualTransformation,
-                interactionSource = interactionSource,
                 isError = isError,
-                label = label?.let { text ->
-                    {
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                placeholder = placeholder?.let { text ->
-                    {
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                leadingIcon = leadingIcon,
-                trailingIcon = trailingIcon,
-                supportingText = supportingText,
+                interactionSource = interactionSource,
                 colors = colors,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                container = {
-                    OutlinedTextFieldDefaults.Container(
-                        enabled = enabled,
-                        isError = isError,
-                        interactionSource = interactionSource,
-                        colors = colors,
-                        shape = shape,
-                        focusedBorderThickness = 1.2.dp,
-                        unfocusedBorderThickness = OrbitControlTokens.HairlineWidth
-                    )
-                }
+                shape = shape,
+                focusedBorderThickness = 1.2.dp,
+                unfocusedBorderThickness = OrbitControlTokens.HairlineWidth
             )
         }
     )

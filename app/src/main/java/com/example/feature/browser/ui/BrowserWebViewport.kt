@@ -5,20 +5,30 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,12 +45,23 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.R
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
+import com.example.core.datastore.SiteUnblockMode
 import com.example.core.navigation.BrowserRoutes
+import com.example.core.ui.components.OrbitGhostButton
+import com.example.core.ui.components.OrbitPrimaryButton
+import com.example.core.ui.components.OrbitSurfaceCard
+import com.example.core.ui.theme.OrbitEmerald
+import com.example.core.ui.theme.OrbitSpacing
+import com.example.feature.browser.model.BlockedSiteHint
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.BrowserUiState
 import com.example.feature.browser.model.WebContextMenuTarget
@@ -78,6 +99,9 @@ internal fun BrowserWebStage(
     pullRefreshFraction: Float,
     isPullRefreshing: Boolean,
     snackbarHostState: SnackbarHostState,
+    blockedSiteHint: BlockedSiteHint? = null,
+    onEnableUnblockAndRetry: () -> Unit = {},
+    onDismissBlockedSiteHint: () -> Unit = {},
     onContextMenuRequested: (WebContextMenuTarget) -> Unit,
     onDownloadRequested: (String, String?, String?) -> Unit,
     onScrollBarsVisibilityChanged: (Boolean) -> Unit,
@@ -288,6 +312,106 @@ internal fun BrowserWebStage(
                         }
                     }
             )
+
+            if (blockedSiteHint != null) {
+                BlockedSiteRecoveryBanner(
+                    hint = blockedSiteHint,
+                    isFullUnblockActive = preferences.siteUnblockMode == SiteUnblockMode.DOH_AND_DPI,
+                    onRetryWithUnblock = onEnableUnblockAndRetry,
+                    onDismiss = onDismissBlockedSiteHint,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(
+                            start = OrbitSpacing.md,
+                            end = OrbitSpacing.md,
+                            bottom = (if (isImeVisible) imeBottomDp else navBottomDp) + 12.dp
+                        )
+                        .graphicsLayer {
+                            translationY = if (isImeVisible) {
+                                0f
+                            } else {
+                                val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
+                                val barExtraPx = (scrollCoordinator.bottomChromeHeightPx - navBottomPx)
+                                    .coerceAtLeast(0f)
+                                -barExtraPx * shownRatio
+                            }
+                        }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BlockedSiteRecoveryBanner(
+    hint: BlockedSiteHint,
+    isFullUnblockActive: Boolean,
+    onRetryWithUnblock: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val hostLabel = remember(hint.url) {
+        UrlUtils.extractHost(hint.url).ifBlank { hint.url }
+    }
+    OrbitSurfaceCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("blocked_site_recovery_banner")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(OrbitSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(OrbitSpacing.xs)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Public,
+                    contentDescription = null,
+                    tint = OrbitEmerald,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.unblock_banner_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(R.string.unblock_banner_subtitle, hostLabel),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OrbitGhostButton(
+                    text = stringResource(R.string.action_close),
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("blocked_site_dismiss_button")
+                )
+                Spacer(modifier = Modifier.width(OrbitSpacing.xs))
+                OrbitPrimaryButton(
+                    text = if (isFullUnblockActive) {
+                        stringResource(R.string.unblock_banner_action_rotate)
+                    } else {
+                        stringResource(R.string.unblock_banner_action_enable)
+                    },
+                    icon = Icons.Rounded.Refresh,
+                    onClick = onRetryWithUnblock,
+                    modifier = Modifier.testTag("blocked_site_unblock_retry_button")
+                )
+            }
         }
     }
 }

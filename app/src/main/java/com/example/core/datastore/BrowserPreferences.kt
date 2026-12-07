@@ -150,6 +150,40 @@ enum class ShieldUpdateInterval(
     }
 }
 
+enum class SiteUnblockMode(
+    val id: String,
+    val displayName: String,
+    val shortLabel: String,
+    val subtitle: String
+) {
+    OFF(
+        id = "off",
+        displayName = "Off (Standard Network)",
+        shortLabel = "Off",
+        subtitle = "Use default ISP / system WebView networking"
+    ),
+    DOH_ONLY(
+        id = "doh_only",
+        displayName = "Encrypted DNS (DoH)",
+        shortLabel = "DoH",
+        subtitle = "Bypass ISP DNS blocks inside WebView without packet splitting"
+    ),
+    DOH_AND_DPI(
+        id = "doh_and_dpi",
+        displayName = "Full Unblock (DoH + Anti-DPI)",
+        shortLabel = "Unblock",
+        subtitle = "Bypass DNS blocks & split TLS SNI / HTTP Host to beat ISP DPI"
+    );
+
+    val isEnabled: Boolean
+        get() = this != OFF
+
+    companion object {
+        fun fromId(id: String?): SiteUnblockMode =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: DOH_AND_DPI
+    }
+}
+
 val DEFAULT_SPEED_DIAL_COLLECTIONS = listOf("Quick Access", "Work & Dev", "Media & Social", "Saved")
 
 data class BrowserPreferences(
@@ -176,6 +210,7 @@ data class BrowserPreferences(
     val lastShareAppLabel: String = "",
     val speedDialCollectionNames: List<String> = DEFAULT_SPEED_DIAL_COLLECTIONS,
     val dohProvider: DohProvider = DohProvider.CLOUDFLARE,
+    val siteUnblockMode: SiteUnblockMode = SiteUnblockMode.DOH_AND_DPI,
     val hideBarsOnScroll: Boolean = true,
     val notificationsEnabled: Boolean = true,
     val downloadNotificationsEnabled: Boolean = true,

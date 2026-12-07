@@ -45,6 +45,14 @@ class OrbitApplication : Application(), Configuration.Provider, ImageLoaderFacto
                 }
         }
         appScope.launch {
+            container.preferencesDataStore.preferencesFlow
+                .map { it.siteUnblockMode }
+                .distinctUntilChanged()
+                .collectLatest { mode ->
+                    NetworkClientFactory.setSiteUnblockMode(mode)
+                }
+        }
+        appScope.launch {
             container.shieldRepository.ensureInitializedAndCompile()
             container.shieldRepository.schedulePeriodicSync()
         }
