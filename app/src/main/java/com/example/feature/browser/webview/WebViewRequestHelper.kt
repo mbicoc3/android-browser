@@ -196,13 +196,12 @@ internal object WebViewRequestHelper {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 identifier = null
             }
-            removeFlags(
+            val unsafeGrantFlags =
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or
                     Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
                     Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
                     Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
-            )
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            flags = (flags and unsafeGrantFlags.inv()) or Intent.FLAG_ACTIVITY_NEW_TASK
         }
     }
 
