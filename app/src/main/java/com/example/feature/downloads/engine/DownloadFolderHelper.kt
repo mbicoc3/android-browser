@@ -20,6 +20,8 @@ import java.io.FileInputStream
 object DownloadFolderHelper {
 
     private const val COPY_BUFFER_SIZE = 64 * 1024
+    private const val MAX_FILE_NAME_LENGTH = 160
+    private const val MAX_EXTENSION_LENGTH = 16
 
     fun persistTreePermission(context: Context, treeUri: Uri) {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -43,8 +45,30 @@ object DownloadFolderHelper {
     }
 
     fun sanitizeFileName(rawName: String): String {
-        val cleaned = rawName.trim().replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
-        return cleaned.ifBlank { "download_${System.currentTimeMillis()}.bin" }
+        val cleaned = rawName
+            .trim()
+            .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
+            .trim()
+            .trimEnd('.', ' ')
+        if (cleaned.isBlank() || cleaned == "." || cleaned == ".." || cleaned.all { it == '.' }) {
+            return "download_${System.currentTimeMillis()}.bin"
+        }
+        if (cleaned.length <= MAX_FILE_NAME_LENGTH) return cleaned
+        val dotIndex = cleaned.lastIndexOf('.')
+        return if (dotIndex in 1 until cleaned.length - 1 && (cleaned.length - dotIndex) <= MAX_EXTENSION_LENGTH) {
+            val ext = cleaned.substring(dotIndex)
+            val stemMax = (MAX_FILE_NAME_LENGTH - ext.length).coerceAtLeast(1)
+            val stem = cleaned.substring(0, stemMax).trimEnd('.', ' ')
+            if (stem.isBlank()) {
+                "download_${System.currentTimeMillis()}$ext"
+            } else {
+                "$stem$ext"
+            }
+        } else {
+            cleaned.take(MAX_FILE_NAME_LENGTH)
+                .trimEnd('.', ' ')
+                .ifBlank { "download_${System.currentTimeMillis()}.bin" }
+        }
     }
 
     fun probeRemoteFile(
@@ -244,10 +268,13 @@ object DownloadFolderHelper {
                 runCatching { File(entity.localPath).delete() }
             }
         }
-        if (entity.stagingPath.isNotBlank()) {
-            runCatching { File(entity.stagingPath).delete() }
-            runCatching { File("${entity.stagingPath}.meta.json").delete() }
-        }
+        deleteStagingFiles(entity.stagingPath)
+    }
+
+    fun deleteStagingFiles(stagingPath: String) {
+        if (stagingPath.isBlank()) return
+        runCatching { File(stagingPath).delete() }
+        runCatching { File("$stagingPath.meta.json").delete() }
     }
 
     private fun resolvePlayableUri(context: Context, entity: DownloadEntity): Uri? {

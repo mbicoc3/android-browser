@@ -1,5 +1,9 @@
 package com.example
 
+import android.content.ClipData
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
 import androidx.room.RoomDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.database.OrbitDatabase
@@ -101,5 +105,37 @@ class FullOptimizationTest {
         val db = OrbitDatabase.getInstance(context)
         assertEquals(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING, RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
         assertNotNull(db.browserTabDao())
+    }
+
+    @Test
+    fun webViewRequestHelper_sanitizesExternalIntentFlagsClipDataComponentAndSelector() {
+        val flagBits = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+            Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+        val parsed = WebViewRequestHelper.parseAndSanitizeExternalIntent(
+            "intent://pay?pa=shop@upi#Intent;scheme=upi;launchFlags=$flagBits;component=com.evil/.HiddenActivity;end"
+        )
+        assertNotNull(parsed)
+        val safeIntent = parsed!!
+        assertNull(safeIntent.component)
+        assertNull(safeIntent.selector)
+        assertNull(safeIntent.clipData)
+        assertEquals(0, safeIntent.flags and flagBits)
+        assertTrue((safeIntent.flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
+        assertTrue(safeIntent.categories?.contains(Intent.CATEGORY_BROWSABLE) == true)
+
+        val dirty = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).apply {
+            component = ComponentName("com.evil", "com.evil.Exported")
+            selector = Intent(Intent.ACTION_MAIN)
+            clipData = ClipData.newRawUri("secret", Uri.parse("content://com.example.fileprovider/secret.txt"))
+            addFlags(flagBits)
+        }
+        val cleaned = WebViewRequestHelper.sanitizeExternalIntent(dirty)
+        assertNull(cleaned.component)
+        assertNull(cleaned.selector)
+        assertNull(cleaned.clipData)
+        assertEquals(0, cleaned.flags and flagBits)
+        assertTrue((cleaned.flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -50,6 +51,7 @@ import com.example.feature.browser.webview.OrbitWebViewPool
 import com.example.feature.browser.webview.PullRefreshCallbacks
 import com.example.feature.browser.webview.WebChromeScrollCoordinator
 import com.example.feature.browser.webview.WebChromeUiHandlers
+import kotlin.math.roundToInt
 
 /**
  * Hosts active WebView content together with [WebChromeScrollCoordinator] so:
@@ -109,6 +111,7 @@ internal fun BrowserWebStage(
     val dockedBottomDp = with(density) { bottomChromeHeightPx.toDp() }
     val topInsetPx = if (dockBarsInLayout) pinnedTopBarHeightPx else 0
     val topInsetDp = if (dockBarsInLayout) pinnedTopDp else 0.dp
+    val bottomChromeInsetPx = if (dockBarsInLayout) bottomChromeHeightPx else navBottomPx.roundToInt()
     val bottomInsetDp = when {
         isImeVisible -> imeBottomDp
         dockBarsInLayout -> dockedBottomDp
@@ -119,12 +122,14 @@ internal fun BrowserWebStage(
         scrollCoordinator.resetShown(animate = false)
         (webViewPool.getIfPresent(activeTab.id) as? OrbitPullRefreshWebView)
             ?.syncBarsHiddenState(false)
+        onScrollBarsVisibilityChanged(true)
     }
 
     LaunchedEffect(activeTab.url) {
         scrollCoordinator.resetShown(animate = true)
         (webViewPool.getIfPresent(activeTab.id) as? OrbitPullRefreshWebView)
             ?.syncBarsHiddenState(false)
+        onScrollBarsVisibilityChanged(true)
     }
 
     LaunchedEffect(pinBarsInLayout) {
@@ -132,14 +137,30 @@ internal fun BrowserWebStage(
             scrollCoordinator.resetShown(animate = false)
             (webViewPool.getIfPresent(activeTab.id) as? OrbitPullRefreshWebView)
                 ?.syncBarsHiddenState(false)
+            onScrollBarsVisibilityChanged(true)
         }
     }
 
     LaunchedEffect(showBars, pinBarsInLayout) {
         if (!pinBarsInLayout) {
-            scrollCoordinator.setOverlayBarsVisible(showBars)
-            (webViewPool.getIfPresent(activeTab.id) as? OrbitPullRefreshWebView)
-                ?.syncBarsHiddenState(!showBars)
+            val pullWebView = webViewPool.getIfPresent(activeTab.id) as? OrbitPullRefreshWebView
+            if (scrollCoordinator.overlayBarsVisible != showBars ||
+                scrollCoordinator.barsDockedInLayout != showBars
+            ) {
+                scrollCoordinator.setOverlayBarsVisible(showBars)
+            }
+            if (pullWebView != null && pullWebView.isBarsCurrentlyHidden != !showBars) {
+                pullWebView.syncBarsHiddenState(!showBars)
+            }
+        }
+    }
+
+    LaunchedEffect(findInPageVisible, isOmniboxFocused, isQuickPanelOpen, pinnedTopBarHeightPx, bottomChromeHeightPx) {
+        if (!isOmniboxFocused && !isQuickPanelOpen) {
+            scrollCoordinator.updateMeasuredSizes(
+                topPx = pinnedTopBarHeightPx,
+                bottomPx = bottomChromeHeightPx
+            )
         }
     }
 
@@ -155,6 +176,7 @@ internal fun BrowserWebStage(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
                 .clipToBounds()
         ) {
             Box(
@@ -177,6 +199,7 @@ internal fun BrowserWebStage(
                     scrollCoordinator = if (pinBarsInLayout) null else scrollCoordinator,
                     canAllowHideBars = canAllowHideBars,
                     dockedTopInsetPx = topInsetPx,
+                    dockedBottomInsetPx = bottomChromeInsetPx,
                     pullRefreshFraction = pullRefreshFraction,
                     isPullRefreshing = isPullRefreshing,
                     onContextMenuRequested = onContextMenuRequested,
@@ -192,19 +215,16 @@ internal fun BrowserWebStage(
                     .onSizeChanged { size ->
                         if (size.height > 0 && !isOmniboxFocused && !isQuickPanelOpen) {
                             pinnedTopBarHeightPx = size.height
-                            if (!findInPageVisible) {
-                                scrollCoordinator.updateMeasuredSizes(
-                                    topPx = size.height,
-                                    bottomPx = bottomChromeHeightPx
-                                )
-                            }
+                            scrollCoordinator.updateMeasuredSizes(
+                                topPx = size.height,
+                                bottomPx = bottomChromeHeightPx
+                            )
                         }
                     }
                     .graphicsLayer {
                         val topPx = scrollCoordinator.topHeaderHeightPx
                         val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
                         translationY = -topPx * (1f - shownRatio)
-                        alpha = shownRatio
                     }
             ) {
                 topChrome()
@@ -285,6 +305,7 @@ internal fun BrowserWebViewport(
     scrollCoordinator: WebChromeScrollCoordinator? = null,
     canAllowHideBars: Boolean,
     dockedTopInsetPx: Int = 0,
+    dockedBottomInsetPx: Int = 0,
     pullRefreshFraction: Float,
     isPullRefreshing: Boolean,
     onContextMenuRequested: (WebContextMenuTarget) -> Unit,
@@ -309,6 +330,7 @@ internal fun BrowserWebViewport(
             }
         },
         update = { container ->
+            val restoreSavedState = !viewModel.consumeDiscardSavedState(activeTab.id)
             val webView = webViewPool.getOrCreate(
                 context = context,
                 tab = activeTab,
@@ -316,7 +338,8 @@ internal fun BrowserWebViewport(
                 callbacks = viewModel,
                 onContextMenuRequested = stableContextMenu,
                 onDownloadRequested = stableDownload,
-                webChromeUiHandlers = webChromeUiHandlers
+                webChromeUiHandlers = webChromeUiHandlers,
+                restoreSavedState = restoreSavedState
             )
             (webView as? OrbitPullRefreshWebView)?.let { pullWebView ->
                 pullWebView.pullRefreshEnabled = !isStartPage
@@ -324,7 +347,10 @@ internal fun BrowserWebViewport(
                 pullWebView.chromeScrollCoordinator = scrollCoordinator
                 pullWebView.scrollToHideEnabled = canAllowHideBars
                 pullWebView.onScrollBarsVisibilityChanged = stableScrollBars
-                pullWebView.updateDockedTopInsetPx(dockedTopInsetPx)
+                pullWebView.updateDockedInsetsPx(
+                    nextTopPx = dockedTopInsetPx,
+                    nextBottomPx = dockedBottomInsetPx
+                )
             }
             if (webView.parent !== container) {
                 (webView.parent as? ViewGroup)?.removeView(webView)

@@ -85,7 +85,8 @@ object OrbitWebViewFactory {
                                 pageUrl = pageUrl,
                                 formType = formType,
                                 hasUsernameField = hasUser,
-                                hasPasswordField = hasPass
+                                hasPasswordField = hasPass,
+                                isIncognito = isIncognito
                             )
                         },
                         onUsernameEntered = { subTabId, pageUrl, username ->
@@ -256,11 +257,14 @@ object OrbitWebViewFactory {
                         MobileNavigationAction.LoadInWebView -> false
                         MobileNavigationAction.BlockStayInBrowser -> true
                         is MobileNavigationAction.LoadFallbackUrl -> {
+                            currentDocumentHost = WebViewRequestHelper.extractHostLower(action.url)
                             view?.loadUrl(action.url)
                             true
                         }
                         MobileNavigationAction.AllowExternalIntent -> {
-                            launchExternalUri(context, view, rawUrl, uri, scheme)
+                            launchExternalUri(context, view, rawUrl, uri, scheme) { fallbackUrl ->
+                                currentDocumentHost = WebViewRequestHelper.extractHostLower(fallbackUrl)
+                            }
                             true
                         }
                     }
@@ -270,12 +274,15 @@ object OrbitWebViewFactory {
                     view: WebView?,
                     request: WebResourceRequest?
                 ): WebResourceResponse? {
-                    val currentPreferences = preferencesProvider()
-                    if (!currentPreferences.blockTrackers || request == null) {
-                        return super.shouldInterceptRequest(view, request)
+                    if (request == null) {
+                        return super.shouldInterceptRequest(view, null as WebResourceRequest?)
                     }
                     if (request.isForMainFrame) {
-                        currentDocumentHost = request.url?.host?.lowercase()
+                        currentDocumentHost = request.url?.host?.lowercase()?.takeIf { it.isNotBlank() }
+                        return super.shouldInterceptRequest(view, request)
+                    }
+                    val currentPreferences = preferencesProvider()
+                    if (!currentPreferences.blockTrackers) {
                         return super.shouldInterceptRequest(view, request)
                     }
                     val reqUrl = request.url?.toString() ?: return super.shouldInterceptRequest(view, request)
@@ -310,17 +317,7 @@ object OrbitWebViewFactory {
                     currentDocumentHost = host
 
                     val currentPreferences = preferencesProvider()
-                    if (view != null &&
-                        currentPreferences.blockTrackers &&
-                        currentPreferences.cosmeticFilteringEnabled &&
-                        currentPreferences.javaScriptEnabled &&
-                        !UrlUtils.isStartPage(resolvedUrl)
-                    ) {
-                        val css = contentBlocker.cosmeticCssForHost(host)
-                        if (!css.isNullOrBlank()) {
-                            view.evaluateJavascript(WebViewRequestHelper.buildCosmeticInjectScript(css), null)
-                        }
-                    }
+                    injectCosmeticCssIfEnabled(view, resolvedUrl, host, currentPreferences, contentBlocker)
                     if (view != null &&
                         currentPreferences.keepMobileSitesInBrowser &&
                         currentPreferences.javaScriptEnabled &&
@@ -337,7 +334,7 @@ object OrbitWebViewFactory {
                             callbacks.onPageFaviconUrls(tabId, resolvedUrl, iconUrls)
                         }
                         if (passwordCoordinator != null && currentPreferences.javaScriptEnabled) {
-                            WebFormInspector.attachFormDetector(view, resolvedUrl)
+                            WebFormInspector.attachFormDetector(view, resolvedUrl, isIncognito = isIncognito)
                         }
                         passwordCoordinator?.onPageNavigated(tabId, resolvedUrl)
                     } else {
@@ -369,12 +366,14 @@ object OrbitWebViewFactory {
                     if (!url.isNullOrBlank() && !UrlUtils.isStartPage(url)) {
                         val currentPreferences = preferencesProvider()
                         val host = WebViewRequestHelper.extractHostLower(url)
+                        currentDocumentHost = host
                         passwordCoordinator?.onPageNavigated(tabId, url)
+                        injectCosmeticCssIfEnabled(view, url, host, currentPreferences, contentBlocker)
                         if (view != null && currentPreferences.keepMobileSitesInBrowser && currentPreferences.javaScriptEnabled) {
                             view.evaluateJavascript(MobileWebCompatHelper.buildMobileCompatScript(host), null)
                         }
                         if (view != null && passwordCoordinator != null && currentPreferences.javaScriptEnabled) {
-                            WebFormInspector.attachFormDetector(view, url)
+                            WebFormInspector.attachFormDetector(view, url, isIncognito = isIncognito)
                         }
                         if (view != null && !isReload) {
                             WebMediaInspector.inspectDirectImage(view, url) { imageInfo ->
@@ -493,22 +492,36 @@ object OrbitWebViewFactory {
         }
     }
 
+    private fun injectCosmeticCssIfEnabled(
+        view: WebView?,
+        url: String,
+        host: String?,
+        preferences: BrowserPreferences,
+        contentBlocker: ContentBlockerEngine
+    ) {
+        if (view != null &&
+            preferences.blockTrackers &&
+            preferences.cosmeticFilteringEnabled &&
+            preferences.javaScriptEnabled &&
+            !UrlUtils.isStartPage(url)
+        ) {
+            val css = contentBlocker.cosmeticCssForHost(host)
+            if (!css.isNullOrBlank()) {
+                view.evaluateJavascript(WebViewRequestHelper.buildCosmeticInjectScript(css), null)
+            }
+        }
+    }
+
     private fun launchExternalUri(
         context: Context,
         view: WebView?,
         rawUrl: String,
         uri: Uri,
-        scheme: String
+        scheme: String,
+        onFallbackLoad: (String) -> Unit = {}
     ) {
         if (scheme == "intent") {
-            val parsed = runCatching {
-                Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME).apply {
-                    addCategory(Intent.CATEGORY_BROWSABLE)
-                    component = null
-                    selector = null
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            }.getOrNull()
+            val parsed = WebViewRequestHelper.parseAndSanitizeExternalIntent(rawUrl)
             if (parsed != null) {
                 val launched = runCatching {
                     context.startActivity(parsed)
@@ -520,6 +533,7 @@ object OrbitWebViewFactory {
                         (fallbackUrl.startsWith("http://", ignoreCase = true) ||
                             fallbackUrl.startsWith("https://", ignoreCase = true))
                     ) {
+                        onFallbackLoad(fallbackUrl)
                         view?.loadUrl(fallbackUrl)
                     }
                 }
@@ -527,10 +541,7 @@ object OrbitWebViewFactory {
             return
         }
         runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                addCategory(Intent.CATEGORY_BROWSABLE)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+            val intent = WebViewRequestHelper.sanitizeExternalIntent(Intent(Intent.ACTION_VIEW, uri))
             context.startActivity(intent)
         }
     }

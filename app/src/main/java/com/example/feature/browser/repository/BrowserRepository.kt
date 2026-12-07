@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
@@ -108,7 +109,7 @@ class BrowserRepository(
                 val cached = faviconExtractor.getCachedIconPathIfValid(appContext, entity.url)
                 if (cached != null) {
                     speedDialDao.updateIconPath(entity.id, cached)
-                    iconCacheRevision.value += 1L
+                    iconCacheRevision.update { it + 1L }
                     return@forEach
                 }
                 if (!attemptedHosts.add(host) || !inFlightIconIds.add(entity.id)) return@forEach
@@ -118,7 +119,7 @@ class BrowserRepository(
                             val extracted = faviconExtractor.extractAndCacheIcon(appContext, entity.url)
                             if (!extracted.isNullOrBlank() && speedDialDao.getById(entity.id) != null) {
                                 speedDialDao.updateIconPath(entity.id, extracted)
-                                iconCacheRevision.value += 1L
+                                iconCacheRevision.update { it + 1L }
                             } else if (extracted.isNullOrBlank()) {
                                 attemptedHosts.remove(host)
                             }
@@ -155,7 +156,7 @@ class BrowserRepository(
                 collectionIndex = collectionIndex.coerceIn(0, 3)
             )
         )
-        iconCacheRevision.value += 1L
+        iconCacheRevision.update { it + 1L }
         return insertedId to resolved
     }
 
@@ -195,7 +196,7 @@ class BrowserRepository(
             iconPath = iconPath,
             collectionIndex = collectionIndex.coerceIn(0, 3)
         )
-        iconCacheRevision.value += 1L
+        iconCacheRevision.update { it + 1L }
         return resolved to (hostChanged || iconPath.isBlank())
     }
 
@@ -207,7 +208,7 @@ class BrowserRepository(
             val path = faviconExtractor.extractAndCacheIcon(appContext, url, forceRefresh = forceRefresh)
             if (!path.isNullOrBlank() && speedDialDao.getById(id) != null) {
                 speedDialDao.updateIconPath(id, path)
-                iconCacheRevision.value += 1L
+                iconCacheRevision.update { it + 1L }
                 true
             } else {
                 false
@@ -250,7 +251,7 @@ class BrowserRepository(
                 if (entity.iconPath != iconPath) speedDialDao.updateIconPath(entity.id, iconPath)
                 updatedAny = true
             }
-        if (updatedAny) iconCacheRevision.value += 1L
+        if (updatedAny) iconCacheRevision.update { it + 1L }
     }
 
     suspend fun deleteSpeedDial(id: Long) {

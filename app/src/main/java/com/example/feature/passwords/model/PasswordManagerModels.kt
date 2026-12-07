@@ -85,7 +85,8 @@ data class AutofillPromptRequest(
     val hasPasswordField: Boolean,
     val hasBlockedHttpMatches: Boolean,
     val vaultLockedWithMatches: Boolean,
-    val matches: List<AutofillMatchCandidate>
+    val matches: List<AutofillMatchCandidate>,
+    val isIncognito: Boolean = false
 )
 
 data class AutofillMatchCandidate(

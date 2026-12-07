@@ -53,4 +53,18 @@ class ChunkedDownloadTest {
         assertTrue(!sanitized.contains("?"))
         assertTrue(sanitized.endsWith(".pdf"))
     }
+
+    @Test
+    fun `sanitizeFileName rejects dot traversal names and caps overly long names`() {
+        listOf(".", "..", "...", " .. ", "").forEach { bad ->
+            val sanitized = DownloadFolderHelper.sanitizeFileName(bad)
+            assertTrue("Expected safe fallback for '$bad' but got '$sanitized'", sanitized.startsWith("download_"))
+            assertTrue(sanitized.endsWith(".bin"))
+        }
+
+        val longName = "a".repeat(260) + ".pdf"
+        val capped = DownloadFolderHelper.sanitizeFileName(longName)
+        assertTrue(capped.length <= 160)
+        assertTrue(capped.endsWith(".pdf"))
+    }
 }

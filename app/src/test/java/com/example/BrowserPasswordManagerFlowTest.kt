@@ -303,6 +303,81 @@ class BrowserPasswordManagerFlowTest {
         assertEquals("HnPassword#1", capturedPass)
     }
 
+    @Test
+    fun incognitoGuards_neverPersistUsernamesVaultCredentialsOrSessionStorage() = runBlocking {
+        repo.createVault("VaultMaster!99".toCharArray()).getOrThrow()
+        repo.saveOrUpdateCredential(
+            existingId = null,
+            title = "Example",
+            websiteUrl = "https://example.com/login",
+            username = "saved@example.com",
+            password = "SavedPass#1",
+            notes = "",
+            folderId = null,
+            isFavorite = false
+        ).getOrThrow()
+        waitUntilCondition { repo.unlockedCredentials.value.size == 1 }
+
+        val evaluatedScripts = mutableListOf<String>()
+        val activity = org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().get()
+        val fakeWebView = object : android.webkit.WebView(activity) {
+            override fun getUrl(): String = "https://example.com/login"
+            override fun evaluateJavascript(script: String, resultCallback: android.webkit.ValueCallback<String>?) {
+                evaluatedScripts.add(script)
+            }
+        }
+
+        // 1. Focus in Incognito tab sets isIncognito=true and allows read-only autofill without pending sessionStorage write
+        browserCoordinator.onLoginFieldFocused(
+            tabId = "incog-tab",
+            pageUrl = "https://example.com/login",
+            formType = WebFormType.LOGIN,
+            hasUsernameField = true,
+            hasPasswordField = true,
+            isIncognito = true
+        )
+        waitUntilCondition { browserCoordinator.autofillPrompt.value != null }
+        val prompt = requireNotNull(browserCoordinator.autofillPrompt.value)
+        assertTrue(prompt.isIncognito)
+        assertEquals(1, prompt.matches.size)
+
+        browserCoordinator.fillSelectedCredential(fakeWebView, prompt.matches.first().credential)
+        assertTrue(evaluatedScripts.any { it.endsWith(", false);") })
+
+        // 2. quickAddAndFillFromAutofill from Incognito must NOT persist to Room Vault
+        browserCoordinator.onLoginFieldFocused(
+            tabId = "incog-tab",
+            pageUrl = "https://example.com/signup",
+            formType = WebFormType.REGISTRATION,
+            hasUsernameField = true,
+            hasPasswordField = true,
+            isIncognito = true
+        )
+        waitUntilCondition { browserCoordinator.autofillPrompt.value != null }
+        browserCoordinator.quickAddAndFillFromAutofill(
+            webView = fakeWebView,
+            title = "Incognito Account",
+            username = "secret_incog@example.com",
+            password = "IncogPassword#9"
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        delay(100)
+        assertEquals(1, repo.unlockedCredentials.value.size)
+
+        // 3. Username entry and form submission from Incognito must never emit a save prompt
+        browserCoordinator.onUsernameEntered("incog-tab", "https://example.com/login", "secret_incog@example.com")
+        browserCoordinator.onCredentialFormSubmitted(
+            tabId = "incog-tab",
+            pageUrl = "https://example.com/login",
+            formType = WebFormType.LOGIN,
+            username = "",
+            password = "IncogPassword#9"
+        )
+        browserCoordinator.onPageNavigated("incog-tab", "https://example.com/home")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(browserCoordinator.pendingSavePrompt.value)
+    }
+
     private suspend fun waitUntilCondition(
         timeoutMs: Long = 5_000,
         condition: suspend () -> Boolean

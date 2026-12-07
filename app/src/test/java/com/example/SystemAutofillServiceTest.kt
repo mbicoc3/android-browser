@@ -37,6 +37,7 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -48,6 +49,17 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.Key
+import java.security.KeyStore
+import java.security.KeyStoreSpi
+import java.security.cert.Certificate
+import java.util.Collections
+import java.util.Date
+import java.util.Enumeration
+import javax.crypto.KeyGenerator
+import javax.crypto.spec.SecretKeySpec
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -340,6 +352,142 @@ class SystemAutofillServiceTest {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && status.isSupported) {
             composeRule.onNodeWithTag("vault_system_autofill_button").assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun uninitializedVault_attachesSaveInfoForExternalAppsAndCanInitializeOnSave() {
+        runBlocking {
+            val form = AssistStructureParser.parseNodeSources(
+                packageName = "com.discord",
+                rootNodes = listOf(
+                    loginRootNode(
+                        webDomain = null,
+                        usernameHints = listOf(View.AUTOFILL_HINT_USERNAME),
+                        passwordHints = listOf(View.AUTOFILL_HINT_PASSWORD)
+                    )
+                ),
+                selfPackageName = context.packageName
+            )!!
+
+            val uninitLookup = repo.resolveSystemAutofillState(form.lookupUrls)
+            assertEquals(VaultLockState.UNINITIALIZED, uninitLookup.lockState)
+            assertTrue(uninitLookup.canSilentlySaveOnSubmit)
+
+            // Must attach SaveInfo (non-null FillResponse) even before vault initialization,
+            // while omitting autofill suggestion datasets and respecting never-save.
+            val fillResponse = OrbitAutofillPayloadBuilder.buildFillResponse(context, form, uninitLookup)
+            assertNotNull(fillResponse)
+            assertNull(
+                OrbitAutofillPayloadBuilder.buildFillResponse(
+                    context = context,
+                    form = form,
+                    lookup = uninitLookup.copy(isNeverSave = true)
+                )
+            )
+            assertNull(
+                OrbitAutofillPayloadBuilder.buildFillResponse(
+                    context = context,
+                    form = form.copy(passwordIds = emptyList(), primaryPasswordId = null),
+                    lookup = uninitLookup
+                )
+            )
+        }
+    }
+
+    @Test
+    fun biometricKeystoreHelper_doesNotDeleteExistingKeysUntilWrapSucceeds() {
+        val entries = linkedMapOf<String, KeyStore.Entry>()
+        val spi = object : KeyStoreSpi() {
+            override fun engineGetKey(alias: String?, password: CharArray?): Key? =
+                (entries[alias] as? KeyStore.SecretKeyEntry)?.secretKey
+            override fun engineGetCertificateChain(alias: String?): Array<Certificate>? = null
+            override fun engineGetCertificate(alias: String?): Certificate? = null
+            override fun engineGetCreationDate(alias: String?): Date? = null
+            override fun engineSetKeyEntry(alias: String?, key: Key?, password: CharArray?, chain: Array<out Certificate>?) {
+                if (alias != null && key is javax.crypto.SecretKey) {
+                    entries[alias] = KeyStore.SecretKeyEntry(key)
+                }
+            }
+            override fun engineSetKeyEntry(alias: String?, key: ByteArray?, chain: Array<out Certificate>?) = Unit
+            override fun engineSetCertificateEntry(alias: String?, cert: Certificate?) = Unit
+            override fun engineDeleteEntry(alias: String?) {
+                entries.remove(alias)
+            }
+            override fun engineAliases(): Enumeration<String> = Collections.enumeration(entries.keys)
+            override fun engineContainsAlias(alias: String?): Boolean = entries.containsKey(alias)
+            override fun engineSize(): Int = entries.size
+            override fun engineIsKeyEntry(alias: String?): Boolean = entries.containsKey(alias)
+            override fun engineIsCertificateEntry(alias: String?): Boolean = false
+            override fun engineGetCertificateAlias(cert: Certificate?): String? = null
+            override fun engineStore(stream: OutputStream?, password: CharArray?) = Unit
+            override fun engineLoad(stream: InputStream?, password: CharArray?) = Unit
+            override fun engineGetEntry(alias: String?, protParam: KeyStore.ProtectionParameter?): KeyStore.Entry? =
+                entries[alias]
+            override fun engineSetEntry(alias: String?, entry: KeyStore.Entry?, protParam: KeyStore.ProtectionParameter?) {
+                if (alias != null && entry != null) entries[alias] = entry
+            }
+        }
+        val ks = object : KeyStore(spi, null, "TestKeyStore") {}.apply { load(null, null) }
+        val keyGen = KeyGenerator.getInstance("AES").apply { init(256) }
+        val bioAlias = "test_bio_alias"
+        val deviceAlias = "test_device_alias"
+        ks.setEntry(bioAlias, KeyStore.SecretKeyEntry(SecretKeySpec(keyGen.generateKey().encoded, "AES")), null)
+        ks.setEntry(deviceAlias, KeyStore.SecretKeyEntry(SecretKeySpec(keyGen.generateKey().encoded, "AES")), null)
+
+        val helper = VaultBiometricKeystoreHelper(
+            keyAlias = bioAlias,
+            deviceGateAlias = deviceAlias,
+            keyStoreOverride = ks
+        )
+        val cipher = helper.prepareEncryptCipher()
+        assertNotNull(cipher)
+        // User has not completed biometric prompt yet -> device gate key MUST remain intact
+        assertTrue(ks.containsAlias(deviceAlias))
+
+        // Only after wrapping with the authenticated cipher succeeds should device gate alias be deleted
+        val dek = ByteArray(32) { it.toByte() }
+        val bioWrapped = helper.wrapDekWithCipher(dek, cipher!!)
+        assertTrue(bioWrapped.encryptedKey.isNotEmpty())
+        assertFalse(ks.containsAlias(deviceAlias))
+
+        // Failed wrapDekWithDeviceGate (no AndroidKeyStore & no device key entry) must NOT wipe bioAlias
+        ks.setEntry(bioAlias, KeyStore.SecretKeyEntry(SecretKeySpec(keyGen.generateKey().encoded, "AES")), null)
+        assertNull(helper.wrapDekWithDeviceGate(dek))
+        assertTrue(ks.containsAlias(bioAlias))
+
+        // Successful wrapDekWithDeviceGate removes bioAlias only after wrap completes
+        ks.setEntry(deviceAlias, KeyStore.SecretKeyEntry(SecretKeySpec(keyGen.generateKey().encoded, "AES")), null)
+        assertNotNull(helper.wrapDekWithDeviceGate(dek))
+        assertFalse(ks.containsAlias(bioAlias))
+        assertTrue(ks.containsAlias(deviceAlias))
+    }
+
+    @Test
+    fun autofillSessionStore_generatesCollisionFreeRequestCodes() {
+        val codes = (1..256).map { idx ->
+            AutofillTransientSessionStore.allocateRequestCode("synthetic-token-$idx")
+        }
+        assertEquals(256, codes.toSet().size)
+        assertTrue(codes.all { it >= 100_000 })
+
+        // Verify same session token reuses its assigned monotonic requestCode
+        val form = AssistStructureParser.parseNodeSources(
+            packageName = "com.android.chrome",
+            rootNodes = listOf(
+                loginRootNode(
+                    webDomain = "example.org",
+                    usernameHints = listOf(View.AUTOFILL_HINT_USERNAME),
+                    passwordHints = listOf(View.AUTOFILL_HINT_PASSWORD)
+                )
+            ),
+            selfPackageName = context.packageName
+        )!!
+        val t1 = AutofillTransientSessionStore.createFillSession(form, AutofillAuthMode.UNLOCK_AND_FILL)
+        val t2 = AutofillTransientSessionStore.createSaveSession(form, "user", "pass")
+        val c1 = AutofillTransientSessionStore.allocateRequestCode(t1)
+        val c2 = AutofillTransientSessionStore.allocateRequestCode(t2)
+        assertNotEquals(c1, c2)
+        assertEquals(c1, AutofillTransientSessionStore.allocateRequestCode(t1))
     }
 
     private fun fakeAutofillId(seed: Int): AutofillId {

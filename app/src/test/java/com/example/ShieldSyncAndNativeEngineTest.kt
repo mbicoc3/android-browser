@@ -21,7 +21,16 @@ import com.example.core.datastore.BrowserPreferencesDataStore
 import com.example.core.datastore.ShieldUpdateInterval
 import com.example.core.network.NetworkClientFactory
 import com.example.core.ui.theme.OrbitBrowserTheme
+import android.net.Uri
+import android.webkit.WebResourceRequest
+import androidx.activity.ComponentActivity
+import com.example.core.datastore.BrowserPreferences
+import com.example.core.webengine.BlockDecision
+import com.example.core.webengine.ContentBlockerEngine
 import com.example.core.webengine.WebResourceCategory
+import com.example.feature.browser.model.DirectImageInfo
+import com.example.feature.browser.webview.OrbitWebViewFactory
+import com.example.feature.browser.webview.WebViewCallbacks
 import com.example.feature.shield.engine.NativeAdblockBackend
 import com.example.feature.shield.engine.OrbitFilterEngine
 import com.example.feature.shield.model.ShieldEngineStats
@@ -41,6 +50,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -309,4 +319,129 @@ class ShieldSyncAndNativeEngineTest {
         composeRule.waitForIdle()
         assertFalse(latestNativePref)
     }
+
+    @Test
+    fun orbitFilterEngine_passes20kRulesToNativeAndReportsNativeRuleStats() {
+        var rebuiltLineCount = 0
+        val fakeBackend = object : NativeAdblockBackend {
+            var active = false
+            override fun isAvailable(): Boolean = true
+            override fun rebuildEngine(serializedRules: String): Boolean {
+                rebuiltLineCount = serializedRules.lineSequence().count { it.isNotBlank() }
+                active = true
+                return true
+            }
+            override fun checkNetworkUrl(url: String, sourceUrl: String, requestType: String): Boolean? = null
+            override fun cosmeticCssForUrl(url: String): String? = null
+            override fun releaseEngine() {
+                active = false
+            }
+        }
+
+        val engine = OrbitFilterEngine(nativeBackend = fakeBackend)
+        val syncedRules = buildList {
+            repeat(19_500) { idx -> add("||ad-$idx.example.net^") }
+            add("/regex-[0-9]+/")
+            repeat(499) { idx -> add("site.example##.cosmetic-$idx") }
+            add("site.example#@#.unhide-banner")
+        }
+        engine.reloadRules(
+            sources = listOf("EasyList" to syncedRules),
+            customRules = listOf("@@||trusted.example.net/path*"),
+            preferNativeEngine = true
+        )
+
+        // All 20,001 synced rules + 1 custom rule must reach native Rust (not capped at 15,000)
+        assertEquals(20_002, rebuiltLineCount)
+        val stats = engine.getStats()
+        assertTrue(stats.isNativeRustActive)
+        // Native stats reflect all submitted rules (including regex block, non-domain exception, and #@# cosmetic)
+        assertEquals(19_501, stats.networkBlockRuleCount)
+        assertEquals(1, stats.exceptionRuleCount)
+        assertEquals(500, stats.cosmeticRuleCount)
+    }
+
+    @Test
+    fun webViewFactory_tracksMainFrameHostWithShieldOff_andReinjectsCosmeticOnSpaNavigation() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        var prefs = BrowserPreferences(
+            blockTrackers = false,
+            cosmeticFilteringEnabled = true,
+            javaScriptEnabled = true
+        )
+        val evaluatedDocHosts = mutableListOf<String?>()
+        val cosmeticHosts = mutableListOf<String?>()
+        val blocker = object : ContentBlockerEngine {
+            override fun evaluateRequest(
+                requestUrl: String,
+                documentHost: String?,
+                category: WebResourceCategory
+            ): BlockDecision {
+                evaluatedDocHosts.add(documentHost)
+                return BlockDecision(shouldBlock = false)
+            }
+
+            override fun cosmeticCssForHost(host: String?): String? {
+                cosmeticHosts.add(host)
+                return ".ad-slot { display: none !important; }"
+            }
+        }
+        val callbacks = object : WebViewCallbacks {
+            override fun onPageStarted(tabId: String, url: String) {}
+            override fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean) {}
+            override fun onProgressChanged(tabId: String, progress: Int) {}
+            override fun onTitleReceived(tabId: String, title: String) {}
+            override fun onTrackerBlocked(tabId: String) {}
+            override fun onDirectImageDetected(tabId: String, imageInfo: DirectImageInfo?) {}
+            override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) {}
+            override fun onFindMatchesUpdated(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int) {}
+        }
+        val webView = OrbitWebViewFactory.createWebView(
+            context = activity,
+            tabId = "shield-host-tab",
+            isIncognito = false,
+            isDesktopMode = false,
+            preferencesProvider = { prefs },
+            contentBlocker = blocker,
+            callbacks = callbacks
+        )
+        val client = webView.webViewClient
+
+        try {
+            // 1. Main frame request arrives while blockTrackers == false -> host MUST still be recorded
+            client.shouldInterceptRequest(
+                webView,
+                fakeRequest("https://portal.example.org/home", isMainFrame = true)
+            )
+            // Turn Shield on mid-session and fire subresource request without Referer header
+            prefs = prefs.copy(blockTrackers = true)
+            client.shouldInterceptRequest(
+                webView,
+                fakeRequest("https://cdn.tracker.net/tag.js", isMainFrame = false)
+            )
+            assertEquals("portal.example.org", evaluatedDocHosts.last())
+
+            // 2. SPA navigation updates host & re-injects cosmetic CSS for new route host
+            client.doUpdateVisitedHistory(webView, "https://app.portal.example.org/feed", false)
+            assertTrue(cosmeticHosts.contains("app.portal.example.org"))
+
+            client.shouldInterceptRequest(
+                webView,
+                fakeRequest("https://cdn.tracker.net/next.js", isMainFrame = false)
+            )
+            assertEquals("app.portal.example.org", evaluatedDocHosts.last())
+        } finally {
+            webView.destroy()
+        }
+    }
+
+    private fun fakeRequest(url: String, isMainFrame: Boolean): WebResourceRequest =
+        object : WebResourceRequest {
+            override fun getUrl(): Uri = Uri.parse(url)
+            override fun isForMainFrame(): Boolean = isMainFrame
+            override fun isRedirect(): Boolean = false
+            override fun hasGesture(): Boolean = false
+            override fun getMethod(): String = "GET"
+            override fun getRequestHeaders(): MutableMap<String, String> = mutableMapOf()
+        }
 }

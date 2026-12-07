@@ -1,12 +1,12 @@
 package com.example.feature.downloads.engine
 
 import android.content.Context
-import android.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -16,7 +16,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
-import java.net.URLDecoder
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -97,17 +96,32 @@ class ChunkedDownloadEngine(
         }
 
         if (probe.supportsRanges && probe.totalBytes > 0L && effectiveChunks > 1) {
-            downloadChunkedParallel(
-                url = url,
-                totalBytes = probe.totalBytes,
-                eTag = probe.eTag,
-                mimeType = probe.mimeType,
-                requestedChunks = effectiveChunks,
-                stagingFile = stagingFile,
-                metaFile = metaFile,
-                isStopped = isStopped,
-                onProgress = onProgress
-            )
+            try {
+                downloadChunkedParallel(
+                    url = url,
+                    totalBytes = probe.totalBytes,
+                    eTag = probe.eTag,
+                    mimeType = probe.mimeType,
+                    requestedChunks = effectiveChunks,
+                    stagingFile = stagingFile,
+                    metaFile = metaFile,
+                    isStopped = isStopped,
+                    onProgress = onProgress
+                )
+            } catch (_: RangeIgnoredException) {
+                if (isStopped()) throw CancellationException("Stopped")
+                metaFile.delete()
+                stagingFile.delete()
+                downloadSingleStream(
+                    url = url,
+                    expectedBytes = probe.totalBytes,
+                    fallbackMime = probe.mimeType,
+                    stagingFile = stagingFile,
+                    metaFile = metaFile,
+                    isStopped = isStopped,
+                    onProgress = onProgress
+                )
+            }
         } else {
             downloadSingleStream(
                 url = url,
@@ -131,26 +145,34 @@ class ChunkedDownloadEngine(
         val commaIndex = dataUrl.indexOf(',')
         if (commaIndex <= 5) error("Invalid data URL")
         val header = dataUrl.substring(5, commaIndex)
-        val payload = dataUrl.substring(commaIndex + 1)
         val parts = header.split(';')
         val mimeType = parts.firstOrNull()?.trim()?.takeIf { it.contains('/') } ?: "application/octet-stream"
         val isBase64 = parts.any { it.equals("base64", ignoreCase = true) }
-        val decodedBytes = if (isBase64) {
-            Base64.decode(payload, Base64.DEFAULT)
-        } else {
-            URLDecoder.decode(payload, Charsets.UTF_8.name()).toByteArray(Charsets.UTF_8)
-        }
+
         stagingFile.parentFile?.mkdirs()
+        var writtenBytes = 0L
         FileOutputStream(stagingFile).use { output ->
-            output.write(decodedBytes)
+            writtenBytes = if (isBase64) {
+                streamDecodeBase64Payload(
+                    source = dataUrl,
+                    startIndex = commaIndex + 1,
+                    output = output
+                )
+            } else {
+                streamDecodePercentPayload(
+                    source = dataUrl,
+                    startIndex = commaIndex + 1,
+                    output = output
+                )
+            }
             output.flush()
         }
-        val size = decodedBytes.size.toLong()
+
         onProgress(
             DownloadProgressSnapshot(
-                bytesDownloaded = size,
-                totalBytes = size,
-                speedBytesPerSec = size,
+                bytesDownloaded = writtenBytes,
+                totalBytes = writtenBytes,
+                speedBytesPerSec = writtenBytes,
                 chunkCount = 1,
                 supportsRanges = false,
                 mimeType = mimeType,
@@ -159,12 +181,144 @@ class ChunkedDownloadEngine(
         )
         return CompletedStagingResult(
             stagingFile = stagingFile,
-            bytesDownloaded = size,
-            totalBytes = size,
+            bytesDownloaded = writtenBytes,
+            totalBytes = writtenBytes,
             chunkCount = 1,
             supportsRanges = false,
             mimeType = mimeType
         )
+    }
+
+    private suspend fun streamDecodeBase64Payload(
+        source: CharSequence,
+        startIndex: Int,
+        output: FileOutputStream
+    ): Long {
+        val outBuf = ByteArray(STREAM_BUFFER_BYTES)
+        var outPos = 0
+        var totalWritten = 0L
+        var quantum = 0
+        var sextetCount = 0
+        var index = startIndex
+        val length = source.length
+
+        while (index < length) {
+            if ((index and 0x3FFF) == 0) currentCoroutineContext().ensureActive()
+            var c = source[index]
+            if (c == '%' && index + 2 < length) {
+                val hi = hexDigitValue(source[index + 1])
+                val lo = hexDigitValue(source[index + 2])
+                if (hi >= 0 && lo >= 0) {
+                    c = ((hi shl 4) or lo).toChar()
+                    index += 2
+                }
+            }
+            index++
+
+            val value = base64CharValue(c)
+            when {
+                value == -1 -> continue // ASCII whitespace
+                value == -2 -> break // '=' padding reached
+                value < 0 -> throw IllegalArgumentException("Invalid Base64 character in data URI")
+                else -> {
+                    quantum = (quantum shl 6) or value
+                    sextetCount++
+                    if (sextetCount == 4) {
+                        if (outPos + 3 > outBuf.size) {
+                            output.write(outBuf, 0, outPos)
+                            totalWritten += outPos
+                            outPos = 0
+                        }
+                        outBuf[outPos++] = ((quantum ushr 16) and 0xFF).toByte()
+                        outBuf[outPos++] = ((quantum ushr 8) and 0xFF).toByte()
+                        outBuf[outPos++] = (quantum and 0xFF).toByte()
+                        quantum = 0
+                        sextetCount = 0
+                    }
+                }
+            }
+        }
+
+        if (sextetCount == 1) {
+            throw IllegalArgumentException("Truncated Base64 payload in data URI")
+        } else if (sextetCount == 2) {
+            if (outPos + 1 > outBuf.size) {
+                output.write(outBuf, 0, outPos)
+                totalWritten += outPos
+                outPos = 0
+            }
+            outBuf[outPos++] = ((quantum ushr 4) and 0xFF).toByte()
+        } else if (sextetCount == 3) {
+            if (outPos + 2 > outBuf.size) {
+                output.write(outBuf, 0, outPos)
+                totalWritten += outPos
+                outPos = 0
+            }
+            outBuf[outPos++] = ((quantum ushr 10) and 0xFF).toByte()
+            outBuf[outPos++] = ((quantum ushr 2) and 0xFF).toByte()
+        }
+
+        if (outPos > 0) {
+            output.write(outBuf, 0, outPos)
+            totalWritten += outPos
+        }
+        return totalWritten
+    }
+
+    private suspend fun streamDecodePercentPayload(
+        source: CharSequence,
+        startIndex: Int,
+        output: FileOutputStream
+    ): Long {
+        val outBuf = ByteArray(STREAM_BUFFER_BYTES)
+        var outPos = 0
+        var totalWritten = 0L
+        var index = startIndex
+        val length = source.length
+
+        while (index < length) {
+            if ((index and 0x3FFF) == 0) currentCoroutineContext().ensureActive()
+            val c = source[index]
+            if (c == '%' && index + 2 < length) {
+                val hi = hexDigitValue(source[index + 1])
+                val lo = hexDigitValue(source[index + 2])
+                if (hi >= 0 && lo >= 0) {
+                    if (outPos + 1 > outBuf.size) {
+                        output.write(outBuf, 0, outPos)
+                        totalWritten += outPos
+                        outPos = 0
+                    }
+                    outBuf[outPos++] = ((hi shl 4) or lo).toByte()
+                    index += 3
+                    continue
+                }
+            }
+            if (c.code < 0x80) {
+                if (outPos + 1 > outBuf.size) {
+                    output.write(outBuf, 0, outPos)
+                    totalWritten += outPos
+                    outPos = 0
+                }
+                outBuf[outPos++] = c.code.toByte()
+                index++
+            } else {
+                val charCount = if (Character.isHighSurrogate(c) && index + 1 < length && Character.isLowSurrogate(source[index + 1])) 2 else 1
+                val utf8 = source.subSequence(index, index + charCount).toString().toByteArray(Charsets.UTF_8)
+                if (outPos + utf8.size > outBuf.size) {
+                    output.write(outBuf, 0, outPos)
+                    totalWritten += outPos
+                    outPos = 0
+                }
+                utf8.copyInto(outBuf, destinationOffset = outPos)
+                outPos += utf8.size
+                index += charCount
+            }
+        }
+        if (outPos > 0) {
+            output.write(outBuf, 0, outPos)
+            totalWritten += outPos
+        }
+        return totalWritten
     }
 
     private suspend fun downloadChunkedParallel(
@@ -187,6 +341,7 @@ class ChunkedDownloadEngine(
             requestedChunks = requestedChunks
         )
 
+        stagingFile.parentFile?.mkdirs()
         val raf = RandomAccessFile(stagingFile, "rw")
         raf.setLength(totalBytes)
         val channel = raf.channel
@@ -222,9 +377,24 @@ class ChunkedDownloadEngine(
                         .build()
 
                     client.newCall(request).execute().use { response ->
-                        if (!response.isSuccessful && response.code != 206) {
+                        if (response.code == 200) {
+                            throw RangeIgnoredException()
+                        }
+                        if (response.code != 206) {
                             error("HTTP ${response.code} for chunk ${chunk.index}")
                         }
+                        val contentRangeHeader = response.header("Content-Range")
+                        if (!contentRangeHeader.isNullOrBlank()) {
+                            val parsedRange = parseContentRangeHeader(contentRangeHeader)
+                                ?: throw RangeIgnoredException()
+                            if (parsedRange.start != startOffset) {
+                                throw RangeIgnoredException()
+                            }
+                            if (parsedRange.total != null && parsedRange.total != totalBytes) {
+                                error("Remote file size mismatch: expected $totalBytes, got ${parsedRange.total}")
+                            }
+                        }
+
                         val body = response.body ?: error("Empty response body")
                         val buffer = ByteArray(STREAM_BUFFER_BYTES)
                         var writePosition = startOffset
@@ -236,16 +406,20 @@ class ChunkedDownloadEngine(
                                 if (isStopped() || firstFailure.get() != null) {
                                     throw CancellationException("Stopped")
                                 }
+                                val remaining = (chunk.endByte - writePosition + 1L).coerceAtLeast(0L)
+                                if (remaining == 0L) break
+
                                 val read = input.read(buffer)
                                 if (read == -1) break
 
-                                val byteBuffer = ByteBuffer.wrap(buffer, 0, read)
+                                val bytesToWrite = minOf(read.toLong(), remaining).toInt()
+                                val byteBuffer = ByteBuffer.wrap(buffer, 0, bytesToWrite)
                                 while (byteBuffer.hasRemaining()) {
                                     writePosition += channel.write(byteBuffer, writePosition)
                                 }
-                                chunkWritten += read
+                                chunkWritten += bytesToWrite
                                 progressArray[chunk.index].set(chunkWritten)
-                                val currentTotal = totalDownloaded.addAndGet(read.toLong())
+                                val currentTotal = totalDownloaded.addAndGet(bytesToWrite.toLong())
 
                                 val now = System.currentTimeMillis()
                                 val prevMs = lastEmitMs.get()
@@ -274,11 +448,14 @@ class ChunkedDownloadEngine(
                                 }
                             }
                         }
+
+                        if (chunkWritten < chunk.totalLength) {
+                            error("Incomplete chunk ${chunk.index}: $chunkWritten/${chunk.totalLength}")
+                        }
                     }
                 }
             }
             jobs.awaitAll()
-            metaFile.delete()
             CompletedStagingResult(
                 stagingFile = stagingFile,
                 bytesDownloaded = totalDownloaded.get(),
@@ -293,8 +470,12 @@ class ChunkedDownloadEngine(
             throw ce
         } catch (t: Throwable) {
             firstFailure.compareAndSet(null, t)
-            val savedChunks = chunks.mapIndexed { i, c -> c.copy(downloadedBytes = progressArray[i].get()) }
-            saveMetadata(metaFile, url, totalBytes, eTag, savedChunks)
+            if (t is RangeIgnoredException) {
+                runCatching { metaFile.delete() }
+            } else {
+                val savedChunks = chunks.mapIndexed { i, c -> c.copy(downloadedBytes = progressArray[i].get()) }
+                saveMetadata(metaFile, url, totalBytes, eTag, savedChunks)
+            }
             throw t
         } finally {
             runCatching { channel.force(false) }
@@ -341,9 +522,11 @@ class ChunkedDownloadEngine(
             var lastWindowBytes = 0L
             var lastEmitMs = System.currentTimeMillis()
 
+            stagingFile.parentFile?.mkdirs()
             body.byteStream().use { input ->
                 FileOutputStream(stagingFile).use { output ->
                     while (true) {
+                        currentCoroutineContext().ensureActive()
                         if (isStopped()) {
                             throw CancellationException("Stopped")
                         }
@@ -406,15 +589,28 @@ class ChunkedDownloadEngine(
                     return@runCatching null
                 }
                 val arr = root.getJSONArray("chunks")
-                (0 until arr.length()).map { idx ->
+                val loaded = (0 until arr.length()).map { idx ->
                     val obj = arr.getJSONObject(idx)
+                    val start = obj.getLong("start")
+                    val end = obj.getLong("end")
+                    val len = (end - start + 1L).coerceAtLeast(0L)
                     ChunkRange(
                         index = obj.getInt("index"),
-                        startByte = obj.getLong("start"),
-                        endByte = obj.getLong("end"),
-                        downloadedBytes = obj.getLong("written").coerceAtLeast(0L)
+                        startByte = start,
+                        endByte = end,
+                        downloadedBytes = obj.getLong("written").coerceIn(0L, len)
                     )
                 }
+                val isValid = loaded.isNotEmpty() &&
+                    loaded.first().startByte == 0L &&
+                    loaded.last().endByte == totalBytes - 1L &&
+                    loaded.indices.all { idx ->
+                        val c = loaded[idx]
+                        c.index == idx &&
+                            c.startByte <= c.endByte &&
+                            (idx == loaded.lastIndex || c.endByte + 1L == loaded[idx + 1].startByte)
+                    }
+                if (isValid) loaded else null
             }.getOrNull()
             if (!restored.isNullOrEmpty()) return restored
         }
@@ -448,6 +644,49 @@ class ChunkedDownloadEngine(
             }
             metaFile.writeText(root.toString())
         }
+    }
+
+    private class RangeIgnoredException : RuntimeException("Server ignored HTTP Range header")
+
+    private data class ParsedContentRange(
+        val start: Long,
+        val end: Long,
+        val total: Long?
+    )
+
+    private fun parseContentRangeHeader(header: String): ParsedContentRange? {
+        val trimmed = header.trim()
+        if (!trimmed.startsWith("bytes ", ignoreCase = true)) return null
+        val rangeAndTotal = trimmed.substring(6).trim()
+        val slashIndex = rangeAndTotal.indexOf('/')
+        if (slashIndex <= 0) return null
+        val rangePart = rangeAndTotal.substring(0, slashIndex).trim()
+        val totalPart = rangeAndTotal.substring(slashIndex + 1).trim()
+        val dashIndex = rangePart.indexOf('-')
+        if (dashIndex <= 0) return null
+        val start = rangePart.substring(0, dashIndex).toLongOrNull() ?: return null
+        val end = rangePart.substring(dashIndex + 1).toLongOrNull() ?: return null
+        if (start < 0L || end < start) return null
+        val total = if (totalPart == "*") null else totalPart.toLongOrNull() ?: return null
+        return ParsedContentRange(start = start, end = end, total = total)
+    }
+
+    private fun base64CharValue(c: Char): Int = when (c) {
+        in 'A'..'Z' -> c.code - 'A'.code
+        in 'a'..'z' -> c.code - 'a'.code + 26
+        in '0'..'9' -> c.code - '0'.code + 52
+        '+', '-' -> 62
+        '/', '_' -> 63
+        ' ', '\t', '\r', '\n' -> -1
+        '=' -> -2
+        else -> -3
+    }
+
+    private fun hexDigitValue(c: Char): Int = when (c) {
+        in '0'..'9' -> c.code - '0'.code
+        in 'a'..'f' -> c.code - 'a'.code + 10
+        in 'A'..'F' -> c.code - 'A'.code + 10
+        else -> -1
     }
 
     companion object {

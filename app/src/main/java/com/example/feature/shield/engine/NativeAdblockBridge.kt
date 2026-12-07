@@ -4,6 +4,12 @@ import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
 import kotlin.concurrent.write
 
+data class NativeRuleStats(
+    val networkBlockRuleCount: Int,
+    val exceptionRuleCount: Int,
+    val cosmeticRuleCount: Int
+)
+
 /**
  * Abstraction over optional native `adblock-rust` JNI evaluation for [OrbitFilterEngine]
  * so unit tests can exercise native-active and Kotlin-fallback code paths deterministically.
@@ -13,6 +19,7 @@ interface NativeAdblockBackend {
     fun rebuildEngine(serializedRules: String): Boolean
     fun checkNetworkUrl(url: String, sourceUrl: String, requestType: String): Boolean?
     fun cosmeticCssForUrl(url: String): String?
+    fun getRuleStats(): NativeRuleStats? = null
     fun releaseEngine()
 }
 
@@ -34,6 +41,9 @@ object NativeAdblockBridge : NativeAdblockBackend {
 
     @Volatile
     private var engineHandle: Long = 0L
+
+    @Volatile
+    private var lastRuleStats: NativeRuleStats? = null
 
     override fun isAvailable(): Boolean {
         ensureLoaded()
@@ -61,8 +71,17 @@ object NativeAdblockBridge : NativeAdblockBackend {
                     engineHandle = 0L
                 }
                 engineHandle = nativeCreateEngine(serializedRules)
-                engineHandle != 0L
-            }.getOrDefault(false)
+                if (engineHandle != 0L) {
+                    lastRuleStats = countRulesFromLines(serializedRules.lineSequence())
+                    true
+                } else {
+                    lastRuleStats = null
+                    false
+                }
+            }.getOrElse {
+                lastRuleStats = null
+                false
+            }
         }
     }
 
@@ -86,7 +105,11 @@ object NativeAdblockBridge : NativeAdblockBackend {
         }
     }
 
+    override fun getRuleStats(): NativeRuleStats? =
+        if (engineHandle != 0L) lastRuleStats else null
+
     override fun releaseEngine() {
+        lastRuleStats = null
         if (!isAvailable()) return
         engineLock.write {
             if (engineHandle != 0L) {
@@ -94,6 +117,36 @@ object NativeAdblockBridge : NativeAdblockBackend {
                 engineHandle = 0L
             }
         }
+    }
+
+    fun countRulesFromLines(lines: Sequence<String>): NativeRuleStats {
+        var blockCount = 0
+        var exceptionCount = 0
+        var cosmeticCount = 0
+        for (raw in lines) {
+            val line = raw.trim()
+            if (line.isEmpty() ||
+                line[0] == '!' ||
+                line.startsWith("[Adblock", ignoreCase = true) ||
+                line.startsWith("# ") ||
+                line == "#"
+            ) {
+                continue
+            }
+            when {
+                line.contains("##") ||
+                    line.contains("#?#") ||
+                    line.contains("#$#") ||
+                    line.contains("#@#") -> cosmeticCount++
+                line.startsWith("@@") -> exceptionCount++
+                else -> blockCount++
+            }
+        }
+        return NativeRuleStats(
+            networkBlockRuleCount = blockCount,
+            exceptionRuleCount = exceptionCount,
+            cosmeticRuleCount = cosmeticCount
+        )
     }
 
     @JvmStatic

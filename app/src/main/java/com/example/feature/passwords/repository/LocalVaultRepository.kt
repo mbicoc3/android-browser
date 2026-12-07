@@ -379,14 +379,14 @@ class LocalVaultRepository(
                 val dek = activeDek ?: error("Unlock vault first")
                 val metadata = dao.getMetadata() ?: error("Vault not initialized")
                 val wrapped = biometricHelper.wrapDekWithCipher(dek, cipher)
-                dao.upsertMetadata(
-                    metadata.copy(
-                        keystoreWrappedDek = wrapped.encryptedKey,
-                        keystoreDekNonce = wrapped.nonce,
-                        biometricEnabled = true,
-                        updatedAt = System.currentTimeMillis()
-                    )
+                val updated = metadata.copy(
+                    keystoreWrappedDek = wrapped.encryptedKey,
+                    keystoreDekNonce = wrapped.nonce,
+                    biometricEnabled = true,
+                    updatedAt = System.currentTimeMillis()
                 )
+                dao.upsertMetadata(updated)
+                cachedMetadata = updated
             }
         }
     }
@@ -398,14 +398,14 @@ class LocalVaultRepository(
                 val metadata = dao.getMetadata() ?: error("Vault not initialized")
                 val wrapped = biometricHelper.wrapDekWithDeviceGate(dek)
                     ?: error("Phone lock Keystore unavailable")
-                dao.upsertMetadata(
-                    metadata.copy(
-                        keystoreWrappedDek = wrapped.encryptedKey,
-                        keystoreDekNonce = wrapped.nonce,
-                        biometricEnabled = true,
-                        updatedAt = System.currentTimeMillis()
-                    )
+                val updated = metadata.copy(
+                    keystoreWrappedDek = wrapped.encryptedKey,
+                    keystoreDekNonce = wrapped.nonce,
+                    biometricEnabled = true,
+                    updatedAt = System.currentTimeMillis()
                 )
+                dao.upsertMetadata(updated)
+                cachedMetadata = updated
             }
         }
     }
@@ -949,6 +949,7 @@ class LocalVaultRepository(
                 dom.isNotBlank() && dom in neverDomains
             }
             val stateNow = _lockState.value
+            val requireAuth = BrowserVaultKeyStore.isRequireAuthForBrowserAutofill(appContext)
             if (metadata == null || stateNow == VaultLockState.UNINITIALIZED) {
                 return@withContext com.example.feature.passwords.autofill.SystemAutofillLookupResult(
                     lockState = VaultLockState.UNINITIALIZED,
@@ -957,12 +958,10 @@ class LocalVaultRepository(
                     hasBlockedHttpMatches = false,
                     lockedCandidateCount = 0,
                     unlockedMatches = emptyList(),
-                    canSilentlySaveOnSubmit = !isNeverSave && hasBrowserAccessReady() &&
-                        !BrowserVaultKeyStore.isRequireAuthForBrowserAutofill(appContext)
+                    canSilentlySaveOnSubmit = !isNeverSave && !requireAuth
                 )
             }
 
-            val requireAuth = BrowserVaultKeyStore.isRequireAuthForBrowserAutofill(appContext)
             val allowHttp = metadata.allowHttpAutofill
             val canSilentlySave = !isNeverSave && !requireAuth && hasBrowserAccessReady()
 

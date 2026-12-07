@@ -6,6 +6,7 @@ import com.example.core.common.UrlUtils
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.BrowserUiState
 import com.example.feature.browser.model.DirectImageInfo
+import com.example.feature.browser.model.WebCommand
 import com.example.feature.browser.repository.BrowserRepository
 import com.example.feature.browser.webview.WebViewCallbacks
 import kotlinx.coroutines.CoroutineScope
@@ -21,7 +22,8 @@ internal class BrowserWebCallbackHandler(
     private val scope: CoroutineScope,
     private val uiState: MutableStateFlow<BrowserUiState>,
     private val repository: BrowserRepository,
-    private val persistTabById: (String) -> Unit
+    private val persistTabById: (String) -> Unit,
+    private val onEmitWebCommand: (WebCommand) -> Unit = {}
 ) : WebViewCallbacks {
 
     private val lastRecordedHistoryUrlByTab = ConcurrentHashMap<String, String>()
@@ -79,10 +81,13 @@ internal class BrowserWebCallbackHandler(
                 }
             )
         }
+        onEmitWebCommand(WebCommand.HibernateTab(tabId))
         persistTabById(tabId)
     }
 
     override fun onPageStarted(tabId: String, url: String) {
+        val matchedTab = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
+        if (UrlUtils.isStartPage(matchedTab.url)) return
         val isRealWebPage = !UrlUtils.isStartPage(url)
         uiState.update { state ->
             state.copy(
@@ -90,7 +95,7 @@ internal class BrowserWebCallbackHandler(
                     if (isRealWebPage) url else ""
                 } else state.omniboxText,
                 tabs = state.tabs.map { tab ->
-                    if (tab.id == tabId) {
+                    if (tab.id == tabId && !UrlUtils.isStartPage(tab.url)) {
                         val sameRestoredPage = isRealWebPage && tab.url == url
                         val nextProgress = when {
                             !isRealWebPage -> 0
@@ -127,14 +132,15 @@ internal class BrowserWebCallbackHandler(
         canGoBack: Boolean,
         canGoForward: Boolean
     ) {
-        val matchedTab = uiState.value.tabs.firstOrNull { it.id == tabId }
+        val matchedTab = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
+        if (UrlUtils.isStartPage(matchedTab.url)) return
         uiState.update { state ->
             state.copy(
                 omniboxText = if (state.activeTabId == tabId && !state.isOmniboxFocused) {
                     if (UrlUtils.isStartPage(url)) "" else url
                 } else state.omniboxText,
                 tabs = state.tabs.map { tab ->
-                    if (tab.id == tabId) {
+                    if (tab.id == tabId && !UrlUtils.isStartPage(tab.url)) {
                         val keepForwardToStart = tab.forwardToStartPage && tab.url == url
                         tab.copy(
                             url = url,
@@ -151,24 +157,33 @@ internal class BrowserWebCallbackHandler(
             )
         }
         persistTabById(tabId)
-        recordVisitIfNew(tabId, matchedTab?.isIncognito == true, title, url)
+        recordVisitIfNew(tabId, matchedTab.isIncognito, title, url)
     }
 
     override fun onProgressChanged(tabId: String, progress: Int) =
-        updateTab(tabId) { it.copy(progress = progress, isLoading = progress in 1..99) }
+        updateTab(tabId) { tab ->
+            if (UrlUtils.isStartPage(tab.url)) tab
+            else tab.copy(progress = progress, isLoading = progress in 1..99)
+        }
 
     override fun onTitleReceived(tabId: String, title: String) {
         val existing = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
-        if (existing.title == title) return
-        updateTab(tabId) { it.copy(title = title) }
+        if (UrlUtils.isStartPage(existing.url) || existing.title == title) return
+        updateTab(tabId) { if (UrlUtils.isStartPage(it.url)) it else it.copy(title = title) }
         persistTabById(tabId)
     }
 
     override fun onTrackerBlocked(tabId: String) =
-        updateTab(tabId) { it.copy(blockedTrackersCount = it.blockedTrackersCount + 1) }
+        updateTab(tabId) { tab ->
+            if (UrlUtils.isStartPage(tab.url)) tab
+            else tab.copy(blockedTrackersCount = tab.blockedTrackersCount + 1)
+        }
 
     override fun onDirectImageDetected(tabId: String, imageInfo: DirectImageInfo?) =
-        updateTab(tabId) { it.copy(directImage = imageInfo) }
+        updateTab(tabId) { tab ->
+            if (UrlUtils.isStartPage(tab.url)) tab
+            else tab.copy(directImage = imageInfo)
+        }
 
     override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) {
         val guessedName = URLUtil.guessFileName(url, contentDisposition, mimeType)
@@ -214,6 +229,7 @@ internal class BrowserWebCallbackHandler(
     ) {
         if (UrlUtils.isStartPage(url)) return
         val matchedTab = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
+        if (UrlUtils.isStartPage(matchedTab.url)) return
         val urlChanged = matchedTab.url != url
         val nextTitle = pageTitle?.takeIf { it.isNotBlank() }
         uiState.update { state ->
@@ -222,7 +238,7 @@ internal class BrowserWebCallbackHandler(
                     url
                 } else state.omniboxText,
                 tabs = state.tabs.map { tab ->
-                    if (tab.id == tabId) {
+                    if (tab.id == tabId && !UrlUtils.isStartPage(tab.url)) {
                         tab.copy(
                             url = url,
                             title = if (urlChanged) {

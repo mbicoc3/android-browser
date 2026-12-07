@@ -137,20 +137,33 @@ internal fun AutofillAuthContent(
                     }
                 }
                 VaultLockState.UNINITIALIZED -> {
-                    OrbitSurfaceCard(modifier = Modifier.widthIn(max = 520.dp)) {
-                        Column(
-                            modifier = Modifier.padding(OrbitSpacing.lg),
-                            verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.autofill_vault_uninitialized_title),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            OrbitSecondaryButton(
-                                text = stringResource(R.string.action_cancel),
-                                onClick = onCancel,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                    if (session.mode == AutofillAuthMode.SAVE_CREDENTIAL && session.pendingSave != null) {
+                        ConfirmSystemSaveCard(
+                            pending = session.pendingSave,
+                            onConfirmSave = { title, user ->
+                                onConfirmSave(title, user, session.pendingSave.password)
+                            },
+                            onNeverSave = {
+                                scope.launch { onNeverSave(session.pendingSave.websiteUrl) }
+                            },
+                            onCancel = onCancel
+                        )
+                    } else {
+                        OrbitSurfaceCard(modifier = Modifier.widthIn(max = 520.dp)) {
+                            Column(
+                                modifier = Modifier.padding(OrbitSpacing.lg),
+                                verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.autofill_vault_uninitialized_title),
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                OrbitSecondaryButton(
+                                    text = stringResource(R.string.action_cancel),
+                                    onClick = onCancel,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                 }

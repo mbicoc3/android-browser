@@ -196,7 +196,7 @@ class WebChromeScrollCoordinator(
         }
     }
 
-    fun setOverlayBarsVisible(visible: Boolean, dockImmediatelyIfShown: Boolean = false) {
+    fun setOverlayBarsVisible(visible: Boolean, dockImmediatelyIfShown: Boolean = true) {
         val target = if (visible) 1f else 0f
         if (!visible) {
             barsDockedInLayout = false
@@ -207,7 +207,7 @@ class WebChromeScrollCoordinator(
             overlayTarget == target &&
             (overlayAnimJob?.isActive == true || overlayProgress == target)
         ) {
-            if (visible && overlayProgress >= 0.99f && !barsDockedInLayout) {
+            if (visible && !barsDockedInLayout && (dockImmediatelyIfShown || overlayProgress >= 0.99f)) {
                 barsDockedInLayout = true
             }
             return

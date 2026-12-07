@@ -43,6 +43,9 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
 
     var onScrollBarsVisibilityChanged: ((visible: Boolean) -> Unit)? = null
 
+    val isBarsCurrentlyHidden: Boolean
+        get() = barsCurrentlyHidden
+
     fun syncBarsHiddenState(hidden: Boolean) {
         if (barsCurrentlyHidden != hidden) {
             barsCurrentlyHidden = hidden
@@ -52,13 +55,27 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
     }
 
     fun updateDockedTopInsetPx(nextTopPx: Int) {
-        if (currentDockedTopPx < 0) {
-            currentDockedTopPx = nextTopPx
+        updateDockedInsetsPx(
+            nextTopPx = nextTopPx,
+            nextBottomPx = currentDockedBottomPx.coerceAtLeast(0)
+        )
+    }
+
+    fun updateDockedInsetsPx(nextTopPx: Int, nextBottomPx: Int) {
+        val normalizedTop = nextTopPx.coerceAtLeast(0)
+        val normalizedBottom = nextBottomPx.coerceAtLeast(0)
+        if (currentDockedTopPx < 0 || currentDockedBottomPx < 0) {
+            currentDockedTopPx = normalizedTop
+            currentDockedBottomPx = normalizedBottom
             return
         }
-        if (currentDockedTopPx != nextTopPx) {
-            pendingTopInsetShiftPx += (nextTopPx - currentDockedTopPx)
-            currentDockedTopPx = nextTopPx
+        if (currentDockedTopPx != normalizedTop) {
+            pendingTopInsetShiftPx += (normalizedTop - currentDockedTopPx)
+            currentDockedTopPx = normalizedTop
+        }
+        if (currentDockedBottomPx != normalizedBottom) {
+            pendingBottomInsetShiftPx += (normalizedBottom - currentDockedBottomPx)
+            currentDockedBottomPx = normalizedBottom
         }
     }
 
@@ -74,7 +91,9 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
     private val windowLoc = IntArray(2)
     private var downWindowY = 0
     private var currentDockedTopPx = -1
+    private var currentDockedBottomPx = -1
     private var pendingTopInsetShiftPx = 0
+    private var pendingBottomInsetShiftPx = 0
     private var isCompensatingLayoutScroll = false
 
     private var downRawX = 0f
@@ -115,25 +134,44 @@ open class OrbitPullRefreshWebView(context: Context) : WebView(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         val shiftTop = pendingTopInsetShiftPx
+        val shiftBottom = pendingBottomInsetShiftPx
         pendingTopInsetShiftPx = 0
-        if (shiftTop == 0 || oldh <= 0 || w != oldw || h == oldh) {
+        pendingBottomInsetShiftPx = 0
+        if ((shiftTop == 0 && shiftBottom == 0) || oldh <= 0 || w != oldw || h == oldh) {
             return
         }
-        isCompensatingLayoutScroll = true
-        try {
-            if (shiftTop > 0 && h < oldh && scrollY > topRevealSafePx) {
-                val maxScrollY = (computeVerticalScrollRange() - h).coerceAtLeast(0)
-                val allowedDown = (maxScrollY - scrollY).coerceAtLeast(0)
-                val delta = minOf(shiftTop, allowedDown)
-                if (delta > 0) {
-                    scrollBy(0, delta)
-                }
-            } else if (shiftTop < 0 && h > oldh && scrollY > 0) {
-                val delta = minOf(scrollY, -shiftTop)
-                if (delta > 0) {
-                    scrollBy(0, -delta)
+        val scrollRange = computeVerticalScrollRange()
+        val oldMaxScrollY = (scrollRange - oldh).coerceAtLeast(0)
+        val newMaxScrollY = (scrollRange - h).coerceAtLeast(0)
+        val currentScrollY = scrollY
+        val wasAtBottom = oldMaxScrollY > topRevealSafePx && currentScrollY >= oldMaxScrollY - 2
+
+        val desiredScrollY = when {
+            h < oldh -> {
+                if (currentScrollY <= topRevealSafePx) {
+                    0
+                } else if (wasAtBottom && (shiftTop > 0 || shiftBottom > 0)) {
+                    (currentScrollY + shiftTop.coerceAtLeast(0) + shiftBottom.coerceAtLeast(0))
+                        .coerceIn(0, newMaxScrollY)
+                } else if (shiftTop > 0) {
+                    (currentScrollY + shiftTop).coerceIn(0, newMaxScrollY)
+                } else {
+                    currentScrollY.coerceIn(0, newMaxScrollY)
                 }
             }
+            h > oldh -> {
+                val topShift = if (shiftTop < 0) shiftTop else 0
+                (currentScrollY + topShift).coerceIn(0, newMaxScrollY)
+            }
+            else -> currentScrollY
+        }
+
+        val delta = desiredScrollY - currentScrollY
+        if (delta == 0) return
+
+        isCompensatingLayoutScroll = true
+        try {
+            scrollBy(0, delta)
         } finally {
             isCompensatingLayoutScroll = false
         }

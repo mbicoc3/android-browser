@@ -2,17 +2,28 @@ package com.example
 
 import android.app.KeyguardManager
 import android.content.Context
+import android.os.Bundle
 import android.os.Looper
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.common.UrlUtils
+import com.example.core.datastore.BrowserPreferences
+import com.example.core.di.AppContainer
+import com.example.core.webengine.BlockDecision
+import com.example.core.webengine.ContentBlockerEngine
+import com.example.core.webengine.WebResourceCategory
+import com.example.feature.browser.model.BrowserTabModel
+import com.example.feature.browser.model.DirectImageInfo
 import com.example.feature.browser.model.WebCommand
 import com.example.feature.browser.viewmodel.BrowserViewModel
+import com.example.feature.browser.webview.OrbitWebViewPool
+import com.example.feature.browser.webview.WebViewCallbacks
 import com.example.feature.passwords.crypto.VaultBiometricKeystoreHelper
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -22,6 +33,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
@@ -251,6 +263,129 @@ class StartPageAndHistoryNavigationTest {
             vm.onOmniboxTextChanged("")
             vm.closeAllTabs()
             composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun browserViewModel_startPageTransitions_emitHibernateAndBlockLateWebCallbacks() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val container = AppContainer(context)
+        val viewModel = BrowserViewModel(
+            repository = container.browserRepository,
+            sandboxRepository = container.sandboxRepository
+        )
+        val emittedCommands = mutableListOf<WebCommand>()
+        runBlocking {
+            val collectorJob = launch(Dispatchers.Main.immediate) {
+                viewModel.webCommands.collect { emittedCommands.add(it) }
+            }
+            try {
+                viewModel.openUrlInNewTab("https://media-site.example/watch")
+                val tabId = requireNotNull(viewModel.uiState.value.activeTab?.id)
+                viewModel.consumePendingLoad(tabId)
+                emittedCommands.clear()
+
+                // 1. Going Home hibernates live WebView so background audio/timers stop immediately
+                viewModel.goHome()
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                assertTrue(UrlUtils.isStartPage(viewModel.uiState.value.activeTab?.url))
+                assertTrue(emittedCommands.any { it == WebCommand.HibernateTab(tabId) })
+
+                // Late callbacks from tearing-down WebView must NOT revert tab off Start Page
+                viewModel.onProgressChanged(tabId, 100)
+                viewModel.onTitleReceived(tabId, "Media Playing")
+                viewModel.onPageFinished(tabId, "https://media-site.example/watch", "Media", false, false)
+                viewModel.onUrlHistoryUpdated(tabId, "https://media-site.example/next", true, false, false, "Next")
+                assertTrue(UrlUtils.isStartPage(viewModel.uiState.value.activeTab?.url))
+
+                // Restoring via Back preserves saved bundle (consumeDiscardSavedState == false)
+                assertTrue(viewModel.goBack())
+                assertFalse(viewModel.consumeDiscardSavedState(tabId))
+
+                // 2. Going Back (!canGoBack) to Start Page also emits HibernateTab
+                emittedCommands.clear()
+                assertTrue(viewModel.goBack())
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                assertTrue(UrlUtils.isStartPage(viewModel.uiState.value.activeTab?.url))
+                assertTrue(emittedCommands.any { it == WebCommand.HibernateTab(tabId) })
+
+                // Fresh URL load from Start Page (not via Forward) discards stale back bundle
+                viewModel.loadUrlInActiveTab("https://fresh-target.example")
+                assertTrue(viewModel.consumeDiscardSavedState(tabId))
+                assertFalse(viewModel.consumeDiscardSavedState(tabId))
+
+                // 3. handleWebViewCannotGoBack fallback also emits HibernateTab
+                emittedCommands.clear()
+                viewModel.handleWebViewCannotGoBack(tabId)
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                assertTrue(UrlUtils.isStartPage(viewModel.uiState.value.activeTab?.url))
+                assertTrue(emittedCommands.any { it == WebCommand.HibernateTab(tabId) })
+            } finally {
+                collectorJob.cancel()
+                viewModel.closeAllTabs()
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+            }
+        }
+    }
+
+    @Test
+    fun webViewPool_startPageTabs_stayPausedAndHibernateCleanlyWithoutStaleRestore() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val pool = OrbitWebViewPool(
+            contentBlocker = object : ContentBlockerEngine {
+                override fun evaluateRequest(
+                    requestUrl: String,
+                    documentHost: String?,
+                    category: WebResourceCategory
+                ): BlockDecision = BlockDecision(shouldBlock = false)
+
+                override fun cosmeticCssForHost(host: String?): String? = null
+            }
+        )
+        val callbacks = object : WebViewCallbacks {
+            override fun onPageStarted(tabId: String, url: String) {}
+            override fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean) {}
+            override fun onProgressChanged(tabId: String, progress: Int) {}
+            override fun onTitleReceived(tabId: String, title: String) {}
+            override fun onTrackerBlocked(tabId: String) {}
+            override fun onDirectImageDetected(tabId: String, imageInfo: DirectImageInfo?) {}
+            override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) {}
+            override fun onFindMatchesUpdated(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int) {}
+        }
+
+        try {
+            val webTab = BrowserTabModel(id = "start-hibernate-tab", url = "https://audio.example/track")
+            pool.getOrCreate(
+                context = activity,
+                tab = webTab,
+                preferences = BrowserPreferences(),
+                callbacks = callbacks
+            )
+            assertTrue(pool.isTabLive(webTab.id))
+
+            // Switching to Start Page or foregrounding while on Start Page pauses instead of resuming,
+            // and hibernating destroys the live session immediately.
+            pool.onActiveTabChanged(webTab.id, isActiveTabStartPage = true)
+            pool.onAppForegrounded(webTab.id, isActiveTabStartPage = true)
+            assertTrue(pool.hibernateTab(webTab.id, capturePreview = false))
+            assertFalse(pool.isTabLive(webTab.id))
+            assertEquals(0, pool.memoryStats.value.liveWebViewCount)
+            assertEquals(1, pool.memoryStats.value.totalHibernatedCount)
+
+            // When restoreSavedState = false (e.g. fresh Speed Dial navigation), stale hibernation bundle is discarded
+            pool.hibernationStore.saveBundle(webTab.id, Bundle().apply { putString("url", "https://audio.example/track") })
+            assertTrue(pool.hibernationStore.hasSavedBundle(webTab.id))
+            pool.getOrCreate(
+                context = activity,
+                tab = webTab.copy(url = "https://new-site.example"),
+                preferences = BrowserPreferences(),
+                callbacks = callbacks,
+                restoreSavedState = false
+            )
+            assertFalse(pool.hibernationStore.hasSavedBundle(webTab.id))
+            assertFalse(pool.consumeJustRestoredFlag(webTab.id))
+        } finally {
+            pool.destroyAll()
         }
     }
 }

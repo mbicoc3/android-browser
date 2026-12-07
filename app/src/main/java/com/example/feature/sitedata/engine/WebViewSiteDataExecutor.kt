@@ -120,7 +120,7 @@ class WebViewSiteDataExecutor {
             }
             SiteDataCategory.SESSION_STORAGE -> withContext(Dispatchers.Main) {
                 val matching = pool.getLiveWebViews().filter { (_, webView) ->
-                    UrlUtils.extractOrigin(webView.url) == origin
+                    !pool.isTabIncognito(webView) && UrlUtils.extractOrigin(webView.url) == origin
                 }
                 matching.forEach { (_, webView) ->
                     runScriptOnWebView(webView) { reqId ->
@@ -187,7 +187,7 @@ class WebViewSiteDataExecutor {
     ) {
         withContext(Dispatchers.Main) {
             val matching = pool.getLiveWebViews().filter { (_, webView) ->
-                UrlUtils.extractOrigin(webView.url) == origin
+                !pool.isTabIncognito(webView) && UrlUtils.extractOrigin(webView.url) == origin
             }
             matching.forEach { (_, webView) ->
                 runScriptOnWebView(webView) { reqId ->
@@ -236,7 +236,10 @@ class WebViewSiteDataExecutor {
         pool: OrbitWebViewPool
     ) {
         withContext(Dispatchers.Main) {
-            val liveWebView = pool.getAnyLiveWebView()
+            val liveWebView = pool.getLiveWebViews()
+                .firstOrNull { !pool.isTabIncognito(it.second) }
+                ?.second
+                ?: pool.getAnyLiveWebView()
             if (liveWebView != null) {
                 liveWebView.clearCache(true)
             } else {
@@ -283,11 +286,13 @@ class WebViewSiteDataExecutor {
     }
 
     suspend fun clearSessionStorageAllTabs(pool: OrbitWebViewPool) = withContext(Dispatchers.Main) {
-        pool.getLiveWebViews().forEach { (_, webView) ->
-            runScriptOnWebView(webView) { reqId ->
-                SiteDataJsScripts.buildClearSessionStorageScript(reqId, null)
+        pool.getLiveWebViews()
+            .filter { (_, webView) -> !pool.isTabIncognito(webView) }
+            .forEach { (_, webView) ->
+                runScriptOnWebView(webView) { reqId ->
+                    SiteDataJsScripts.buildClearSessionStorageScript(reqId, null)
+                }
             }
-        }
     }
 
     suspend fun computeWebViewDiskTelemetry(context: Context): Pair<Long, Long> = withContext(Dispatchers.IO) {

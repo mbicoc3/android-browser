@@ -14,6 +14,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.example.app.OrbitNavHost
+import com.example.core.common.UrlUtils
 import com.example.core.ui.theme.OrbitBrowserTheme
 import com.example.feature.browser.model.WebCommand
 import com.example.feature.browser.viewmodel.BrowserViewModel
@@ -65,20 +66,33 @@ class MainActivity : FragmentActivity() {
             LaunchedEffect(browserViewModel) {
                 browserViewModel.webCommands.collect { command ->
                     if (command is WebCommand.HibernateTab) {
-                        val capture = browserViewModel.uiState.value.preferences.tabPreviewEnabled
-                        webViewPool.hibernateTab(command.tabId, capturePreview = capture)
+                        val snapshot = browserViewModel.uiState.value
+                        val targetTab = snapshot.tabs.firstOrNull { it.id == command.tabId }
+                        val shouldHibernate = targetTab == null ||
+                            targetTab.id != snapshot.activeTabId ||
+                            targetTab.isSleeping ||
+                            UrlUtils.isStartPage(targetTab.url)
+                        if (shouldHibernate) {
+                            val capture = snapshot.preferences.tabPreviewEnabled
+                            webViewPool.hibernateTab(command.tabId, capturePreview = capture)
+                        }
                     }
                 }
             }
 
             LaunchedEffect(
                 uiState.activeTabId,
+                uiState.activeTab?.url,
                 uiState.tabs.size,
                 memoryStats.liveWebViewCount,
                 uiState.preferences.ramSaverEnabled,
                 uiState.preferences.ramSaverLevel
             ) {
-                webViewPool.onActiveTabChanged(uiState.activeTabId)
+                val isActiveStartPage = uiState.activeTab?.let { UrlUtils.isStartPage(it.url) } == true
+                webViewPool.onActiveTabChanged(
+                    newActiveTabId = uiState.activeTabId,
+                    isActiveTabStartPage = isActiveStartPage
+                )
                 val evictedIds = webViewPool.enforcePoolLimit(
                     activeTabId = uiState.activeTabId,
                     tabs = uiState.tabs,
@@ -110,7 +124,12 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         if (::browserViewModel.isInitialized) {
-            webViewPool.onAppForegrounded(browserViewModel.uiState.value.activeTabId)
+            val activeTab = browserViewModel.uiState.value.activeTab
+            val isActiveStartPage = activeTab?.let { UrlUtils.isStartPage(it.url) } == true
+            webViewPool.onAppForegrounded(
+                activeTabId = activeTab?.id,
+                isActiveTabStartPage = isActiveStartPage
+            )
         }
     }
 

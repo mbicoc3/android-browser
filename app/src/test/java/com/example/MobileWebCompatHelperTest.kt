@@ -126,4 +126,72 @@ class MobileWebCompatHelperTest {
         assertTrue(script.contains("[role=\"dialog\"]"))
         assertTrue(script.contains("__orbitMobileCompatInstalled"))
     }
+
+    @Test
+    fun resolveNavigationAction_blocksSpoofedSchemeTokensInQueryExtrasAndSubstrings() {
+        // Query string spoofing scheme=upi must NOT bypass #Intent;scheme=twitter
+        val querySpoof = MobileWebCompatHelper.resolveNavigationAction(
+            rawUrl = "intent://evil/redirect?scheme=upi&package=com.phonepe.app#Intent;scheme=twitter;package=com.twitter.android;end",
+            currentDocHost = "example.com",
+            isRedirect = false,
+            keepInBrowser = true
+        )
+        assertEquals(MobileNavigationAction.BlockStayInBrowser, querySpoof)
+
+        // Extra parameter containing scheme=upi must NOT bypass intent check
+        val extraSpoof = MobileWebCompatHelper.resolveNavigationAction(
+            rawUrl = "intent://tweet/123#Intent;scheme=twitter;S.note=scheme=upi;S.browser_fallback_url=https%3A%2F%2Fx.com%2Fhome;end",
+            currentDocHost = "example.com",
+            isRedirect = false,
+            keepInBrowser = true
+        )
+        assertEquals(
+            MobileNavigationAction.LoadFallbackUrl("https://x.com/home"),
+            extraSpoof
+        )
+
+        // Substring prefix match on package= must NOT pass
+        val prefixSpoof = MobileWebCompatHelper.resolveNavigationAction(
+            rawUrl = "intent://open#Intent;package=com.phonepe.app.evil.clone;end",
+            currentDocHost = "example.com",
+            isRedirect = false,
+            keepInBrowser = true
+        )
+        assertEquals(MobileNavigationAction.BlockStayInBrowser, prefixSpoof)
+
+        // Conflicting blocked package paired with scheme=upi must NOT pass
+        val blockedPackageWithUpi = MobileWebCompatHelper.resolveNavigationAction(
+            rawUrl = "intent://pay#Intent;scheme=upi;package=com.twitter.android;end",
+            currentDocHost = "example.com",
+            isRedirect = false,
+            keepInBrowser = true
+        )
+        assertEquals(MobileNavigationAction.BlockStayInBrowser, blockedPackageWithUpi)
+
+        // Duplicate #Intent; or SEL directive must NOT pass
+        val duplicateMarker = MobileWebCompatHelper.resolveNavigationAction(
+            rawUrl = "intent://x?q=#Intent;scheme=upi;end#Intent;scheme=twitter;end",
+            currentDocHost = "example.com",
+            isRedirect = false,
+            keepInBrowser = true
+        )
+        assertEquals(MobileNavigationAction.BlockStayInBrowser, duplicateMarker)
+
+        val selectorHijack = MobileWebCompatHelper.resolveNavigationAction(
+            rawUrl = "intent://pay#Intent;scheme=upi;SEL;scheme=twitter;end",
+            currentDocHost = "example.com",
+            isRedirect = false,
+            keepInBrowser = true
+        )
+        assertEquals(MobileNavigationAction.BlockStayInBrowser, selectorHijack)
+
+        // Legitimate package-only payment intent still works
+        val legitimatePackageOnly = MobileWebCompatHelper.resolveNavigationAction(
+            rawUrl = "intent://pay?pa=merchant@upi#Intent;package=com.phonepe.app;end",
+            currentDocHost = "shop.example.org",
+            isRedirect = false,
+            keepInBrowser = true
+        )
+        assertEquals(MobileNavigationAction.AllowExternalIntent, legitimatePackageOnly)
+    }
 }

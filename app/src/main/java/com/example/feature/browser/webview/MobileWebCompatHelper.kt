@@ -30,15 +30,26 @@ internal object MobileWebCompatHelper {
         "whatsapp", "tg", "sgnl"
     )
 
-    private val ESSENTIAL_INTENT_TOKENS = listOf(
-        "scheme=upi",
-        "scheme=tel",
-        "scheme=mailto",
-        "scheme=sms",
-        "package=com.google.android.apps.nbu.paisa.user",
-        "package=com.phonepe.app",
-        "package=net.one97.paytm",
-        "package=in.org.npci.upiapp"
+    private val ESSENTIAL_INTENT_PACKAGES = setOf(
+        "com.google.android.apps.nbu.paisa.user",
+        "com.phonepe.app",
+        "net.one97.paytm",
+        "in.org.npci.upiapp"
+    )
+
+    private val BLOCKED_INTENT_PACKAGES = setOf(
+        "com.twitter.android",
+        "com.reddit.frontpage",
+        "com.instagram.android",
+        "com.facebook.katana",
+        "com.facebook.orca",
+        "com.quora.android",
+        "com.pinterest",
+        "com.zhiliaoapp.musically",
+        "com.ss.android.ugc.trill",
+        "com.medium.reader",
+        "com.google.android.youtube",
+        "com.android.vending"
     )
 
     private val BLOCKED_APP_SCHEMES = setOf(
@@ -110,8 +121,7 @@ internal object MobileWebCompatHelper {
         }
 
         if (scheme == "intent") {
-            val lower = trimmed.lowercase()
-            if (ESSENTIAL_INTENT_TOKENS.any { lower.contains(it) }) {
+            if (isEssentialIntentUri(trimmed)) {
                 return MobileNavigationAction.AllowExternalIntent
             }
             val fallback = extractIntentFallbackUrl(trimmed)
@@ -188,8 +198,41 @@ internal object MobileWebCompatHelper {
         """.trimIndent()
     }
 
+    private fun isEssentialIntentUri(intentUri: String): Boolean {
+        val lower = intentUri.lowercase()
+        val firstHash = lower.indexOf('#')
+        if (firstHash < 0 || !lower.startsWith("#intent;", firstHash)) return false
+        if (lower.lastIndexOf("#intent;") != firstHash) return false
+
+        val metadata = intentUri.substring(firstHash + "#Intent;".length)
+        var intentScheme: String? = null
+        var intentPackage: String? = null
+        for (segment in metadata.split(';')) {
+            val token = segment.trim()
+            if (token.equals("end", ignoreCase = true)) break
+            if (token.equals("SEL", ignoreCase = true)) return false
+            val eqIdx = token.indexOf('=')
+            if (eqIdx <= 0) continue
+            val key = token.substring(0, eqIdx).trim().lowercase()
+            val value = token.substring(eqIdx + 1).trim().lowercase()
+            when (key) {
+                "scheme" -> intentScheme = value
+                "package" -> intentPackage = value
+            }
+        }
+        if (intentPackage != null && intentPackage in BLOCKED_INTENT_PACKAGES) {
+            return false
+        }
+        if (intentScheme != null) {
+            return intentScheme in ESSENTIAL_EXTERNAL_SCHEMES
+        }
+        return intentPackage != null && intentPackage in ESSENTIAL_INTENT_PACKAGES
+    }
+
     internal fun extractIntentFallbackUrl(intentUri: String): String? {
-        val match = INTENT_FALLBACK_REGEX.find(intentUri) ?: return null
+        val markerIdx = intentUri.indexOf("#Intent;", ignoreCase = true)
+        val metadata = if (markerIdx >= 0) intentUri.substring(markerIdx) else return null
+        val match = INTENT_FALLBACK_REGEX.find(metadata) ?: return null
         val encoded = match.groupValues.getOrNull(1)?.trim().orEmpty()
         if (encoded.isEmpty()) return null
         val decoded = runCatching {

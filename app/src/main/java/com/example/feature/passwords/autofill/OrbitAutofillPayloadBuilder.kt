@@ -23,7 +23,6 @@ import com.example.feature.passwords.model.VaultLockState
 object OrbitAutofillPayloadBuilder {
 
     const val MAX_DATASETS = 16
-    private const val REQUEST_CODE_BASE = 71_000
 
     fun buildFillResponse(
         context: Context,
@@ -32,89 +31,94 @@ object OrbitAutofillPayloadBuilder {
         authActivityClass: Class<*> = AutofillAuthActivity::class.java
     ): FillResponse? {
         if (!form.hasFillableFields) return null
-        // Never nag or auto-trigger on uninitialized vault unless form also needs nothing
-        if (lookup.lockState == VaultLockState.UNINITIALIZED) return null
 
         val responseBuilder = FillResponse.Builder()
         var datasetCount = 0
 
-        if (!lookup.requiresAuthConfirmation && lookup.lockState == VaultLockState.UNLOCKED) {
-            lookup.unlockedMatches
-                .take(MAX_DATASETS)
-                .forEach { candidate ->
-                    val cred = candidate.credential
-                    buildCredentialDataset(
+        when {
+            lookup.lockState == VaultLockState.UNINITIALIZED -> {
+                // Vault has not been set up yet: omit fill/unlock suggestion datasets so fields are
+                // not nagged, while still attaching SaveInfo below for external-app Save Prompts.
+            }
+            !lookup.requiresAuthConfirmation && lookup.lockState == VaultLockState.UNLOCKED -> {
+                lookup.unlockedMatches
+                    .take(MAX_DATASETS)
+                    .forEach { candidate ->
+                        val cred = candidate.credential
+                        buildCredentialDataset(
+                            context = context,
+                            credential = cred,
+                            usernameId = form.usernameId,
+                            passwordIds = form.passwordIds,
+                            fallbackLabel = form.displayLabel
+                        )?.let { dataset ->
+                            responseBuilder.addDataset(dataset)
+                            datasetCount++
+                        }
+                    }
+
+                // Always offer a picker shortcut on login/password fields so users can pick another account
+                if (form.primaryPasswordId != null) {
+                    val token = AutofillTransientSessionStore.createFillSession(
+                        form = form,
+                        mode = AutofillAuthMode.PICK_CREDENTIAL,
+                        allowHttpUnlockShortcut = lookup.hasBlockedHttpMatches
+                    )
+                    val pickerDataset = buildAuthDataset(
                         context = context,
-                        credential = cred,
-                        usernameId = form.usernameId,
-                        passwordIds = form.passwordIds,
-                        fallbackLabel = form.displayLabel
-                    )?.let { dataset ->
-                        responseBuilder.addDataset(dataset)
+                        title = if (datasetCount == 0) {
+                            context.getString(R.string.autofill_pick_vault_title)
+                        } else {
+                            context.getString(R.string.autofill_more_accounts_title)
+                        },
+                        subtitle = if (lookup.hasBlockedHttpMatches) {
+                            context.getString(R.string.autofill_http_blocked_subtitle, form.displayLabel)
+                        } else {
+                            context.getString(R.string.autofill_pick_vault_subtitle, form.displayLabel)
+                        },
+                        targetIds = collectTargetIds(form),
+                        token = token,
+                        authActivityClass = authActivityClass
+                    )
+                    if (pickerDataset != null) {
+                        responseBuilder.addDataset(pickerDataset)
                         datasetCount++
                     }
                 }
-
-            // Always offer a picker shortcut on login/password fields so users can pick another account
-            if (form.primaryPasswordId != null) {
+            }
+            else -> {
+                // Vault is LOCKED or strict autofill auth is enabled: gate behind explicit auth Activity
+                val mode = if (lookup.lockedCandidateCount > 0) {
+                    AutofillAuthMode.UNLOCK_AND_FILL
+                } else {
+                    AutofillAuthMode.PICK_CREDENTIAL
+                }
                 val token = AutofillTransientSessionStore.createFillSession(
                     form = form,
-                    mode = AutofillAuthMode.PICK_CREDENTIAL,
+                    mode = mode,
                     allowHttpUnlockShortcut = lookup.hasBlockedHttpMatches
                 )
-                val pickerDataset = buildAuthDataset(
+                val title = when {
+                    lookup.lockedCandidateCount > 0 -> context.getString(
+                        R.string.autofill_unlock_saved_title,
+                        lookup.lockedCandidateCount
+                    )
+                    lookup.hasBlockedHttpMatches -> context.getString(R.string.autofill_http_blocked_title)
+                    else -> context.getString(R.string.autofill_unlock_vault_title)
+                }
+                val subtitle = context.getString(R.string.autofill_unlock_vault_subtitle, form.displayLabel)
+                val authDataset = buildAuthDataset(
                     context = context,
-                    title = if (datasetCount == 0) {
-                        context.getString(R.string.autofill_pick_vault_title)
-                    } else {
-                        context.getString(R.string.autofill_more_accounts_title)
-                    },
-                    subtitle = if (lookup.hasBlockedHttpMatches) {
-                        context.getString(R.string.autofill_http_blocked_subtitle, form.displayLabel)
-                    } else {
-                        context.getString(R.string.autofill_pick_vault_subtitle, form.displayLabel)
-                    },
+                    title = title,
+                    subtitle = subtitle,
                     targetIds = collectTargetIds(form),
                     token = token,
                     authActivityClass = authActivityClass
                 )
-                if (pickerDataset != null) {
-                    responseBuilder.addDataset(pickerDataset)
+                if (authDataset != null) {
+                    responseBuilder.addDataset(authDataset)
                     datasetCount++
                 }
-            }
-        } else {
-            // Vault is LOCKED or strict autofill auth is enabled: gate behind explicit auth Activity
-            val mode = if (lookup.lockedCandidateCount > 0) {
-                AutofillAuthMode.UNLOCK_AND_FILL
-            } else {
-                AutofillAuthMode.PICK_CREDENTIAL
-            }
-            val token = AutofillTransientSessionStore.createFillSession(
-                form = form,
-                mode = mode,
-                allowHttpUnlockShortcut = lookup.hasBlockedHttpMatches
-            )
-            val title = when {
-                lookup.lockedCandidateCount > 0 -> context.getString(
-                    R.string.autofill_unlock_saved_title,
-                    lookup.lockedCandidateCount
-                )
-                lookup.hasBlockedHttpMatches -> context.getString(R.string.autofill_http_blocked_title)
-                else -> context.getString(R.string.autofill_unlock_vault_title)
-            }
-            val subtitle = context.getString(R.string.autofill_unlock_vault_subtitle, form.displayLabel)
-            val authDataset = buildAuthDataset(
-                context = context,
-                title = title,
-                subtitle = subtitle,
-                targetIds = collectTargetIds(form),
-                token = token,
-                authActivityClass = authActivityClass
-            )
-            if (authDataset != null) {
-                responseBuilder.addDataset(authDataset)
-                datasetCount++
             }
         }
 
@@ -179,7 +183,7 @@ object OrbitAutofillPayloadBuilder {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val pendingIntent = PendingIntent.getActivity(
             context,
-            REQUEST_CODE_BASE + (token.hashCode() and 0x7FFF),
+            AutofillTransientSessionStore.allocateRequestCode(token),
             authIntent,
             flags
         )

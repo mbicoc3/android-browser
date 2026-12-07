@@ -106,16 +106,27 @@ class AutofillAuthActivity : FragmentActivity() {
                     onConfirmSave = { title, username, password ->
                         val pending = session.pendingSave
                             ?: return@AutofillAuthContent Result.failure(IllegalStateException("Missing save payload"))
-                        val res = vaultRepo.saveOrUpdateCredential(
-                            existingId = null,
-                            title = title,
-                            websiteUrl = pending.websiteUrl,
-                            username = username,
-                            password = password,
-                            notes = null,
-                            folderId = null,
-                            isFavorite = false
-                        )
+                        val res = if (vaultRepo.lockState.value == com.example.feature.passwords.model.VaultLockState.UNLOCKED) {
+                            vaultRepo.saveOrUpdateCredential(
+                                existingId = null,
+                                title = title,
+                                websiteUrl = pending.websiteUrl,
+                                username = username,
+                                password = password,
+                                notes = null,
+                                folderId = null,
+                                isFavorite = false
+                            )
+                        } else {
+                            vaultRepo.saveOrUpdateCredentialFromBrowser(
+                                existingId = null,
+                                title = title,
+                                websiteUrl = pending.websiteUrl,
+                                username = username,
+                                password = password,
+                                saveAsNew = false
+                            )
+                        }
                         if (res.isSuccess) {
                             AutofillTransientSessionStore.remove(session.token)
                             setResult(RESULT_OK)

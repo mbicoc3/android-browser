@@ -22,10 +22,11 @@ import javax.crypto.spec.GCMParameterSpec
 class VaultBiometricKeystoreHelper(
     private val keyAlias: String = BIOMETRIC_KEY_ALIAS,
     private val deviceGateAlias: String = DEVICE_GATE_KEY_ALIAS,
-    private val browserSessionAlias: String = BROWSER_SESSION_KEY_ALIAS
+    private val browserSessionAlias: String = BROWSER_SESSION_KEY_ALIAS,
+    private val keyStoreOverride: KeyStore? = null
 ) {
     private val keyStore: KeyStore? by lazy {
-        runCatching {
+        keyStoreOverride ?: runCatching {
             KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         }.getOrNull()
     }
@@ -71,7 +72,6 @@ class VaultBiometricKeystoreHelper(
     }.getOrDefault(false)
 
     fun prepareEncryptCipher(): Cipher? = runCatching {
-        deleteEntry(deviceGateAlias)
         val key = getOrCreateSecretKey(regenerate = false)
         Cipher.getInstance(TRANSFORMATION).apply {
             init(Cipher.ENCRYPT_MODE, key)
@@ -93,31 +93,37 @@ class VaultBiometricKeystoreHelper(
     }.getOrNull()
 
     fun wrapDekWithCipher(dek: ByteArray, cipher: Cipher): WrappedKey {
-        deleteEntry(deviceGateAlias)
         val iv = cipher.iv
         val ciphertext = cipher.doFinal(dek)
-        return WrappedKey(encryptedKey = ciphertext, nonce = iv)
+        val wrapped = WrappedKey(encryptedKey = ciphertext, nonce = iv)
+        deleteEntry(deviceGateAlias)
+        return wrapped
     }
 
     fun unwrapDekWithCipher(wrappedKey: WrappedKey, cipher: Cipher): ByteArray {
         return cipher.doFinal(wrappedKey.encryptedKey)
     }
 
-    fun wrapDekWithDeviceGate(dek: ByteArray): WrappedKey? = runCatching {
-        deleteEntry(keyAlias)
-        val key = getOrCreateDeviceGateKey(regenerate = false)
-        val cipher = Cipher.getInstance(TRANSFORMATION).apply {
-            init(Cipher.ENCRYPT_MODE, key)
-        }
-        WrappedKey(encryptedKey = cipher.doFinal(dek), nonce = cipher.iv)
-    }.getOrElse {
-        runCatching {
-            val freshKey = getOrCreateDeviceGateKey(regenerate = true)
+    fun wrapDekWithDeviceGate(dek: ByteArray): WrappedKey? {
+        val wrapped = runCatching {
+            val key = getOrCreateDeviceGateKey(regenerate = false)
             val cipher = Cipher.getInstance(TRANSFORMATION).apply {
-                init(Cipher.ENCRYPT_MODE, freshKey)
+                init(Cipher.ENCRYPT_MODE, key)
             }
             WrappedKey(encryptedKey = cipher.doFinal(dek), nonce = cipher.iv)
-        }.getOrNull()
+        }.getOrElse {
+            runCatching {
+                val freshKey = getOrCreateDeviceGateKey(regenerate = true)
+                val cipher = Cipher.getInstance(TRANSFORMATION).apply {
+                    init(Cipher.ENCRYPT_MODE, freshKey)
+                }
+                WrappedKey(encryptedKey = cipher.doFinal(dek), nonce = cipher.iv)
+            }.getOrNull()
+        }
+        if (wrapped != null) {
+            deleteEntry(keyAlias)
+        }
+        return wrapped
     }
 
     fun unwrapDekWithDeviceGate(wrappedKey: WrappedKey): ByteArray? = runCatching {

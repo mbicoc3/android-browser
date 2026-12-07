@@ -136,11 +136,13 @@ fun BrowserAutofillPromptSheet(
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
-                    OrbitSheetSecondaryButton(
-                        text = "Allow HTTP Autofill",
-                        onClick = coordinator::allowHttpOnceAndRefresh,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (!request.isIncognito) {
+                        OrbitSheetSecondaryButton(
+                            text = "Allow HTTP Autofill",
+                            onClick = coordinator::allowHttpOnceAndRefresh,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
         }
@@ -293,7 +295,7 @@ fun BrowserAutofillPromptSheet(
             }
         }
 
-        if (!request.vaultLockedWithMatches && request.hasPasswordField) {
+        if (!request.isIncognito && !request.vaultLockedWithMatches && request.hasPasswordField) {
             OrbitSheetPanel {
                 OrbitSheetActionRow(
                     title = "Add & Fill Login for ${request.host}",

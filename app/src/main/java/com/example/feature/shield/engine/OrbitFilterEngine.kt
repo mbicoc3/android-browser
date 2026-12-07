@@ -33,6 +33,9 @@ private data class CompiledShieldSnapshot(
     val blockRuleCount: Int = 0,
     val exceptionRuleCount: Int = 0,
     val cosmeticRuleCount: Int = 0,
+    val nativeBlockRuleCount: Int = 0,
+    val nativeExceptionRuleCount: Int = 0,
+    val nativeCosmeticRuleCount: Int = 0,
     val nativeRustActive: Boolean = false
 )
 
@@ -75,14 +78,22 @@ class OrbitFilterEngine(
     ) {
         this.preferNativeEngine = preferNativeEngine
         val compiled = compileSources(sources, customRules)
+        var nativeStats: NativeRuleStats? = null
         val nativeActive = if (preferNativeEngine && nativeBackend.isAvailable()) {
             val combinedRaw = buildString {
+                if (customRules.isNotEmpty()) {
+                    customRules.forEach { appendLine(it) }
+                }
                 sources.forEach { (_, lines) ->
                     lines.take(MAX_NATIVE_RULES_PER_LIST).forEach { appendLine(it) }
                 }
-                customRules.forEach { appendLine(it) }
             }
-            nativeBackend.rebuildEngine(combinedRaw)
+            val built = nativeBackend.rebuildEngine(combinedRaw)
+            if (built) {
+                nativeStats = nativeBackend.getRuleStats()
+                    ?: NativeAdblockBridge.countRulesFromLines(combinedRaw.lineSequence())
+            }
+            built
         } else {
             nativeBackend.releaseEngine()
             false
@@ -91,7 +102,12 @@ class OrbitFilterEngine(
             cosmeticCssCache.clear()
         }
         compiledWithDefaultSeedsOnly = false
-        snapshot = compiled.copy(nativeRustActive = nativeActive)
+        snapshot = compiled.copy(
+            nativeBlockRuleCount = nativeStats?.networkBlockRuleCount ?: 0,
+            nativeExceptionRuleCount = nativeStats?.exceptionRuleCount ?: 0,
+            nativeCosmeticRuleCount = nativeStats?.cosmeticRuleCount ?: 0,
+            nativeRustActive = nativeActive
+        )
     }
 
     fun getStats(): ShieldEngineStats {
@@ -104,9 +120,9 @@ class OrbitFilterEngine(
             },
             isNativeRustActive = current.nativeRustActive,
             nativeBinaryBundled = nativeBackend.isAvailable(),
-            networkBlockRuleCount = current.blockRuleCount,
-            exceptionRuleCount = current.exceptionRuleCount,
-            cosmeticRuleCount = current.cosmeticRuleCount
+            networkBlockRuleCount = if (current.nativeRustActive) current.nativeBlockRuleCount else current.blockRuleCount,
+            exceptionRuleCount = if (current.nativeRustActive) current.nativeExceptionRuleCount else current.exceptionRuleCount,
+            cosmeticRuleCount = if (current.nativeRustActive) current.nativeCosmeticRuleCount else current.cosmeticRuleCount
         )
     }
 
@@ -349,7 +365,7 @@ class OrbitFilterEngine(
                         requiredCategory = categoryHint
                     )
                     if (isException) {
-                        exceptionDomains[domainCandidate] = entry
+                        exceptionDomains.putIfAbsent(domainCandidate, entry)
                     } else {
                         blockDomains.putIfAbsent(domainCandidate, entry)
                     }
@@ -369,10 +385,11 @@ class OrbitFilterEngine(
             }
         }
 
-        sources.forEach { (name, lines) -> ingest(name, lines) }
+        // Ingest user custom rules before built-in lists so custom domain/exception/path rules take precedence.
         if (customRules.isNotEmpty()) {
             ingest("Custom Rules", customRules)
         }
+        sources.forEach { (name, lines) -> ingest(name, lines) }
 
         val totalCosmetic = globalCosmetic.size + hostCosmetic.values.sumOf { it.size }
         val cappedPaths = if (blockPaths.size > MAX_PATH_FALLBACK_RULES) {
@@ -403,12 +420,20 @@ class OrbitFilterEngine(
             globalCosmetic.add(CosmeticSelectorEntry(selector = selector, excludedHosts = emptySet()))
             return
         }
-        val tokens = domainPart.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-        val excluded = tokens.filter { it.startsWith("~") }.map { it.removePrefix("~") }.toSet()
-        val included = tokens.filterNot { it.startsWith("~") }
+        val tokens = domainPart.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val excluded = tokens.asSequence()
+            .filter { it.startsWith("~") }
+            .mapNotNull { normalizeHost(it.removePrefix("~")) }
+            .toSet()
+        val included = tokens.asSequence()
+            .filterNot { it.startsWith("~") }
+            .mapNotNull { normalizeHost(it) }
+            .toList()
         val entry = CosmeticSelectorEntry(selector = selector, excludedHosts = excluded)
         if (included.isEmpty()) {
-            globalCosmetic.add(entry)
+            if (excluded.isNotEmpty()) {
+                globalCosmetic.add(entry)
+            }
         } else {
             included.forEach { domain ->
                 hostCosmetic.getOrPut(domain) { ArrayList() }.add(entry)
@@ -449,12 +474,8 @@ class OrbitFilterEngine(
             !selector.contains("</style", ignoreCase = true)
     }
 
-    private fun normalizeHost(rawHost: String?): String? {
-        if (rawHost.isNullOrBlank()) return null
-        val lower = rawHost.trim().lowercase()
-        val stripped = if (lower.startsWith("www.")) lower.substring(4) else lower
-        return stripped.takeIf { it.isNotBlank() }
-    }
+    private fun normalizeHost(rawHost: String?): String? =
+        ShieldDomainUtils.normalizeHost(rawHost)
 
     private fun WebResourceCategory.toNativeType(): String = when (this) {
         WebResourceCategory.MAIN_FRAME -> "document"
@@ -468,66 +489,14 @@ class OrbitFilterEngine(
     companion object {
         private const val MAX_SELECTORS_PER_PAGE = 160
         private const val MAX_PATH_FALLBACK_RULES = 250
-        private const val MAX_NATIVE_RULES_PER_LIST = 15_000
+        private const val MAX_NATIVE_RULES_PER_LIST = 30_000
         private const val MAX_COSMETIC_CACHE_ENTRIES = 64
 
-        internal fun parseHostLower(rawUrl: String): String? {
-            var start = 0
-            var end = rawUrl.length
-            while (start < end && rawUrl[start].isWhitespace()) start++
-            while (end > start && rawUrl[end - 1].isWhitespace()) end--
-            if (start >= end) return null
+        internal fun parseHostLower(rawUrl: String): String? =
+            ShieldDomainUtils.parseHostLower(rawUrl)
 
-            val schemeSep = rawUrl.indexOf("://", start)
-            if (schemeSep >= 0 && schemeSep < end) {
-                start = schemeSep + 3
-            } else if (start + 1 < end && rawUrl[start] == '/' && rawUrl[start + 1] == '/') {
-                start += 2
-            } else {
-                // Non-network scheme like data:, about:, javascript:, blob:
-                val colonIdx = rawUrl.indexOf(':', start)
-                if (colonIdx in start until end) return null
-            }
-
-            var authEnd = end
-            for (i in start until end) {
-                val c = rawUrl[i]
-                if (c == '/' || c == '?' || c == '#') {
-                    authEnd = i
-                    break
-                }
-            }
-            if (start >= authEnd) return null
-
-            val atIdx = rawUrl.indexOf('@', start)
-            if (atIdx in start until authEnd) {
-                start = atIdx + 1
-            }
-            if (start >= authEnd) return null
-
-            if (rawUrl[start] == '[') {
-                val closeBracket = rawUrl.indexOf(']', start + 1)
-                if (closeBracket !in (start + 1) until authEnd) return null
-                return rawUrl.substring(start + 1, closeBracket).lowercase()
-            }
-
-            val portColon = rawUrl.indexOf(':', start)
-            if (portColon in start until authEnd) {
-                authEnd = portColon
-            }
-            if (start >= authEnd) return null
-
-            var host = rawUrl.substring(start, authEnd).lowercase()
-            if (host.startsWith("www.")) host = host.substring(4)
-            return host.takeIf { it.isNotBlank() }
-        }
-
-        internal fun baseDomain(host: String): String {
-            val lastDot = host.lastIndexOf('.')
-            if (lastDot <= 0) return host
-            val prevDot = host.lastIndexOf('.', lastDot - 1)
-            return if (prevDot >= 0) host.substring(prevDot + 1) else host
-        }
+        internal fun baseDomain(host: String): String =
+            ShieldDomainUtils.baseDomain(host)
     }
 }
 

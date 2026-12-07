@@ -235,6 +235,8 @@ class WebScrollAndChromeStageTest {
         webView.onTouchEvent(midRevealDrag)
         midRevealDrag.recycle()
 
+        assertTrue("Reveal must dock WebView immediately without waiting 150ms", coordinator.barsDockedInLayout)
+
         // Pump frame clock across the 150ms reveal animation
         var frameTimeNs = 1_000_000_000L
         repeat(5) {
@@ -255,6 +257,16 @@ class WebScrollAndChromeStageTest {
         webView.triggerSizeChanged(400, 700, 400, 860)
         webView.triggerSizeChanged(400, 500, 400, 700) // IME shrink with unchanged top inset
         assertEquals(listOf(-100, 100), compensatedScrollDeltas)
+
+        // Verify bottom-chrome inset & clamping near/at page bottom (scrollRange = 2400)
+        compensatedScrollDeltas.clear()
+        webView.updateDockedInsetsPx(nextTopPx = 100, nextBottomPx = 60)
+        webView.scrollTo(0, 1660) // oldMax = 1700, newMax on expand = 1540
+        webView.updateDockedInsetsPx(nextTopPx = 0, nextBottomPx = 0)
+        webView.triggerSizeChanged(400, 860, 400, 700) // 1660 - 100 = 1560 -> clamped to 1540 => delta -120
+        webView.updateDockedInsetsPx(nextTopPx = 100, nextBottomPx = 60)
+        webView.triggerSizeChanged(400, 700, 400, 860) // at bottom 1540 -> keeps footer above bottom bar => delta +160
+        assertEquals(listOf(-120, 160), compensatedScrollDeltas)
 
         scope.cancel()
     }

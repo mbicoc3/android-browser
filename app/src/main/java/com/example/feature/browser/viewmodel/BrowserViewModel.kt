@@ -46,13 +46,15 @@ class BrowserViewModel(
     val webCommands: SharedFlow<WebCommand> = _webCommands.asSharedFlow()
 
     private val pendingLoadUrls = ConcurrentHashMap<String, String>()
+    private val discardSavedStateTabs = ConcurrentHashMap.newKeySet<String>()
     private var suggestionsJob: Job? = null
     private var initialRestoreJob: Job? = null
     private val callbackHandler = BrowserWebCallbackHandler(
         scope = viewModelScope,
         uiState = _uiState,
         repository = repository,
-        persistTabById = ::persistTabById
+        persistTabById = ::persistTabById,
+        onEmitWebCommand = { _webCommands.tryEmit(it) }
     )
     private val tabGroupHandler = BrowserTabGroupHandler(
         scope = viewModelScope,
@@ -490,8 +492,16 @@ class BrowserViewModel(
         }
         if (goingToStart) {
             pendingLoadUrls.remove(activeTab.id)
+            discardSavedStateTabs.remove(activeTab.id)
             _webCommands.tryEmit(WebCommand.DestroyTab(activeTab.id))
         } else {
+            val leavingStartWithoutBackHistory =
+                UrlUtils.isStartPage(activeTab.url) && activeTab.backToWebUrl == null
+            if (leavingStartWithoutBackHistory) {
+                discardSavedStateTabs.add(activeTab.id)
+            } else {
+                discardSavedStateTabs.remove(activeTab.id)
+            }
             pendingLoadUrls[activeTab.id] = url
             _webCommands.tryEmit(WebCommand.LoadUrl(activeTab.id, url))
         }
@@ -499,6 +509,8 @@ class BrowserViewModel(
     }
 
     fun consumePendingLoad(tabId: String): String? = pendingLoadUrls.remove(tabId)
+
+    fun consumeDiscardSavedState(tabId: String): Boolean = discardSavedStateTabs.remove(tabId)
 
     fun clearPendingLoad(tabId: String, expectedUrl: String? = null) {
         if (expectedUrl == null) {
@@ -673,6 +685,7 @@ class BrowserViewModel(
 
     fun closeTab(tabId: String) {
         pendingLoadUrls.remove(tabId)
+        discardSavedStateTabs.remove(tabId)
         callbackHandler.clearTabTracking(tabId)
         val currentTabs = _uiState.value.tabs
         val remaining = currentTabs.filterNot { it.id == tabId }
@@ -721,6 +734,7 @@ class BrowserViewModel(
         val closedIds = toClose.map { it.id }.toSet()
         closedIds.forEach { closedId ->
             pendingLoadUrls.remove(closedId)
+            discardSavedStateTabs.remove(closedId)
             callbackHandler.clearTabTracking(closedId)
             _webCommands.tryEmit(WebCommand.DestroyTab(closedId))
         }
@@ -769,6 +783,7 @@ class BrowserViewModel(
     fun closeAllTabs() {
         initialRestoreJob?.cancel()
         pendingLoadUrls.clear()
+        discardSavedStateTabs.clear()
         _uiState.value.tabs.forEach {
             callbackHandler.clearTabTracking(it.id)
             _webCommands.tryEmit(WebCommand.DestroyTab(it.id))
@@ -823,6 +838,7 @@ class BrowserViewModel(
     fun closeGroupAndTabs(groupId: String) =
         tabGroupHandler.closeGroupAndTabs(groupId) { destroyedId ->
             pendingLoadUrls.remove(destroyedId)
+            discardSavedStateTabs.remove(destroyedId)
             callbackHandler.clearTabTracking(destroyedId)
             _webCommands.tryEmit(WebCommand.DestroyTab(destroyedId))
         }
@@ -855,6 +871,7 @@ class BrowserViewModel(
             _webCommands.tryEmit(WebCommand.GoBack(active.id))
             true
         } else if (!UrlUtils.isStartPage(active.url)) {
+            discardSavedStateTabs.remove(active.id)
             _uiState.update { state ->
                 state.copy(
                     isOmniboxFocused = false,
@@ -885,9 +902,11 @@ class BrowserViewModel(
                     }
                 )
             }
+            _webCommands.tryEmit(WebCommand.HibernateTab(active.id))
             persistTabById(active.id)
             true
         } else if (active.backToWebUrl != null) {
+            discardSavedStateTabs.remove(active.id)
             val restoreUrl = active.backToWebUrl
             val restoreTitle = active.backToWebTitle?.takeIf { it.isNotBlank() }
                 ?: UrlUtils.extractHost(restoreUrl)
@@ -929,6 +948,7 @@ class BrowserViewModel(
     fun goForward() {
         val active = _uiState.value.activeTab ?: return
         if (UrlUtils.isStartPage(active.url) && active.forwardToWebUrl != null) {
+            discardSavedStateTabs.remove(active.id)
             val restoreUrl = active.forwardToWebUrl
             val restoreTitle = active.forwardToWebTitle?.takeIf { it.isNotBlank() }
                 ?: UrlUtils.extractHost(restoreUrl)
@@ -997,6 +1017,7 @@ class BrowserViewModel(
         }
         if (UrlUtils.isStartPage(active.url)) return
 
+        discardSavedStateTabs.remove(active.id)
         _uiState.update { state ->
             state.copy(
                 isOmniboxFocused = false,
@@ -1030,6 +1051,7 @@ class BrowserViewModel(
                 }
             )
         }
+        _webCommands.tryEmit(WebCommand.HibernateTab(active.id))
         persistTabById(active.id)
     }
 

@@ -37,7 +37,7 @@ val BUILT_IN_WALLPAPERS: List<BuiltInWallpaperPreset> = listOf(
     ),
     BuiltInWallpaperPreset(
         id = "ocean",
-        imageUrl = "https://i.pinimg.com/1200x/d7/bf/d7/d7bfd7cb99faf0b48b910ed285e46c7d.jpg"
+        imageUrl = "https://i.pinimg.com/1200x/64/ab/81/64ab81575a515da204ea21ddf5bd34df.jpg"
     ),
     BuiltInWallpaperPreset(
         id = "falls",

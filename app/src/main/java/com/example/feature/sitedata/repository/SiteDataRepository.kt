@@ -245,13 +245,15 @@ class SiteDataRepository(
             withContext(Dispatchers.Main) {
                 runCatching { WebStorage.getInstance().deleteAllData() }
             }
-            pool.getLiveWebViews().forEach { (_, webView) ->
-                val origin = withContext(Dispatchers.Main) { UrlUtils.extractOrigin(webView.url) }
-                if (origin != null) {
-                    executor.clearSiteCategory(appContext, origin, SiteDataCategory.LOCAL_STORAGE, null, pool)
-                    executor.clearSiteCategory(appContext, origin, SiteDataCategory.INDEXED_DB, null, pool)
+            pool.getLiveWebViews()
+                .filter { (_, webView) -> !pool.isTabIncognito(webView) }
+                .forEach { (_, webView) ->
+                    val origin = withContext(Dispatchers.Main) { UrlUtils.extractOrigin(webView.url) }
+                    if (origin != null) {
+                        executor.clearSiteCategory(appContext, origin, SiteDataCategory.LOCAL_STORAGE, null, pool)
+                        executor.clearSiteCategory(appContext, origin, SiteDataCategory.INDEXED_DB, null, pool)
+                    }
                 }
-            }
         } else {
             val allKnownOrigins = collectOriginsForSelectiveGlobalClear(pool)
             if (selection.clearLocalStorage) {

@@ -104,6 +104,17 @@ fun BrowserScreen(
         !isQuickPanelOpen &&
         !state.findInPageVisible &&
         !isImeVisible
+    var scrollBarsVisible by remember(activeTab?.id) { mutableStateOf(true) }
+
+    LaunchedEffect(activeTab?.id, activeTab?.url) {
+        scrollBarsVisible = true
+    }
+
+    LaunchedEffect(canAllowHideBars) {
+        if (!canAllowHideBars) {
+            scrollBarsVisible = true
+        }
+    }
 
     val latestIsStartPage = rememberUpdatedState(isStartPage)
     val latestActiveTabId = rememberUpdatedState(activeTab?.id)
@@ -384,7 +395,7 @@ fun BrowserScreen(
                 webChromeUiHandlers = webChromeState.handlers,
                 pullRefreshCallbacks = pullRefreshCallbacks,
                 canAllowHideBars = canAllowHideBars,
-                showBars = true,
+                showBars = scrollBarsVisible,
                 isImeVisible = isImeVisible,
                 imeBottomPx = imeBottomPx,
                 isOmniboxFocused = state.isOmniboxFocused,
@@ -395,7 +406,7 @@ fun BrowserScreen(
                 snackbarHostState = snackbarHostState,
                 onContextMenuRequested = { target -> contextMenuTarget = target },
                 onDownloadRequested = handleDownloadRequest,
-                onScrollBarsVisibilityChanged = {},
+                onScrollBarsVisibilityChanged = { visible -> scrollBarsVisible = visible },
                 topChrome = {
                     BrowserWebTopChrome(
                         activeTab = activeTab,

@@ -56,17 +56,19 @@ object WebFormInspector {
         }
     }
 
-    fun attachFormDetector(webView: WebView, pageUrl: String) {
+    fun attachFormDetector(webView: WebView, pageUrl: String, isIncognito: Boolean = false) {
         if (UrlUtils.isStartPage(pageUrl)) return
         if (DomainMatcher.parseOrigin(pageUrl) == null) return
-        webView.evaluateJavascript(ATTACH_SCRIPT, null)
+        val incognitoFlagScript = "window.__orbitIsIncognito=${if (isIncognito) "true" else "false"};"
+        webView.evaluateJavascript(incognitoFlagScript + ATTACH_SCRIPT, null)
     }
 
     fun fillCredentials(
         webView: WebView,
         expectedPageUrl: String,
         username: String,
-        password: String
+        password: String,
+        isIncognito: Boolean = false
     ) {
         val currentOrigin = DomainMatcher.parseOrigin(webView.url)?.originKey
         val targetOrigin = DomainMatcher.parseOrigin(expectedPageUrl)?.originKey
@@ -74,8 +76,9 @@ object WebFormInspector {
 
         val quotedUser = JSONObject.quote(username)
         val quotedPass = JSONObject.quote(password)
+        val allowPendingStorage = !isIncognito
         val script = """
-            (function(uVal, pVal) {
+            (function(uVal, pVal, allowPendingStorage) {
               try {
                 window.__orbitAutofillSuppressUntil = Date.now() + 900;
                 function setNativeValue(el, val) {
@@ -127,13 +130,15 @@ object WebFormInspector {
                   : userCandidates[0];
                 if (userTarget && uVal) {
                   setNativeValue(userTarget, uVal);
-                  try { sessionStorage.setItem('__orbit_pending_user_' + window.location.origin, uVal); } catch (_) {}
+                  if (allowPendingStorage) {
+                    try { sessionStorage.setItem('__orbit_pending_user_' + window.location.origin, uVal); } catch (_) {}
+                  }
                 }
                 if (passTarget && pVal) {
                   setNativeValue(passTarget, pVal);
                 }
               } catch (e) {}
-            })($quotedUser, $quotedPass);
+            })($quotedUser, $quotedPass, $allowPendingStorage);
         """.trimIndent()
         webView.evaluateJavascript(script, null)
     }
@@ -293,7 +298,7 @@ object WebFormInspector {
             }
 
             function emitSubmit(url, formType, userVal, passVal) {
-              if (!passVal) return;
+              if (!passVal || window.__orbitIsIncognito) return;
               var sig = url + '|' + formType + '|' + userVal + '|' + passVal;
               var now = Date.now();
               if (sig === lastSubSig && (now - lastSubAt) < 700) return;
@@ -304,6 +309,7 @@ object WebFormInspector {
             }
 
             function captureScope(scope) {
+              if (window.__orbitIsIncognito) return;
               if (!scope) scope = document;
               var passes = Array.from(scope.querySelectorAll('input[type="password"]')).filter(function(p) {
                 return (p.value || '').length > 0;
@@ -356,6 +362,7 @@ object WebFormInspector {
             }, true);
 
             document.addEventListener('input', function(e) {
+              if (window.__orbitIsIncognito) return;
               var target = e.target;
               if (!target || target.tagName !== 'INPUT') return;
               if (isUsernameLikeInput(target)) {

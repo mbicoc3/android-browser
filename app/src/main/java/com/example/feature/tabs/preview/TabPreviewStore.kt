@@ -9,6 +9,8 @@ import com.example.core.common.UrlUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import java.util.concurrent.ConcurrentHashMap
 
 private data class TabPreviewEntry(
@@ -131,7 +133,7 @@ class TabPreviewStore {
             clear()
         } else {
             cache.trimToSize(maxCacheKb / 2)
-            _revision.value = _revision.value + 1L
+            _revision.update { it + 1L }
         }
     }
 
@@ -142,17 +144,17 @@ class TabPreviewStore {
         lastCapturedMs.clear()
         lastCapturedUrl.clear()
         _tabVersions.value = emptyMap()
-        _revision.value = _revision.value + 1L
+        _revision.update { it + 1L }
     }
 
     private fun bumpRevision(tabId: String, removed: Boolean = false) {
-        val nextRev = _revision.value + 1L
-        _revision.value = nextRev
-        val currentMap = _tabVersions.value
-        _tabVersions.value = if (removed) {
-            currentMap - tabId
-        } else {
-            currentMap + (tabId to nextRev)
+        val nextRev = _revision.updateAndGet { it + 1L }
+        _tabVersions.update { currentMap ->
+            if (removed) {
+                currentMap - tabId
+            } else {
+                currentMap + (tabId to nextRev)
+            }
         }
     }
 

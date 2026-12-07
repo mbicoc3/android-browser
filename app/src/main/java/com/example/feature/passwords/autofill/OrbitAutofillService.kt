@@ -144,7 +144,7 @@ class OrbitAutofillService : AutofillService() {
         }
         val pi = PendingIntent.getActivity(
             this,
-            SAVE_REQUEST_CODE_BASE + (token.hashCode() and 0x7FFF),
+            AutofillTransientSessionStore.allocateRequestCode(token),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -164,9 +164,5 @@ class OrbitAutofillService : AutofillService() {
     override fun onDestroy() {
         serviceJob.cancel()
         super.onDestroy()
-    }
-
-    companion object {
-        private const val SAVE_REQUEST_CODE_BASE = 82_000
     }
 }

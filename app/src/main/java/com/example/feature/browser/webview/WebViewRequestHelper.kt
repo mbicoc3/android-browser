@@ -1,7 +1,9 @@
 package com.example.feature.browser.webview
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.view.View
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
@@ -176,6 +178,32 @@ internal object WebViewRequestHelper {
             if (k.equals("Accept", ignoreCase = true)) return v.lowercase()
         }
         return ""
+    }
+
+    fun parseAndSanitizeExternalIntent(rawUrl: String): Intent? {
+        val parsed = runCatching {
+            Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME)
+        }.getOrNull() ?: return null
+        return sanitizeExternalIntent(parsed)
+    }
+
+    fun sanitizeExternalIntent(intent: Intent): Intent {
+        return intent.apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            component = null
+            selector = null
+            clipData = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                identifier = null
+            }
+            removeFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+            )
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
     }
 
     private fun endsWithIgnoreCase(str: String, endIdx: Int, suffix: String): Boolean {

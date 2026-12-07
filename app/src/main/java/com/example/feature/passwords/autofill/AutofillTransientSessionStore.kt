@@ -3,6 +3,7 @@ package com.example.feature.passwords.autofill
 import android.view.autofill.AutofillId
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 enum class AutofillAuthMode {
     UNLOCK_AND_FILL,
@@ -20,6 +21,7 @@ data class PendingSystemSaveData(
 
 data class AutofillAuthSession(
     val token: String,
+    val requestCode: Int,
     val mode: AutofillAuthMode,
     val lookupUrls: List<String>,
     val displayLabel: String,
@@ -40,7 +42,10 @@ object AutofillTransientSessionStore {
 
     private const val SESSION_TTL_MS = 5 * 60_000L
     private const val MAX_SESSIONS = 32
+    private const val REQUEST_CODE_START = 100_000
+    private const val REQUEST_CODE_MAX = 2_000_000_000
     private val sessions = ConcurrentHashMap<String, AutofillAuthSession>()
+    private val nextRequestCode = AtomicInteger(REQUEST_CODE_START)
 
     fun createFillSession(
         form: ParsedAutofillForm,
@@ -51,6 +56,7 @@ object AutofillTransientSessionStore {
         val token = UUID.randomUUID().toString()
         sessions[token] = AutofillAuthSession(
             token = token,
+            requestCode = generateRequestCode(),
             mode = mode,
             lookupUrls = form.lookupUrls,
             displayLabel = form.displayLabel,
@@ -71,6 +77,7 @@ object AutofillTransientSessionStore {
         val token = UUID.randomUUID().toString()
         sessions[token] = AutofillAuthSession(
             token = token,
+            requestCode = generateRequestCode(),
             mode = AutofillAuthMode.SAVE_CREDENTIAL,
             lookupUrls = form.lookupUrls,
             displayLabel = form.displayLabel,
@@ -87,6 +94,19 @@ object AutofillTransientSessionStore {
             )
         )
         return token
+    }
+
+    fun allocateRequestCode(token: String? = null): Int {
+        if (!token.isNullOrBlank()) {
+            sessions[token]?.requestCode?.let { return it }
+        }
+        return generateRequestCode()
+    }
+
+    private fun generateRequestCode(): Int {
+        return nextRequestCode.getAndUpdate { current ->
+            if (current >= REQUEST_CODE_MAX) REQUEST_CODE_START else current + 1
+        }
     }
 
     fun peek(token: String?): AutofillAuthSession? {

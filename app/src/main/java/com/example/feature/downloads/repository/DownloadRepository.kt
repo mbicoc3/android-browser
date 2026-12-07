@@ -85,101 +85,110 @@ class DownloadRepository(
     }
 
     suspend fun pauseDownload(entity: DownloadEntity) {
-        downloadDao.updateProgress(
-            id = entity.id,
-            status = DownloadStatus.PAUSED.name,
-            bytesDownloaded = entity.bytesDownloaded,
-            totalBytes = entity.totalBytes,
-            speedBytesPerSec = 0L,
-            chunkCount = entity.chunkCount,
-            supportsRanges = entity.supportsRanges,
-            localPath = "",
-            stagingPath = entity.stagingPath,
-            mimeType = entity.mimeType,
-            errorMessage = null
-        )
-        if (entity.workRequestId.isNotBlank()) {
+        val latest = downloadDao.getById(entity.id) ?: entity
+        downloadDao.markPausedIfActive(id = latest.id)
+        val workId = latest.workRequestId.ifBlank { entity.workRequestId }
+        if (workId.isNotBlank()) {
             runCatching {
-                workManager.cancelWorkById(UUID.fromString(entity.workRequestId))
+                workManager.cancelWorkById(UUID.fromString(workId))
             }
         }
     }
 
     suspend fun resumeDownload(entity: DownloadEntity) {
+        val latest = downloadDao.getById(entity.id) ?: entity
+        if (latest.status == DownloadStatus.QUEUED.name ||
+            latest.status == DownloadStatus.DOWNLOADING.name ||
+            latest.status == DownloadStatus.COMPLETED.name
+        ) {
+            return
+        }
         downloadDao.updateProgress(
-            id = entity.id,
+            id = latest.id,
             status = DownloadStatus.QUEUED.name,
-            bytesDownloaded = entity.bytesDownloaded,
-            totalBytes = entity.totalBytes,
+            bytesDownloaded = latest.bytesDownloaded,
+            totalBytes = latest.totalBytes,
             speedBytesPerSec = 0L,
-            chunkCount = entity.chunkCount,
-            supportsRanges = entity.supportsRanges,
+            chunkCount = latest.chunkCount,
+            supportsRanges = latest.supportsRanges,
             localPath = "",
-            stagingPath = entity.stagingPath,
-            mimeType = entity.mimeType,
+            stagingPath = latest.stagingPath,
+            mimeType = latest.mimeType,
             errorMessage = null
         )
         enqueueWorkForDownload(
-            id = entity.id,
-            url = entity.url,
-            fileName = entity.fileName,
-            chunks = entity.chunkCount.coerceIn(1, 8),
-            targetFolderUri = entity.targetFolderUri,
-            wifiOnly = entity.wifiOnly
+            id = latest.id,
+            url = latest.url,
+            fileName = latest.fileName,
+            chunks = latest.chunkCount.coerceIn(1, 8),
+            targetFolderUri = latest.targetFolderUri,
+            wifiOnly = latest.wifiOnly
         )
     }
 
     suspend fun retryDownload(entity: DownloadEntity) {
-        if (entity.stagingPath.isNotBlank() && entity.supportsRanges) {
-            resumeDownload(entity)
+        val latest = downloadDao.getById(entity.id) ?: entity
+        if (latest.stagingPath.isNotBlank() &&
+            latest.supportsRanges &&
+            java.io.File(latest.stagingPath).exists()
+        ) {
+            resumeDownload(latest)
         } else {
-            DownloadFolderHelper.deleteDownloadedFiles(appContext, entity)
-            downloadDao.deleteById(entity.id)
+            DownloadFolderHelper.deleteDownloadedFiles(appContext, latest)
+            downloadDao.deleteById(latest.id)
             enqueueDownload(
-                url = entity.url,
-                suggestedFileName = entity.fileName,
-                mimeType = entity.mimeType,
-                chunkCountOverride = entity.chunkCount,
-                targetFolderUriOverride = entity.targetFolderUri,
-                targetFolderLabelOverride = entity.targetFolderLabel,
-                wifiOnlyOverride = entity.wifiOnly
+                url = latest.url,
+                suggestedFileName = latest.fileName,
+                mimeType = latest.mimeType,
+                chunkCountOverride = latest.chunkCount,
+                targetFolderUriOverride = latest.targetFolderUri,
+                targetFolderLabelOverride = latest.targetFolderLabel,
+                wifiOnlyOverride = latest.wifiOnly
             )
         }
     }
 
     suspend fun cancelDownload(entity: DownloadEntity) {
+        val latest = downloadDao.getById(entity.id) ?: entity
         downloadDao.updateProgress(
-            id = entity.id,
+            id = latest.id,
             status = DownloadStatus.CANCELLED.name,
-            bytesDownloaded = entity.bytesDownloaded,
-            totalBytes = entity.totalBytes,
+            bytesDownloaded = latest.bytesDownloaded,
+            totalBytes = latest.totalBytes,
             speedBytesPerSec = 0L,
-            chunkCount = entity.chunkCount,
-            supportsRanges = entity.supportsRanges,
-            localPath = entity.localPath,
+            chunkCount = latest.chunkCount,
+            supportsRanges = latest.supportsRanges,
+            localPath = latest.localPath,
             stagingPath = "",
-            mimeType = entity.mimeType,
+            mimeType = latest.mimeType,
             errorMessage = "Cancelled by user"
         )
-        if (entity.workRequestId.isNotBlank()) {
+        val workId = latest.workRequestId.ifBlank { entity.workRequestId }
+        if (workId.isNotBlank()) {
             runCatching {
-                workManager.cancelWorkById(UUID.fromString(entity.workRequestId))
+                workManager.cancelWorkById(UUID.fromString(workId))
             }
         }
-        DownloadFolderHelper.deleteDownloadedFiles(appContext, entity)
+        DownloadFolderHelper.deleteDownloadedFiles(appContext, latest)
     }
 
     suspend fun deleteDownload(entity: DownloadEntity) {
-        if (entity.workRequestId.isNotBlank()) {
+        val latest = downloadDao.getById(entity.id) ?: entity
+        val workId = latest.workRequestId.ifBlank { entity.workRequestId }
+        if (workId.isNotBlank()) {
             runCatching {
-                workManager.cancelWorkById(UUID.fromString(entity.workRequestId))
+                workManager.cancelWorkById(UUID.fromString(workId))
             }
         }
-        DownloadFolderHelper.deleteDownloadedFiles(appContext, entity)
-        downloadDao.deleteById(entity.id)
+        DownloadFolderHelper.deleteDownloadedFiles(appContext, latest)
+        downloadDao.deleteById(latest.id)
     }
 
     suspend fun clearFinished() {
+        val finished = downloadDao.getFinished()
+        finished.forEach { entity ->
+            DownloadFolderHelper.deleteStagingFiles(entity.stagingPath)
+        }
         downloadDao.clearFinished()
     }
 
