@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.database.entity.DownloadEntity
 import com.example.core.datastore.BrowserPreferences
+import com.example.feature.downloads.engine.DownloadUriHelper
 import com.example.feature.downloads.model.DownloadFilter
 import com.example.feature.downloads.model.DownloadProbeResult
 import com.example.feature.downloads.repository.DownloadRepository
@@ -45,7 +46,7 @@ class DownloadsViewModel(
 
     fun probeUrl(url: String) {
         val trimmed = url.trim()
-        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+        if (!DownloadUriHelper.isHttpUrl(trimmed)) {
             _probeResult.value = null
             return
         }
@@ -70,7 +71,7 @@ class DownloadsViewModel(
         wifiOnly: Boolean? = null
     ) {
         val trimmed = url.trim()
-        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) return
+        if (!DownloadUriHelper.isSupportedDownloadUrl(trimmed)) return
         viewModelScope.launch {
             repository.enqueueDownload(
                 url = trimmed,

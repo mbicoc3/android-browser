@@ -182,14 +182,16 @@ internal class BrowserTabGroupHandler(
 
     fun closeGroupAndTabs(
         groupId: String,
+        activationHistory: List<String> = emptyList(),
         onDestroyTab: (String) -> Unit
-    ) {
+    ): Set<String> {
         val current = uiState.value
         val toClose = current.tabs.filter { it.groupId == groupId }
+        val closedIds = toClose.map { it.id }.toSet()
         val wasIncognito = current.tabGroups.firstOrNull { it.id == groupId }?.isIncognito == true
         toClose.forEach { onDestroyTab(it.id) }
 
-        val remaining = current.tabs.filterNot { it.groupId == groupId }
+        val remaining = current.tabs.filterNot { it.id in closedIds }
         if (remaining.isEmpty()) {
             val replacement = BrowserTabModel(
                 id = UUID.randomUUID().toString(),
@@ -200,7 +202,8 @@ internal class BrowserTabGroupHandler(
                     tabs = listOf(replacement),
                     tabGroups = emptyList(),
                     activeTabId = replacement.id,
-                    omniboxText = ""
+                    omniboxText = "",
+                    blockedSiteHint = null
                 )
             }
             scope.launch {
@@ -208,18 +211,25 @@ internal class BrowserTabGroupHandler(
                 repository.saveStandardTab(replacement, isActive = true, position = 0)
             }
         } else {
-            val nextActive = if (toClose.any { it.id == current.activeTabId }) {
-                remaining.last()
-            } else {
-                current.activeTab?.takeIf { it.groupId != groupId } ?: remaining.last()
+            val pickedNext = BrowserTabSelectionHelper.selectNextActiveAfterClose(
+                originalTabs = current.tabs,
+                closedIds = closedIds,
+                previousActiveTabId = current.activeTabId,
+                activationHistory = activationHistory
+            ) ?: remaining.last()
+            val now = System.currentTimeMillis()
+            val wokenRemaining = remaining.map { tab ->
+                if (tab.id == pickedNext.id) tab.copy(isSleeping = false, lastActiveAt = now) else tab
             }
-            val remainingGroupIds = remaining.mapNotNull { it.groupId }.toSet()
+            val nextActive = wokenRemaining.firstOrNull { it.id == pickedNext.id } ?: pickedNext
+            val remainingGroupIds = wokenRemaining.mapNotNull { it.groupId }.toSet()
             uiState.update {
                 it.copy(
-                    tabs = remaining,
+                    tabs = wokenRemaining,
                     tabGroups = it.tabGroups.filter { g -> g.id != groupId && g.id in remainingGroupIds },
                     activeTabId = nextActive.id,
-                    omniboxText = if (UrlUtils.isStartPage(nextActive.url)) "" else nextActive.url
+                    omniboxText = if (UrlUtils.isStartPage(nextActive.url)) "" else nextActive.url,
+                    blockedSiteHint = it.blockedSiteHint?.takeIf { hint -> hint.tabId == nextActive.id }
                 )
             }
             scope.launch {
@@ -228,6 +238,7 @@ internal class BrowserTabGroupHandler(
                 if (!nextActive.isIncognito) repository.setActiveStandardTab(nextActive.id)
             }
         }
+        return closedIds
     }
 
     fun autoGroupTabsByDomain(isIncognitoMode: Boolean) {

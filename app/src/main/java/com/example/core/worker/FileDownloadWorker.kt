@@ -33,6 +33,10 @@ class FileDownloadWorker(
         val requestedChunks = inputData.getInt(KEY_CHUNK_COUNT, 4).coerceIn(1, 8)
         val targetFolderUri = inputData.getString(KEY_TARGET_FOLDER_URI).orEmpty()
         val isPrivateTab = inputData.getBoolean(KEY_IS_PRIVATE_TAB, false)
+        val preStagedFilePath = inputData.getString(KEY_STAGED_FILE_PATH).orEmpty()
+        val userAgent = inputData.getString(KEY_USER_AGENT).orEmpty()
+        val refererUrl = inputData.getString(KEY_REFERER_URL).orEmpty()
+        val cookieHeader = inputData.getString(KEY_COOKIE_HEADER).orEmpty()
 
         if (downloadId <= 0L || url.isBlank()) {
             return Result.failure()
@@ -48,7 +52,9 @@ class FileDownloadWorker(
             return Result.success()
         }
         val existingStaging = existingEntity.stagingPath
-        val latestStagingPath = java.util.concurrent.atomic.AtomicReference(existingStaging)
+        val latestStagingPath = java.util.concurrent.atomic.AtomicReference(
+            existingStaging.ifBlank { preStagedFilePath }
+        )
         val latestSnapshot = java.util.concurrent.atomic.AtomicReference<com.example.feature.downloads.engine.DownloadProgressSnapshot?>(null)
         val abortedByStatus = java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -56,7 +62,13 @@ class FileDownloadWorker(
             val prefs = BrowserPreferencesDataStore(applicationContext).preferencesFlow.first()
             NetworkClientFactory.setDohProvider(prefs.dohProvider)
         }
-        val engine = ChunkedDownloadEngine(NetworkClientFactory.createDownloadOkHttpClient())
+        val engine = ChunkedDownloadEngine(NetworkClientFactory.sharedDownloadOkHttpClient)
+        val requestHeaders = buildMap {
+            if (userAgent.isNotBlank()) put("User-Agent", userAgent)
+            if (refererUrl.isNotBlank()) put("Referer", refererUrl)
+            if (cookieHeader.isNotBlank()) put("Cookie", cookieHeader)
+            if (existingEntity.mimeType.isNotBlank()) put("X-Orbit-Mime", existingEntity.mimeType)
+        }
 
         return try {
             val stagedResult = engine.downloadToStaging(
@@ -66,6 +78,8 @@ class FileDownloadWorker(
                 fileName = fileName,
                 requestedChunks = requestedChunks,
                 existingStagingPath = existingStaging,
+                preStagedFilePath = preStagedFilePath,
+                requestHeaders = requestHeaders,
                 isStopped = { isStopped || abortedByStatus.get() }
             ) { snapshot ->
                 latestStagingPath.set(snapshot.stagingPath)
@@ -106,6 +120,9 @@ class FileDownloadWorker(
                 targetFolderUri = targetFolderUri
             )
             DownloadFolderHelper.deleteStagingFiles(stagedResult.stagingFile.absolutePath)
+            if (preStagedFilePath.isNotBlank() && preStagedFilePath != stagedResult.stagingFile.absolutePath) {
+                DownloadFolderHelper.deleteStagingFiles(preStagedFilePath)
+            }
 
             downloadDao.updateActiveProgress(
                 id = downloadId,
@@ -268,6 +285,10 @@ class FileDownloadWorker(
         const val KEY_CHUNK_COUNT = "download_chunk_count"
         const val KEY_TARGET_FOLDER_URI = "download_target_folder_uri"
         const val KEY_IS_PRIVATE_TAB = "download_is_private_tab"
+        const val KEY_STAGED_FILE_PATH = "download_staged_file_path"
+        const val KEY_USER_AGENT = "download_user_agent"
+        const val KEY_REFERER_URL = "download_referer_url"
+        const val KEY_COOKIE_HEADER = "download_cookie_header"
 
         fun buildInputData(
             downloadId: Long,
@@ -275,15 +296,32 @@ class FileDownloadWorker(
             fileName: String,
             chunkCount: Int,
             targetFolderUri: String,
-            isPrivateTab: Boolean = false
-        ): Data =
-            Data.Builder()
+            isPrivateTab: Boolean = false,
+            stagedFilePath: String? = null,
+            userAgent: String? = null,
+            refererUrl: String? = null,
+            cookieHeader: String? = null
+        ): Data {
+            val builder = Data.Builder()
                 .putLong(KEY_DOWNLOAD_ID, downloadId)
-                .putString(KEY_URL, url)
+                .putString(KEY_URL, if (url.length > 4096) url.take(4096) else url)
                 .putString(KEY_FILE_NAME, fileName)
                 .putInt(KEY_CHUNK_COUNT, chunkCount.coerceIn(1, 8))
                 .putString(KEY_TARGET_FOLDER_URI, targetFolderUri)
                 .putBoolean(KEY_IS_PRIVATE_TAB, isPrivateTab)
-                .build()
+            if (!stagedFilePath.isNullOrBlank()) {
+                builder.putString(KEY_STAGED_FILE_PATH, stagedFilePath)
+            }
+            if (!userAgent.isNullOrBlank()) {
+                builder.putString(KEY_USER_AGENT, userAgent.take(512))
+            }
+            if (!refererUrl.isNullOrBlank()) {
+                builder.putString(KEY_REFERER_URL, refererUrl.take(1024))
+            }
+            if (!cookieHeader.isNullOrBlank() && cookieHeader.length <= 3500) {
+                builder.putString(KEY_COOKIE_HEADER, cookieHeader)
+            }
+            return builder.build()
+        }
     }
 }

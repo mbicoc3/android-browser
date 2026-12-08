@@ -52,6 +52,8 @@ class BrowserViewModel(
 
     private val pendingLoadUrls = ConcurrentHashMap<String, String>()
     private val discardSavedStateTabs = ConcurrentHashMap.newKeySet<String>()
+    private val historyLock = Any()
+    private val tabActivationHistory = mutableListOf<String>()
     private var suggestionsJob: Job? = null
     private var initialRestoreJob: Job? = null
     private val callbackHandler = BrowserWebCallbackHandler(
@@ -307,6 +309,9 @@ class BrowserViewModel(
                         omniboxText = ""
                     )
                 }
+                synchronized(historyLock) {
+                    BrowserTabSelectionHelper.recordActiveTab(tabActivationHistory, null, firstTab.id)
+                }
                 withContext(Dispatchers.IO) {
                     repository.clearAllTabGroups()
                     if (_uiState.value.tabs.any { it.id == firstTab.id }) {
@@ -358,6 +363,9 @@ class BrowserViewModel(
                         activeTabId = activeId,
                         omniboxText = if (UrlUtils.isStartPage(activeUrl)) "" else activeUrl
                     )
+                }
+                synchronized(historyLock) {
+                    BrowserTabSelectionHelper.seedHistory(tabActivationHistory, finalTabs, activeId)
                 }
                 val orphanGroups = savedGroups.filter { it.id !in activeTabGroupIds }
                 if (orphanGroups.isNotEmpty()) {
@@ -542,10 +550,12 @@ class BrowserViewModel(
             groupId = validGroupId,
             lastActiveAt = now
         )
+        var previousTabId = ""
         _uiState.update { state ->
             val prevId = state.activeTabId
+            previousTabId = prevId
             val updatedExisting = state.tabs.map { tab ->
-                if (tab.id == prevId) tab.copy(lastActiveAt = now) else tab
+                if (tab.id == prevId) tab.copy(lastActiveAt = maxOf(tab.lastActiveAt, now - 1L)) else tab
             }
             state.copy(
                 tabs = updatedExisting + newTab,
@@ -554,6 +564,9 @@ class BrowserViewModel(
                 suggestions = emptyList(),
                 omniboxText = if (UrlUtils.isStartPage(url)) "" else url
             )
+        }
+        synchronized(historyLock) {
+            BrowserTabSelectionHelper.recordActiveTab(tabActivationHistory, previousTabId, newTab.id)
         }
         viewModelScope.launch {
             val idx = _uiState.value.tabs.indexOfFirst { it.id == newTab.id }.coerceAtLeast(0)
@@ -588,10 +601,12 @@ class BrowserViewModel(
             sandboxColorHex = sandbox.colorHex,
             lastActiveAt = now
         )
+        var previousTabId = ""
         _uiState.update { state ->
             val prevId = state.activeTabId
+            previousTabId = prevId
             val updatedExisting = state.tabs.map { tab ->
-                if (tab.id == prevId) tab.copy(lastActiveAt = now) else tab
+                if (tab.id == prevId) tab.copy(lastActiveAt = maxOf(tab.lastActiveAt, now - 1L)) else tab
             }
             state.copy(
                 tabs = updatedExisting + newTab,
@@ -601,6 +616,9 @@ class BrowserViewModel(
                 omniboxText = if (isStart) "" else targetUrl,
                 statusBanner = "Opened in ${sandbox.name} sandbox"
             )
+        }
+        synchronized(historyLock) {
+            BrowserTabSelectionHelper.recordActiveTab(tabActivationHistory, previousTabId, newTab.id)
         }
         viewModelScope.launch {
             val idx = _uiState.value.tabs.indexOfFirst { it.id == newTab.id }.coerceAtLeast(0)
@@ -671,11 +689,14 @@ class BrowserViewModel(
                 tabs = state.tabs.map { tab ->
                     when (tab.id) {
                         target.id -> tab.copy(isSleeping = false, lastActiveAt = now)
-                        previousActiveId -> tab.copy(lastActiveAt = now)
+                        previousActiveId -> tab.copy(lastActiveAt = maxOf(tab.lastActiveAt, now - 1L))
                         else -> tab
                     }
                 }
             )
+        }
+        synchronized(historyLock) {
+            BrowserTabSelectionHelper.recordActiveTab(tabActivationHistory, previousActiveId, target.id)
         }
         viewModelScope.launch {
             if (!target.isIncognito) repository.setActiveStandardTab(target.id)
@@ -694,7 +715,8 @@ class BrowserViewModel(
         pendingLoadUrls.remove(tabId)
         discardSavedStateTabs.remove(tabId)
         callbackHandler.clearTabTracking(tabId)
-        val currentTabs = _uiState.value.tabs
+        val snapshot = _uiState.value
+        val currentTabs = snapshot.tabs
         val remaining = currentTabs.filterNot { it.id == tabId }
         _webCommands.tryEmit(WebCommand.DestroyTab(tabId))
 
@@ -703,7 +725,7 @@ class BrowserViewModel(
         if (remaining.isEmpty()) {
             val replacement = BrowserTabModel(
                 id = UUID.randomUUID().toString(),
-                isDesktopMode = _uiState.value.preferences.desktopModeDefault
+                isDesktopMode = snapshot.preferences.desktopModeDefault
             )
             _uiState.update {
                 it.copy(
@@ -714,19 +736,47 @@ class BrowserViewModel(
                     blockedSiteHint = null
                 )
             }
+            synchronized(historyLock) {
+                tabActivationHistory.clear()
+                BrowserTabSelectionHelper.recordActiveTab(tabActivationHistory, null, replacement.id)
+            }
             viewModelScope.launch {
                 repository.clearAllTabGroups()
                 repository.saveStandardTab(replacement, isActive = true, position = 0)
             }
         } else {
-            val newActive = if (_uiState.value.activeTabId == tabId) remaining.last() else _uiState.value.activeTab ?: remaining.last()
+            val historySnapshot = synchronized(historyLock) { tabActivationHistory.toList() }
+            val pickedNext = BrowserTabSelectionHelper.selectNextActiveAfterClose(
+                originalTabs = currentTabs,
+                closedIds = setOf(tabId),
+                previousActiveTabId = snapshot.activeTabId,
+                activationHistory = historySnapshot
+            ) ?: remaining.last()
+            val activeChanged = snapshot.activeTabId == tabId
+            val now = System.currentTimeMillis()
+            val updatedRemaining = if (activeChanged) {
+                remaining.map { tab ->
+                    if (tab.id == pickedNext.id) tab.copy(isSleeping = false, lastActiveAt = now) else tab
+                }
+            } else {
+                remaining
+            }
+            val newActive = updatedRemaining.firstOrNull { it.id == pickedNext.id } ?: pickedNext
             _uiState.update {
                 it.copy(
-                    tabs = remaining,
+                    tabs = updatedRemaining,
                     activeTabId = newActive.id,
-                    omniboxText = if (UrlUtils.isStartPage(newActive.url)) "" else newActive.url,
+                    omniboxText = if (activeChanged) {
+                        if (UrlUtils.isStartPage(newActive.url)) "" else newActive.url
+                    } else {
+                        it.omniboxText
+                    },
                     blockedSiteHint = it.blockedSiteHint?.takeIf { hint -> hint.tabId == newActive.id }
                 )
+            }
+            synchronized(historyLock) {
+                BrowserTabSelectionHelper.removeTabsFromHistory(tabActivationHistory, setOf(tabId))
+                BrowserTabSelectionHelper.recordActiveTab(tabActivationHistory, null, newActive.id)
             }
             tabGroupHandler.pruneEmptyGroupsAfterTabRemoval()
             viewModelScope.launch {
@@ -737,7 +787,8 @@ class BrowserViewModel(
 
     fun closeTabs(tabIds: Set<String>) {
         if (tabIds.isEmpty()) return
-        val currentTabs = _uiState.value.tabs
+        val snapshot = _uiState.value
+        val currentTabs = snapshot.tabs
         val toClose = currentTabs.filter { it.id in tabIds }
         if (toClose.isEmpty()) return
         val closedIds = toClose.map { it.id }.toSet()
@@ -755,7 +806,7 @@ class BrowserViewModel(
         if (remaining.isEmpty()) {
             val replacement = BrowserTabModel(
                 id = UUID.randomUUID().toString(),
-                isDesktopMode = _uiState.value.preferences.desktopModeDefault
+                isDesktopMode = snapshot.preferences.desktopModeDefault
             )
             _uiState.update {
                 it.copy(
@@ -766,23 +817,47 @@ class BrowserViewModel(
                     blockedSiteHint = null
                 )
             }
+            synchronized(historyLock) {
+                tabActivationHistory.clear()
+                BrowserTabSelectionHelper.recordActiveTab(tabActivationHistory, null, replacement.id)
+            }
             viewModelScope.launch {
                 repository.clearAllTabGroups()
                 repository.saveStandardTab(replacement, isActive = true, position = 0)
             }
         } else {
-            val newActive = if (_uiState.value.activeTabId in closedIds) {
-                remaining.last()
+            val historySnapshot = synchronized(historyLock) { tabActivationHistory.toList() }
+            val pickedNext = BrowserTabSelectionHelper.selectNextActiveAfterClose(
+                originalTabs = currentTabs,
+                closedIds = closedIds,
+                previousActiveTabId = snapshot.activeTabId,
+                activationHistory = historySnapshot
+            ) ?: remaining.last()
+            val activeChanged = snapshot.activeTabId in closedIds
+            val now = System.currentTimeMillis()
+            val updatedRemaining = if (activeChanged) {
+                remaining.map { tab ->
+                    if (tab.id == pickedNext.id) tab.copy(isSleeping = false, lastActiveAt = now) else tab
+                }
             } else {
-                _uiState.value.activeTab?.takeIf { it.id !in closedIds } ?: remaining.last()
+                remaining
             }
+            val newActive = updatedRemaining.firstOrNull { it.id == pickedNext.id } ?: pickedNext
             _uiState.update {
                 it.copy(
-                    tabs = remaining,
+                    tabs = updatedRemaining,
                     activeTabId = newActive.id,
-                    omniboxText = if (UrlUtils.isStartPage(newActive.url)) "" else newActive.url,
+                    omniboxText = if (activeChanged) {
+                        if (UrlUtils.isStartPage(newActive.url)) "" else newActive.url
+                    } else {
+                        it.omniboxText
+                    },
                     blockedSiteHint = it.blockedSiteHint?.takeIf { hint -> hint.tabId == newActive.id }
                 )
+            }
+            synchronized(historyLock) {
+                BrowserTabSelectionHelper.removeTabsFromHistory(tabActivationHistory, closedIds)
+                BrowserTabSelectionHelper.recordActiveTab(tabActivationHistory, null, newActive.id)
             }
             tabGroupHandler.pruneEmptyGroupsAfterTabRemoval()
             viewModelScope.launch {
@@ -812,6 +887,10 @@ class BrowserViewModel(
                 findInPageVisible = false,
                 blockedSiteHint = null
             )
+        }
+        synchronized(historyLock) {
+            tabActivationHistory.clear()
+            BrowserTabSelectionHelper.recordActiveTab(tabActivationHistory, null, freshTab.id)
         }
         viewModelScope.launch {
             repository.clearAllStandardTabs()
@@ -847,13 +926,25 @@ class BrowserViewModel(
     fun ungroupAllInGroup(groupId: String) =
         tabGroupHandler.ungroupAllInGroup(groupId)
 
-    fun closeGroupAndTabs(groupId: String) =
-        tabGroupHandler.closeGroupAndTabs(groupId) { destroyedId ->
+    fun closeGroupAndTabs(groupId: String) {
+        val historySnapshot = synchronized(historyLock) { tabActivationHistory.toList() }
+        val closedIds = tabGroupHandler.closeGroupAndTabs(
+            groupId = groupId,
+            activationHistory = historySnapshot
+        ) { destroyedId ->
             pendingLoadUrls.remove(destroyedId)
             discardSavedStateTabs.remove(destroyedId)
             callbackHandler.clearTabTracking(destroyedId)
             _webCommands.tryEmit(WebCommand.DestroyTab(destroyedId))
         }
+        synchronized(historyLock) {
+            BrowserTabSelectionHelper.removeTabsFromHistory(tabActivationHistory, closedIds)
+            val newActiveId = _uiState.value.activeTabId
+            if (newActiveId.isNotBlank()) {
+                BrowserTabSelectionHelper.recordActiveTab(tabActivationHistory, null, newActiveId)
+            }
+        }
+    }
 
     fun autoGroupTabsByDomain(isIncognitoMode: Boolean = false) =
         tabGroupHandler.autoGroupTabsByDomain(isIncognitoMode)
@@ -861,6 +952,10 @@ class BrowserViewModel(
     fun restoreSessionSnapshot(snapshot: SessionSnapshotModel, replaceCurrent: Boolean) {
         initialRestoreJob?.cancel()
         snapshotHandler.restoreSnapshot(snapshot, replaceCurrent)
+        synchronized(historyLock) {
+            val state = _uiState.value
+            BrowserTabSelectionHelper.seedHistory(tabActivationHistory, state.tabs, state.activeTabId)
+        }
     }
 
     fun sleepTabs(tabIds: Set<String>) = memoryHandler.sleepTabs(tabIds)
@@ -1159,7 +1254,7 @@ class BrowserViewModel(
             }
             "Site Unblock enabled · Retrying"
         } else {
-            val rotation = listOf(DohProvider.CLOUDFLARE, DohProvider.GOOGLE, DohProvider.QUAD9)
+            val rotation = listOf(DohProvider.CLOUDFLARE, DohProvider.GOOGLE, DohProvider.QUAD9, DohProvider.ADGUARD)
             val nextIdx = (rotation.indexOf(currentDoh) + 1) % rotation.size
             val nextProvider = rotation[nextIdx]
             NetworkClientFactory.setDohProvider(nextProvider)
@@ -1222,6 +1317,15 @@ class BrowserViewModel(
 
     override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) =
         callbackHandler.onDownloadRequested(url, contentDisposition, mimeType)
+
+    override fun onDownloadRequested(request: com.example.feature.browser.webview.WebDownloadRequest) =
+        callbackHandler.onDownloadRequested(request)
+
+    override fun onDownloadStartedClearLoading(tabId: String) =
+        callbackHandler.onDownloadStartedClearLoading(tabId)
+
+    override fun onDownloadStatusMessage(tabId: String, message: String) =
+        callbackHandler.onDownloadStatusMessage(tabId, message)
 
     override fun onFindMatchesUpdated(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int) =
         callbackHandler.onFindMatchesUpdated(tabId, activeMatchOrdinal, numberOfMatches)

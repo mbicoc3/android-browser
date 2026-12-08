@@ -496,8 +496,26 @@ class BrowserRepository(
         return bookmarkRepository.toggleBookmark(title, url)
     }
 
-    suspend fun enqueueDownload(url: String, fileName: String?, isPrivateTab: Boolean = false) {
-        downloadRepository.enqueueDownload(url, fileName, isPrivateTab = isPrivateTab)
+    suspend fun enqueueDownload(
+        url: String,
+        fileName: String?,
+        mimeType: String? = null,
+        isPrivateTab: Boolean = false,
+        stagedFilePath: String? = null,
+        userAgent: String? = null,
+        refererUrl: String? = null,
+        cookieHeader: String? = null
+    ) {
+        downloadRepository.enqueueDownload(
+            url = url,
+            suggestedFileName = fileName,
+            mimeType = mimeType,
+            isPrivateTab = isPrivateTab,
+            stagedFilePath = stagedFilePath,
+            userAgent = userAgent,
+            refererUrl = refererUrl,
+            cookieHeader = cookieHeader
+        )
     }
 
     suspend fun searchLocalMatches(query: String): List<OmniboxLocalMatch> = coroutineScope {

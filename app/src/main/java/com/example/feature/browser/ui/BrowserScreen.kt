@@ -1,7 +1,6 @@
 package com.example.feature.browser.ui
 
 import android.net.Uri
-import android.webkit.URLUtil
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -40,11 +39,15 @@ import com.example.feature.browser.viewmodel.BrowserViewModel
 import com.example.feature.browser.webview.OrbitPullRefreshWebView
 import com.example.feature.browser.webview.OrbitWebViewPool
 import com.example.feature.browser.webview.PullRefreshCallbacks
+import com.example.feature.browser.webview.WebDownloadRequest
+import com.example.feature.downloads.engine.DownloadFolderHelper
+import com.example.feature.downloads.engine.DownloadUriHelper
 import com.example.feature.downloads.model.PendingDownloadRequest
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
 import com.example.feature.passwords.crypto.VaultBiometricKeystoreHelper
 import com.example.feature.passwords.provider.ProtonPassIntegration
 import com.example.feature.passwords.repository.LocalVaultRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -72,7 +75,11 @@ fun BrowserScreen(
         folderUri: String,
         folderLabel: String,
         wifiOnly: Boolean,
-        isPrivateTab: Boolean
+        isPrivateTab: Boolean,
+        stagedFilePath: String?,
+        userAgent: String?,
+        refererUrl: String?,
+        cookieHeader: String?
     ) -> Unit,
     onNavigateToRoute: (String) -> Unit,
     onOpenTabs: () -> Unit
@@ -88,7 +95,16 @@ fun BrowserScreen(
     val coroutineScope = rememberCoroutineScope()
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val isImeVisible = imeBottomPx > 0
-    val webChromeState = rememberBrowserWebChromeState(activeTab?.id)
+    val webChromeState = rememberBrowserWebChromeState(
+        activeTabId = activeTab?.id,
+        onOpenPopupUrl = { popupUrl ->
+            viewModel.openUrlInNewTab(
+                url = popupUrl,
+                isIncognito = activeTab?.isIncognito == true,
+                groupId = activeTab?.groupId
+            )
+        }
+    )
     var showToolsSheet by remember { mutableStateOf(false) }
     var showSandboxPicker by remember { mutableStateOf(false) }
     var showCreateSandboxDialog by remember { mutableStateOf(false) }
@@ -153,8 +169,48 @@ fun BrowserScreen(
         }
     }
 
+    val handleDetailedDownload: (WebDownloadRequest) -> Unit = { request ->
+        val guessed = DownloadUriHelper.safeGuessFileName(
+            url = request.url,
+            contentDisposition = request.contentDisposition,
+            mimeType = request.mimeType,
+            preferredName = request.suggestedFileName
+        )
+        if (state.preferences.confirmBeforeDownload) {
+            pendingDownload = PendingDownloadRequest(
+                url = request.url,
+                suggestedFileName = guessed,
+                mimeType = request.mimeType,
+                stagedFilePath = request.stagedFilePath,
+                knownSizeBytes = request.contentLength,
+                userAgent = request.userAgent,
+                refererUrl = request.refererUrl,
+                cookieHeader = request.cookieHeader
+            )
+        } else {
+            val prefs = state.preferences
+            onEnqueueDownload(
+                request.url,
+                guessed,
+                request.mimeType,
+                prefs.downloadChunkCount,
+                prefs.downloadFolderUri,
+                prefs.downloadFolderLabel,
+                prefs.downloadWifiOnly,
+                activeTab?.isIncognito == true,
+                request.stagedFilePath,
+                request.userAgent,
+                request.refererUrl,
+                request.cookieHeader
+            )
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar("Download started: $guessed (${prefs.downloadChunkCount}x)")
+            }
+        }
+    }
+
     val handleInstantDownload: (String, String?, String?) -> Unit = { url, contentDisposition, mimeType ->
-        val guessed = URLUtil.guessFileName(url, contentDisposition, mimeType)
+        val guessed = DownloadUriHelper.safeGuessFileName(url, contentDisposition, mimeType)
         val prefs = state.preferences
         onEnqueueDownload(
             url,
@@ -164,7 +220,11 @@ fun BrowserScreen(
             prefs.downloadFolderUri,
             prefs.downloadFolderLabel,
             prefs.downloadWifiOnly,
-            activeTab?.isIncognito == true
+            activeTab?.isIncognito == true,
+            null,
+            null,
+            activeTab?.url,
+            null
         )
         coroutineScope.launch {
             snackbarHostState.showSnackbar("Download started: $guessed (${prefs.downloadChunkCount}x)")
@@ -172,16 +232,16 @@ fun BrowserScreen(
     }
 
     val handleDownloadRequest: (String, String?, String?) -> Unit = { url, contentDisposition, mimeType ->
-        val guessed = URLUtil.guessFileName(url, contentDisposition, mimeType)
-        if (state.preferences.confirmBeforeDownload) {
-            pendingDownload = PendingDownloadRequest(
+        val guessed = DownloadUriHelper.safeGuessFileName(url, contentDisposition, mimeType)
+        handleDetailedDownload(
+            WebDownloadRequest(
                 url = url,
+                contentDisposition = contentDisposition,
+                mimeType = mimeType,
                 suggestedFileName = guessed,
-                mimeType = mimeType
+                refererUrl = activeTab?.url
             )
-        } else {
-            handleInstantDownload(url, contentDisposition, mimeType)
-        }
+        )
     }
 
     val multiPurposeCallbacks = rememberOmniboxMultiPurposeCallbacks(
@@ -409,6 +469,7 @@ fun BrowserScreen(
                 onDismissBlockedSiteHint = viewModel::dismissBlockedSiteHint,
                 onContextMenuRequested = { target -> contextMenuTarget = target },
                 onDownloadRequested = handleDownloadRequest,
+                onDownloadRequestDetailed = handleDetailedDownload,
                 onScrollBarsVisibilityChanged = { visible -> scrollBarsVisible = visible },
                 topChrome = {
                     BrowserWebTopChrome(
@@ -502,7 +563,16 @@ fun BrowserScreen(
         contextMenuTarget = contextMenuTarget,
         onDismissContextMenu = { contextMenuTarget = null },
         pendingDownload = pendingDownload,
-        onDismissPendingDownload = { pendingDownload = null },
+        onDismissPendingDownload = { shouldDiscardStaged ->
+            val discarded = pendingDownload
+            pendingDownload = null
+            val stagedPath = discarded?.stagedFilePath
+            if (shouldDiscardStaged && !stagedPath.isNullOrBlank()) {
+                coroutineScope.launch(Dispatchers.IO) {
+                    DownloadFolderHelper.deleteStagingFiles(stagedPath)
+                }
+            }
+        },
         onToggleBlockTrackers = onToggleBlockTrackers,
         onToggleCosmeticFiltering = onToggleCosmeticFiltering,
         onSaveBookmark = onSaveBookmark,

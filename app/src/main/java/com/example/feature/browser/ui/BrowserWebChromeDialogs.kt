@@ -28,6 +28,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -66,11 +67,15 @@ internal class BrowserWebChromeState(
 }
 
 @Composable
-internal fun rememberBrowserWebChromeState(activeTabId: String?): BrowserWebChromeState {
+internal fun rememberBrowserWebChromeState(
+    activeTabId: String?,
+    onOpenPopupUrl: ((String) -> Unit)? = null
+): BrowserWebChromeState {
     var customVideoView by remember { mutableStateOf<View?>(null) }
     var customVideoCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     var activeJsDialog by remember { mutableStateOf<WebJsDialogRequest?>(null) }
     val fileChooserHandler = rememberWebFileChooserLauncher()
+    val latestPopupHandler = rememberUpdatedState(onOpenPopupUrl)
 
     val exitFullscreen: () -> Unit = remember {
         {
@@ -94,6 +99,9 @@ internal fun rememberBrowserWebChromeState(activeTabId: String?): BrowserWebChro
             },
             onJsDialog = { request ->
                 activeJsDialog = request
+            },
+            onOpenPopupUrl = { url ->
+                latestPopupHandler.value?.invoke(url)
             }
         )
     }

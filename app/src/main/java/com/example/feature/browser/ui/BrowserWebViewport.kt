@@ -72,6 +72,7 @@ import com.example.feature.browser.webview.OrbitWebViewPool
 import com.example.feature.browser.webview.PullRefreshCallbacks
 import com.example.feature.browser.webview.WebChromeScrollCoordinator
 import com.example.feature.browser.webview.WebChromeUiHandlers
+import com.example.feature.browser.webview.WebDownloadRequest
 import kotlin.math.roundToInt
 
 /**
@@ -106,7 +107,8 @@ internal fun BrowserWebStage(
     onDownloadRequested: (String, String?, String?) -> Unit,
     onScrollBarsVisibilityChanged: (Boolean) -> Unit,
     topChrome: @Composable () -> Unit,
-    bottomChrome: @Composable () -> Unit
+    bottomChrome: @Composable () -> Unit,
+    onDownloadRequestDetailed: ((WebDownloadRequest) -> Unit)? = null
 ) {
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
@@ -228,7 +230,8 @@ internal fun BrowserWebStage(
                     isPullRefreshing = isPullRefreshing,
                     onContextMenuRequested = onContextMenuRequested,
                     onDownloadRequested = onDownloadRequested,
-                    onScrollBarsVisibilityChanged = onScrollBarsVisibilityChanged
+                    onScrollBarsVisibilityChanged = onScrollBarsVisibilityChanged,
+                    onDownloadRequestDetailed = onDownloadRequestDetailed
                 )
             }
 
@@ -434,13 +437,25 @@ internal fun BrowserWebViewport(
     isPullRefreshing: Boolean,
     onContextMenuRequested: (WebContextMenuTarget) -> Unit,
     onDownloadRequested: (String, String?, String?) -> Unit,
-    onScrollBarsVisibilityChanged: (Boolean) -> Unit
+    onScrollBarsVisibilityChanged: (Boolean) -> Unit,
+    onDownloadRequestDetailed: ((WebDownloadRequest) -> Unit)? = null
 ) {
     val latestContextMenu = rememberUpdatedState(onContextMenuRequested)
     val latestDownload = rememberUpdatedState(onDownloadRequested)
+    val latestDetailedDownload = rememberUpdatedState(onDownloadRequestDetailed)
     val latestScrollBars = rememberUpdatedState(onScrollBarsVisibilityChanged)
     val stableContextMenu = remember { { target: WebContextMenuTarget -> latestContextMenu.value(target) } }
     val stableDownload = remember { { url: String, disp: String?, mime: String? -> latestDownload.value(url, disp, mime) } }
+    val stableDetailedDownload = remember {
+        { req: WebDownloadRequest ->
+            val handler = latestDetailedDownload.value
+            if (handler != null) {
+                handler(req)
+            } else {
+                latestDownload.value(req.url, req.contentDisposition, req.mimeType)
+            }
+        }
+    }
     val stableScrollBars = remember { { visible: Boolean -> latestScrollBars.value(visible) } }
 
     AndroidView(
@@ -463,7 +478,8 @@ internal fun BrowserWebViewport(
                 onContextMenuRequested = stableContextMenu,
                 onDownloadRequested = stableDownload,
                 webChromeUiHandlers = webChromeUiHandlers,
-                restoreSavedState = restoreSavedState
+                restoreSavedState = restoreSavedState,
+                onDownloadRequestDetailed = stableDetailedDownload
             )
             (webView as? OrbitPullRefreshWebView)?.let { pullWebView ->
                 pullWebView.pullRefreshEnabled = !isStartPage

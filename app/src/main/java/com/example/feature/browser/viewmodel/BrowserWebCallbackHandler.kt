@@ -1,7 +1,6 @@
 package com.example.feature.browser.viewmodel
 
 import android.graphics.Bitmap
-import android.webkit.URLUtil
 import com.example.core.common.UrlUtils
 import com.example.feature.browser.model.BlockedSiteHint
 import com.example.feature.browser.model.BrowserTabModel
@@ -9,7 +8,9 @@ import com.example.feature.browser.model.BrowserUiState
 import com.example.feature.browser.model.DirectImageInfo
 import com.example.feature.browser.model.WebCommand
 import com.example.feature.browser.repository.BrowserRepository
+import com.example.feature.browser.webview.WebDownloadRequest
 import com.example.feature.browser.webview.WebViewCallbacks
+import com.example.feature.downloads.engine.DownloadUriHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -189,11 +190,48 @@ internal class BrowserWebCallbackHandler(
         }
 
     override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) {
-        val guessedName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+        onDownloadRequested(
+            WebDownloadRequest(
+                url = url,
+                contentDisposition = contentDisposition,
+                mimeType = mimeType,
+                suggestedFileName = DownloadUriHelper.safeGuessFileName(url, contentDisposition, mimeType)
+            )
+        )
+    }
+
+    override fun onDownloadRequested(request: WebDownloadRequest) {
+        val guessedName = DownloadUriHelper.safeGuessFileName(
+            url = request.url,
+            contentDisposition = request.contentDisposition,
+            mimeType = request.mimeType,
+            preferredName = request.suggestedFileName
+        )
         val isPrivate = uiState.value.activeTab?.isIncognito == true
         scope.launch {
-            repository.enqueueDownload(url, guessedName, isPrivateTab = isPrivate)
+            repository.enqueueDownload(
+                url = request.url,
+                fileName = guessedName,
+                mimeType = request.mimeType,
+                isPrivateTab = isPrivate,
+                stagedFilePath = request.stagedFilePath,
+                userAgent = request.userAgent,
+                refererUrl = request.refererUrl,
+                cookieHeader = request.cookieHeader
+            )
             uiState.update { it.copy(statusBanner = "Download queued: $guessedName") }
+        }
+    }
+
+    override fun onDownloadStartedClearLoading(tabId: String) {
+        updateTab(tabId) { tab ->
+            if (!tab.isLoading) tab else tab.copy(isLoading = false, progress = 100)
+        }
+    }
+
+    override fun onDownloadStatusMessage(tabId: String, message: String) {
+        if (message.isNotBlank()) {
+            uiState.update { it.copy(statusBanner = message) }
         }
     }
 

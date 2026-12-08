@@ -113,6 +113,85 @@ object AntiDpiSocketStrategy {
         writeSegmented(output, data, offsets, delayBetweenSegmentsMs)
     }
 
+    /**
+     * Fragments a single complete TLS `ClientHello` record (`0x16`) into two valid TLSPlaintext
+     * records cutting strictly inside the parsed SNI `host_name` when present.
+     *
+     * Compliant TLS servers reassemble multiple `0x16` handshake records seamlessly, while
+     * stateful/stateless ISP DPI middleboxes that inspect only the first TLS record or single
+     * TCP segment cannot extract the full SNI domain name.
+     */
+    fun fragmentTlsClientHelloRecord(data: ByteArray, length: Int = data.size): Pair<ByteArray, ByteArray>? {
+        val safeLength = length.coerceAtMost(data.size)
+        if (!isTlsClientHello(data, safeLength) || safeLength < 43) return null
+        val declaredPayloadLen = readUInt16(data, 3)
+        if (declaredPayloadLen <= 2 || 5 + declaredPayloadLen != safeLength) {
+            return null
+        }
+
+        val sniSpan = findTlsSniSpan(data, safeLength)
+        val rawSplit = if (sniSpan != null && sniSpan.last >= sniSpan.first) {
+            sniSpan.first + ((sniSpan.last - sniSpan.first + 1) / 2)
+        } else {
+            minOf(safeLength - 1, 24)
+        }
+        val splitOffset = rawSplit.coerceIn(6, safeLength - 1)
+        val part1Len = splitOffset - 5
+        val part2Len = safeLength - splitOffset
+        if (part1Len < 1 || part2Len < 1) return null
+
+        val record1 = ByteArray(5 + part1Len)
+        record1[0] = data[0]
+        record1[1] = data[1]
+        record1[2] = data[2]
+        record1[3] = ((part1Len ushr 8) and 0xFF).toByte()
+        record1[4] = (part1Len and 0xFF).toByte()
+        System.arraycopy(data, 5, record1, 5, part1Len)
+
+        val record2 = ByteArray(5 + part2Len)
+        record2[0] = data[0]
+        record2[1] = data[1]
+        record2[2] = data[2]
+        record2[3] = ((part2Len ushr 8) and 0xFF).toByte()
+        record2[4] = (part2Len and 0xFF).toByte()
+        System.arraycopy(data, splitOffset, record2, 5, part2Len)
+
+        return record1 to record2
+    }
+
+    /**
+     * Combines TLS record fragmentation (two `0x16` records split across SNI) with delayed
+     * TCP chunk writes (`0x16 <ver>` header split + inter-record delay) and falls back to
+     * pure TCP segmentation when [data] is only a partial TLS record.
+     */
+    fun writeClientHelloWithDpiBypass(
+        output: OutputStream,
+        data: ByteArray,
+        length: Int = data.size,
+        delayBetweenSegmentsMs: Long = 4L
+    ) {
+        val safeLength = length.coerceAtMost(data.size)
+        val fragmented = fragmentTlsClientHelloRecord(data, safeLength)
+        if (fragmented == null) {
+            writeClientHelloWithSplit(output, data, safeLength, delayBetweenSegmentsMs)
+            return
+        }
+        val (record1, record2) = fragmented
+        val rec1FirstEnd = minOf(2, record1.size)
+        output.write(record1, 0, rec1FirstEnd)
+        output.flush()
+        sleepQuietly(delayBetweenSegmentsMs)
+
+        if (rec1FirstEnd < record1.size) {
+            output.write(record1, rec1FirstEnd, record1.size - rec1FirstEnd)
+            output.flush()
+            sleepQuietly(delayBetweenSegmentsMs)
+        }
+
+        output.write(record2, 0, record2.size)
+        output.flush()
+    }
+
     data class RewrittenHttpRequest(
         val host: String,
         val port: Int,
@@ -229,7 +308,7 @@ object AntiDpiSocketStrategy {
         output: OutputStream,
         headerBytes: ByteArray,
         splitHostHeader: Boolean,
-        delayBetweenSegmentsMs: Long = 1L
+        delayBetweenSegmentsMs: Long = 4L
     ) {
         if (!splitHostHeader || headerBytes.size < 16) {
             output.write(headerBytes)
@@ -239,14 +318,20 @@ object AntiDpiSocketStrategy {
 
         val text = String(headerBytes, Charsets.ISO_8859_1)
         val hostIdx = text.indexOf("\r\nHost:", ignoreCase = true)
-        val splitIdx = if (hostIdx >= 0) {
-            val valueStart = hostIdx + "\r\nHost:".length
+        val offsets = if (hostIdx >= 0) {
+            val valueStart = (hostIdx + "\r\nHost:".length).coerceIn(2, headerBytes.size - 2)
             val lineEnd = text.indexOf("\r\n", valueStart).takeIf { it > valueStart } ?: headerBytes.size
-            (valueStart + ((lineEnd - valueStart) / 2)).coerceIn(2, headerBytes.size - 1)
+            val hostMid = (valueStart + ((lineEnd - valueStart) / 2)).coerceIn(valueStart + 1, headerBytes.size - 1)
+            if (hostMid > valueStart && hostMid < headerBytes.size) {
+                intArrayOf(valueStart, hostMid, headerBytes.size)
+            } else {
+                intArrayOf(valueStart, headerBytes.size)
+            }
         } else {
-            minOf(headerBytes.size / 2, 16)
+            val mid = minOf(headerBytes.size / 2, 16)
+            intArrayOf(mid, headerBytes.size)
         }
-        writeSegmented(output, headerBytes, intArrayOf(splitIdx, headerBytes.size), delayBetweenSegmentsMs)
+        writeSegmented(output, headerBytes, offsets, delayBetweenSegmentsMs)
     }
 
     internal fun parseHostAndPort(authority: String, defaultPort: Int): Pair<String, Int>? {
@@ -290,13 +375,18 @@ object AntiDpiSocketStrategy {
                 output.flush()
                 cursor = end
                 if (delayMs > 0L && i < endOffsets.lastIndex) {
-                    try {
-                        Thread.sleep(delayMs)
-                    } catch (_: InterruptedException) {
-                        Thread.currentThread().interrupt()
-                    }
+                    sleepQuietly(delayMs)
                 }
             }
+        }
+    }
+
+    private fun sleepQuietly(delayMs: Long) {
+        if (delayMs <= 0L) return
+        try {
+            Thread.sleep(delayMs)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
         }
     }
 

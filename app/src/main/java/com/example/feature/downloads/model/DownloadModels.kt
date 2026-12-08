@@ -3,7 +3,12 @@ package com.example.feature.downloads.model
 data class PendingDownloadRequest(
     val url: String,
     val suggestedFileName: String,
-    val mimeType: String? = null
+    val mimeType: String? = null,
+    val stagedFilePath: String? = null,
+    val knownSizeBytes: Long = -1L,
+    val userAgent: String? = null,
+    val refererUrl: String? = null,
+    val cookieHeader: String? = null
 )
 
 data class DownloadProbeResult(

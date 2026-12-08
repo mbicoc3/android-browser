@@ -43,6 +43,7 @@ class OrbitWebViewPool(
     private val runtimePreferences = ConcurrentHashMap<String, AtomicReference<BrowserPreferences>>()
     private val contextMenuCallbacks = ConcurrentHashMap<String, AtomicReference<((WebContextMenuTarget) -> Unit)?>>()
     private val downloadCallbacks = ConcurrentHashMap<String, AtomicReference<((String, String?, String?) -> Unit)?>>()
+    private val detailedDownloadCallbacks = ConcurrentHashMap<String, AtomicReference<((WebDownloadRequest) -> Unit)?>>()
     private val chromeHandlers = ConcurrentHashMap<String, AtomicReference<WebChromeUiHandlers?>>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingCaptureRunnables = ConcurrentHashMap<String, Runnable>()
@@ -63,7 +64,8 @@ class OrbitWebViewPool(
         onContextMenuRequested: ((WebContextMenuTarget) -> Unit)? = null,
         onDownloadRequested: ((url: String, contentDisposition: String?, mimeType: String?) -> Unit)? = null,
         webChromeUiHandlers: WebChromeUiHandlers? = null,
-        restoreSavedState: Boolean = true
+        restoreSavedState: Boolean = true,
+        onDownloadRequestDetailed: ((WebDownloadRequest) -> Unit)? = null
     ): WebView {
         val targetProfile = if (tab.isIncognito) null else tab.sandboxProfileName
         val normalizedProfile = targetProfile.orEmpty()
@@ -82,6 +84,8 @@ class OrbitWebViewPool(
         if (onContextMenuRequested != null) contextRef.set(onContextMenuRequested)
         val downloadRef = downloadCallbacks.computeIfAbsent(tab.id) { AtomicReference(onDownloadRequested) }
         if (onDownloadRequested != null) downloadRef.set(onDownloadRequested)
+        val detailedDownloadRef = detailedDownloadCallbacks.computeIfAbsent(tab.id) { AtomicReference(onDownloadRequestDetailed) }
+        if (onDownloadRequestDetailed != null) detailedDownloadRef.set(onDownloadRequestDetailed)
         val chromeRef = chromeHandlers.computeIfAbsent(tab.id) { AtomicReference(webChromeUiHandlers) }
         if (webChromeUiHandlers != null) chromeRef.set(webChromeUiHandlers)
         synchronized(lruLock) {
@@ -122,7 +126,8 @@ class OrbitWebViewPool(
             downloadInterceptProvider = { downloadRef.get() },
             chromeHandlersProvider = { chromeRef.get() },
             passwordCoordinator = passwordCoordinator,
-            sandboxProfileName = targetProfile
+            sandboxProfileName = targetProfile,
+            detailedDownloadInterceptProvider = { detailedDownloadRef.get() }
         ).apply {
             WebHitTestHelper.attach(
                 webView = this,
@@ -340,6 +345,7 @@ class OrbitWebViewPool(
         runtimePreferences.remove(tabId)
         contextMenuCallbacks.remove(tabId)?.set(null)
         downloadCallbacks.remove(tabId)?.set(null)
+        detailedDownloadCallbacks.remove(tabId)?.set(null)
         chromeHandlers.remove(tabId)?.set(null)
         passwordCoordinator?.clearTabState(tabId)
         publishMemoryStats()
@@ -348,6 +354,7 @@ class OrbitWebViewPool(
     fun destroyAll() {
         pendingCaptureRunnables.values.forEach { mainHandler.removeCallbacks(it) }
         pendingCaptureRunnables.clear()
+        pool.values.forEach { OrbitWebViewFactory.releaseDownloadBridge(it) }
         sessions.values.forEach { it.destroySession() }
         sessions.clear()
         pool.clear()
@@ -365,6 +372,8 @@ class OrbitWebViewPool(
         contextMenuCallbacks.clear()
         downloadCallbacks.values.forEach { it.set(null) }
         downloadCallbacks.clear()
+        detailedDownloadCallbacks.values.forEach { it.set(null) }
+        detailedDownloadCallbacks.clear()
         chromeHandlers.values.forEach { it.set(null) }
         chromeHandlers.clear()
         publishMemoryStats()
@@ -376,7 +385,8 @@ class OrbitWebViewPool(
             lruAccessOrder.remove(tabId)
         }
         val session = sessions.remove(tabId)
-        pool.remove(tabId)
+        val removedWebView = pool.remove(tabId)
+        OrbitWebViewFactory.releaseDownloadBridge(removedWebView)
         session?.destroySession()
     }
 
@@ -414,6 +424,12 @@ class OrbitWebViewPool(
                 callbacks.onDirectImageDetected(tabId, imageInfo)
             override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) =
                 callbacks.onDownloadRequested(url, contentDisposition, mimeType)
+            override fun onDownloadRequested(request: WebDownloadRequest) =
+                callbacks.onDownloadRequested(request)
+            override fun onDownloadStartedClearLoading(tabId: String) =
+                callbacks.onDownloadStartedClearLoading(tabId)
+            override fun onDownloadStatusMessage(tabId: String, message: String) =
+                callbacks.onDownloadStatusMessage(tabId, message)
             override fun onFindMatchesUpdated(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int) =
                 callbacks.onFindMatchesUpdated(tabId, activeMatchOrdinal, numberOfMatches)
             override fun onPageFaviconBitmap(tabId: String, pageUrl: String, bitmap: Bitmap) =

@@ -56,7 +56,7 @@ internal fun BrowserOverlaysHost(
     contextMenuTarget: WebContextMenuTarget?,
     onDismissContextMenu: () -> Unit,
     pendingDownload: PendingDownloadRequest?,
-    onDismissPendingDownload: () -> Unit,
+    onDismissPendingDownload: (Boolean) -> Unit,
     onToggleBlockTrackers: (Boolean) -> Unit,
     onToggleCosmeticFiltering: (Boolean) -> Unit,
     onSaveBookmark: (title: String, url: String) -> Unit,
@@ -74,7 +74,11 @@ internal fun BrowserOverlaysHost(
         folderUri: String,
         folderLabel: String,
         wifiOnly: Boolean,
-        isPrivateTab: Boolean
+        isPrivateTab: Boolean,
+        stagedFilePath: String?,
+        userAgent: String?,
+        refererUrl: String?,
+        cookieHeader: String?
     ) -> Unit,
     onModuleAction: (BrowserFeatureModule) -> Unit,
     passwordCoordinator: BrowserPasswordCoordinator,
@@ -143,12 +147,22 @@ internal fun BrowserOverlaysHost(
     }
 
     pendingDownload?.let { request ->
+        val requestHeaders = remember(request) {
+            buildMap {
+                request.userAgent?.takeIf { it.isNotBlank() }?.let { put("User-Agent", it) }
+                request.refererUrl?.takeIf { it.isNotBlank() }?.let { put("Referer", it) }
+                request.cookieHeader?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
+            }
+        }
         DownloadConfirmSheet(
             initialUrl = request.url,
             initialFileName = request.suggestedFileName,
             initialMimeType = request.mimeType,
             preferences = preferences,
             allowEditingUrl = false,
+            stagedFilePath = request.stagedFilePath,
+            knownSizeBytes = request.knownSizeBytes,
+            requestHeaders = requestHeaders,
             onFolderPicked = onDownloadFolderPicked,
             onConfirmBeforeDownloadChanged = onConfirmBeforeDownloadChanged,
             onConfirmStart = { url, fileName, mimeType, chunkCount, folderUri, folderLabel, wifiOnly ->
@@ -160,14 +174,18 @@ internal fun BrowserOverlaysHost(
                     folderUri,
                     folderLabel,
                     wifiOnly,
-                    activeTab?.isIncognito == true
+                    activeTab?.isIncognito == true,
+                    request.stagedFilePath,
+                    request.userAgent,
+                    request.refererUrl,
+                    request.cookieHeader
                 )
-                onDismissPendingDownload()
+                onDismissPendingDownload(false)
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar("Download queued: $fileName (${chunkCount}x chunks)")
                 }
             },
-            onDismiss = onDismissPendingDownload
+            onDismiss = { onDismissPendingDownload(true) }
         )
     }
 

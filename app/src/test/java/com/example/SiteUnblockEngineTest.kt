@@ -98,6 +98,34 @@ class SiteUnblockEngineTest {
     }
 
     @Test
+    fun antiDpiSocketStrategy_fragmentsTlsRecordInsideSniAndReassemblesHandshakePayload() {
+        val host = "blocked-news.example.org"
+        val clientHello = buildSyntheticTlsClientHello(host)
+        val fragmented = AntiDpiSocketStrategy.fragmentTlsClientHelloRecord(clientHello)
+        assertNotNull(fragmented)
+        val (rec1, rec2) = fragmented!!
+
+        assertEquals(0x16, rec1[0].toInt() and 0xFF)
+        assertEquals(0x16, rec2[0].toInt() and 0xFF)
+        val len1 = ((rec1[3].toInt() and 0xFF) shl 8) or (rec1[4].toInt() and 0xFF)
+        val len2 = ((rec2[3].toInt() and 0xFF) shl 8) or (rec2[4].toInt() and 0xFF)
+        assertEquals(rec1.size - 5, len1)
+        assertEquals(rec2.size - 5, len2)
+
+        val reassembledHandshake = ByteArrayOutputStream().apply {
+            write(rec1, 5, len1)
+            write(rec2, 5, len2)
+        }.toByteArray()
+        assertArrayEquals(clientHello.copyOfRange(5, clientHello.size), reassembledHandshake)
+
+        // Ensure neither record alone contains the full SNI hostname ASCII bytes
+        val rec1Str = String(rec1, 5, len1, Charsets.ISO_8859_1)
+        val rec2Str = String(rec2, 5, len2, Charsets.ISO_8859_1)
+        assertFalse(rec1Str.contains(host))
+        assertFalse(rec2Str.contains(host))
+    }
+
+    @Test
     fun loopbackProxy_connectTunnel_splitsClientHelloAndRelaysEndToEnd() {
         val loopback = InetAddress.getByName("127.0.0.1")
         val mockUpstream = ServerSocket(0, 8, loopback)
@@ -108,22 +136,40 @@ class SiteUnblockEngineTest {
         val serverReady = CountDownLatch(1)
 
         val clientHello = buildSyntheticTlsClientHello("blocked.test")
+        val expectedHandshakeSize = clientHello.size - 5
+        val reassembledHandshake = ByteArrayOutputStream()
         val serverThread = Thread {
             try {
                 serverReady.countDown()
                 mockUpstream.accept().use { conn ->
                     val input = conn.getInputStream()
                     val output = conn.getOutputStream()
+                    val wireBytes = ByteArrayOutputStream()
+                    // Fragmented into 2 TLS 0x16 records -> adds 5 bytes for the 2nd record header
+                    val expectedWireSize = clientHello.size + 5
                     val buf = ByteArray(4096)
-                    val total = ByteArrayOutputStream()
-                    // Read until full ClientHello arrives
-                    while (total.size() < clientHello.size) {
+                    while (wireBytes.size() < expectedWireSize) {
                         val n = input.read(buf)
                         if (n <= 0) break
                         upstreamChunkCount.incrementAndGet()
-                        total.write(buf, 0, n)
+                        wireBytes.write(buf, 0, n)
                     }
-                    receivedAtUpstream.write(total.toByteArray())
+                    val raw = wireBytes.toByteArray()
+                    receivedAtUpstream.write(raw)
+
+                    var pos = 0
+                    var recordCount = 0
+                    while (pos + 5 <= raw.size) {
+                        assertEquals(0x16, raw[pos].toInt() and 0xFF)
+                        val rLen = ((raw[pos + 3].toInt() and 0xFF) shl 8) or (raw[pos + 4].toInt() and 0xFF)
+                        assertTrue(pos + 5 + rLen <= raw.size)
+                        reassembledHandshake.write(raw, pos + 5, rLen)
+                        pos += 5 + rLen
+                        recordCount++
+                    }
+                    assertEquals(2, recordCount)
+                    assertEquals(expectedHandshakeSize, reassembledHandshake.size())
+
                     output.write("SERVER_HELLO_ACK".toByteArray(Charsets.US_ASCII))
                     output.flush()
                 }
@@ -141,7 +187,7 @@ class SiteUnblockEngineTest {
             initialMode = SiteUnblockMode.DOH_AND_DPI
         ).apply {
             allowLoopbackUpstreamForTests = true
-            segmentDelayMs = 10L
+            segmentDelayMs = 8L
         }
         val proxyPort = proxy.start()
 
@@ -167,7 +213,10 @@ class SiteUnblockEngineTest {
                 val ackLen = input.read(ackBuf)
                 assertTrue(ackLen > 0)
                 assertEquals("SERVER_HELLO_ACK", String(ackBuf, 0, ackLen, Charsets.US_ASCII))
-                assertArrayEquals(clientHello, receivedAtUpstream.toByteArray())
+                assertArrayEquals(
+                    clientHello.copyOfRange(5, clientHello.size),
+                    reassembledHandshake.toByteArray()
+                )
                 assertTrue("Expected ClientHello split across >= 2 reads", upstreamChunkCount.get() >= 2)
                 assertEquals(1L, proxy.bypassedRequestsCount)
                 assertEquals("blocked.test", proxy.lastBypassedHost)
@@ -177,6 +226,130 @@ class SiteUnblockEngineTest {
         } finally {
             proxy.stop()
             runCatching { mockUpstream.close() }
+        }
+    }
+
+    @Test
+    fun loopbackProxy_concurrentTunnels_doNotDeadlockExecutor() {
+        val loopback = InetAddress.getByName("127.0.0.1")
+        val mockUpstream = ServerSocket(0, 32, loopback)
+        val upstreamPort = mockUpstream.localPort
+
+        val serverThread = Thread {
+            while (!mockUpstream.isClosed) {
+                val conn = runCatching { mockUpstream.accept() }.getOrNull() ?: break
+                Thread {
+                    runCatching {
+                        conn.use { s ->
+                            val req = readHeaderUntilBlankLine(s.getInputStream())
+                            if (req.isNotEmpty()) {
+                                val resp = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK"
+                                s.getOutputStream().write(resp.toByteArray(Charsets.US_ASCII))
+                                s.getOutputStream().flush()
+                            }
+                        }
+                    }
+                }.apply { isDaemon = true; start() }
+            }
+        }.apply { isDaemon = true; start() }
+
+        val proxy = OrbitLocalUnblockProxy(
+            hostResolver = { listOf(loopback) },
+            initialMode = SiteUnblockMode.DOH_AND_DPI
+        ).apply {
+            allowLoopbackUpstreamForTests = true
+            segmentDelayMs = 1L
+        }
+        val proxyPort = proxy.start()
+
+        try {
+            val totalClients = 12
+            val doneLatch = CountDownLatch(totalClients)
+            val successes = java.util.concurrent.atomic.AtomicInteger(0)
+            repeat(totalClients) { idx ->
+                Thread {
+                    try {
+                        Socket("127.0.0.1", proxyPort).use { client ->
+                            client.soTimeout = 4_000
+                            client.getOutputStream().write(
+                                "GET http://blocked.test:$upstreamPort/p$idx HTTP/1.1\r\nHost: blocked.test:$upstreamPort\r\n\r\n"
+                                    .toByteArray(Charsets.ISO_8859_1)
+                            )
+                            client.getOutputStream().flush()
+                            val body = client.getInputStream().readBytes().toString(Charsets.US_ASCII)
+                            if (body.endsWith("OK")) {
+                                successes.incrementAndGet()
+                            }
+                        }
+                    } finally {
+                        doneLatch.countDown()
+                    }
+                }.apply { isDaemon = true; start() }
+            }
+            assertTrue("Concurrent tunnels timed out (deadlock)", doneLatch.await(8, TimeUnit.SECONDS))
+            assertEquals(totalClients, successes.get())
+        } finally {
+            proxy.stop()
+            runCatching { mockUpstream.close() }
+            serverThread.interrupt()
+        }
+    }
+
+    @Test
+    fun loopbackProxy_blackholedUpstream_timesOutInsteadOfHangingForever() {
+        val loopback = InetAddress.getByName("127.0.0.1")
+        val mockUpstream = ServerSocket(0, 8, loopback)
+        val upstreamPort = mockUpstream.localPort
+        val acceptedSocket = AtomicReference<Socket?>(null)
+
+        val serverThread = Thread {
+            runCatching {
+                val conn = mockUpstream.accept()
+                acceptedSocket.set(conn)
+                // Read ClientHello but intentionally never respond (simulates ISP DPI blackhole)
+                val buf = ByteArray(1024)
+                conn.getInputStream().read(buf)
+                Thread.sleep(5_000)
+            }
+        }.apply { isDaemon = true; start() }
+
+        val proxy = OrbitLocalUnblockProxy(
+            hostResolver = { listOf(loopback) },
+            initialMode = SiteUnblockMode.DOH_AND_DPI
+        ).apply {
+            allowLoopbackUpstreamForTests = true
+            segmentDelayMs = 0L
+            firstByteTimeoutMs = 250
+        }
+        val proxyPort = proxy.start()
+
+        try {
+            Socket("127.0.0.1", proxyPort).use { client ->
+                client.soTimeout = 3_000
+                val out = client.getOutputStream()
+                val input = client.getInputStream()
+                out.write(
+                    "CONNECT blackholed.test:$upstreamPort HTTP/1.1\r\nHost: blackholed.test:$upstreamPort\r\n\r\n"
+                        .toByteArray(Charsets.ISO_8859_1)
+                )
+                out.flush()
+                val statusLine = readHeaderUntilBlankLine(input)
+                assertTrue(statusLine.startsWith("HTTP/1.1 200"))
+
+                val startedAt = System.currentTimeMillis()
+                out.write(buildSyntheticTlsClientHello("blackholed.test"))
+                out.flush()
+
+                val next = runCatching { input.read() }.getOrDefault(-1)
+                val elapsed = System.currentTimeMillis() - startedAt
+                assertEquals(-1, next)
+                assertTrue("Expected fast blackhole timeout (< 2000ms), took ${elapsed}ms", elapsed < 2_000)
+            }
+        } finally {
+            proxy.stop()
+            runCatching { acceptedSocket.get()?.close() }
+            runCatching { mockUpstream.close() }
+            serverThread.interrupt()
         }
     }
 
@@ -302,6 +475,7 @@ class SiteUnblockEngineTest {
         assertNotNull(module)
         assertTrue(WebViewRequestHelper.isLikelyBlockedNetworkError(WebViewClient.ERROR_HOST_LOOKUP))
         assertTrue(WebViewRequestHelper.isLikelyBlockedNetworkError(WebViewClient.ERROR_FAILED_SSL_HANDSHAKE))
+        assertTrue(WebViewRequestHelper.isLikelyBlockedNetworkError(WebViewClient.ERROR_UNKNOWN))
         assertFalse(WebViewRequestHelper.isLikelyBlockedNetworkError(WebViewClient.ERROR_FILE_NOT_FOUND))
     }
 

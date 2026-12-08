@@ -6,6 +6,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -24,10 +27,13 @@ import androidx.webkit.WebViewRenderProcessClient
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
 import com.example.core.webengine.ContentBlockerEngine
+import com.example.feature.downloads.engine.DownloadUriHelper
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
 import com.example.feature.passwords.autofill.WebFormInspector
 import com.example.feature.sandbox.engine.SandboxProfileEngine
 import com.example.feature.sitedata.engine.OrbitSiteDataBridge
+import java.util.Collections
+import java.util.WeakHashMap
 
 object OrbitWebViewFactory {
 
@@ -36,6 +42,12 @@ object OrbitWebViewFactory {
 
     @Volatile
     private var cachedCleanMobileUa: String? = null
+    private val downloadBridges = Collections.synchronizedMap(WeakHashMap<WebView, WebDownloadBridge>())
+
+    fun releaseDownloadBridge(webView: WebView?) {
+        if (webView == null) return
+        downloadBridges.remove(webView)?.release()
+    }
 
     private fun resolveCleanMobileUserAgent(context: Context): String {
         cachedCleanMobileUa?.let { return it }
@@ -57,9 +69,31 @@ object OrbitWebViewFactory {
         downloadInterceptProvider: (() -> ((url: String, contentDisposition: String?, mimeType: String?) -> Unit)?)? = null,
         chromeHandlersProvider: (() -> WebChromeUiHandlers?)? = null,
         passwordCoordinator: BrowserPasswordCoordinator? = null,
-        sandboxProfileName: String? = null
+        sandboxProfileName: String? = null,
+        detailedDownloadInterceptProvider: (() -> ((WebDownloadRequest) -> Unit)?)? = null
     ): WebView {
         val initialPreferences = preferencesProvider()
+        val mainHandler = Handler(Looper.getMainLooper())
+        val dispatchDownloadRequest: (WebDownloadRequest) -> Unit = { req ->
+            callbacks.onDownloadStartedClearLoading(tabId)
+            val detailedInterceptor = detailedDownloadInterceptProvider?.invoke()
+            val legacyInterceptor = downloadInterceptProvider?.invoke()
+            when {
+                detailedInterceptor != null -> detailedInterceptor(req)
+                legacyInterceptor != null -> legacyInterceptor(req.url, req.contentDisposition, req.mimeType)
+                else -> callbacks.onDownloadRequested(req)
+            }
+        }
+        val downloadBridge = WebDownloadBridge(
+            appContext = context.applicationContext,
+            isIncognito = isIncognito,
+            sandboxProfileName = sandboxProfileName,
+            onDownloadRequest = dispatchDownloadRequest,
+            onBlobCaptureFailed = { reason ->
+                callbacks.onDownloadStartedClearLoading(tabId)
+                callbacks.onDownloadStatusMessage(tabId, reason)
+            }
+        )
         return OrbitPullRefreshWebView(context).apply {
             if (!isIncognito && !sandboxProfileName.isNullOrBlank()) {
                 SandboxProfileEngine.attachProfileToWebView(this, sandboxProfileName)
@@ -72,6 +106,8 @@ object OrbitWebViewFactory {
                 sandboxProfileName = sandboxProfileName
             )
 
+            downloadBridges[this] = downloadBridge
+            addJavascriptInterface(downloadBridge, WebDownloadBridge.BRIDGE_NAME)
             addJavascriptInterface(
                 OrbitSiteDataBridge.createJsInterface(),
                 OrbitSiteDataBridge.BRIDGE_NAME
@@ -121,18 +157,52 @@ object OrbitWebViewFactory {
                 }
             }
 
-            setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+            setDownloadListener { url, userAgent, contentDisposition, mimeType, contentLength ->
                 if (!url.isNullOrBlank()) {
-                    val interceptor = downloadInterceptProvider?.invoke()
-                    if (interceptor != null) {
-                        interceptor(url, contentDisposition, mimeType)
+                    callbacks.onDownloadStartedClearLoading(tabId)
+                    if (!downloadBridge.markAndCheckDispatchAllowed(url)) return@setDownloadListener
+                    if (DownloadUriHelper.isBlobUrl(url)) {
+                        WebDownloadBridge.fetchBlobToBridge(
+                            webView = this,
+                            blobUrl = url,
+                            suggestedName = DownloadUriHelper.extractFileNameFromContentDisposition(contentDisposition),
+                            mimeType = mimeType
+                        )
                     } else {
-                        callbacks.onDownloadRequested(url, contentDisposition, mimeType)
+                        val pageUrl = this.url
+                        val cookies = downloadBridge.resolveCookiesSafely(url, this)
+                        val guessed = DownloadUriHelper.safeGuessFileName(url, contentDisposition, mimeType)
+                        val req = WebDownloadRequest(
+                            url = url,
+                            contentDisposition = contentDisposition,
+                            mimeType = mimeType,
+                            suggestedFileName = guessed,
+                            contentLength = contentLength,
+                            userAgent = userAgent,
+                            refererUrl = pageUrl,
+                            cookieHeader = cookies
+                        )
+                        mainHandler.post { dispatchDownloadRequest(req) }
                     }
                 }
             }
 
             webChromeClient = object : WebChromeClient() {
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean {
+                    if (!isUserGesture || view == null || resultMsg == null) return false
+                    return WebDownloadBridge.attachPopupDownloadTransport(
+                        hostWebView = view,
+                        resultMsg = resultMsg,
+                        downloadBridge = downloadBridge,
+                        onOpenPopupPage = chromeHandlersProvider?.invoke()?.onOpenPopupUrl,
+                        onDispatchDownload = dispatchDownloadRequest
+                    )
+                }
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                     callbacks.onProgressChanged(tabId, newProgress)
                 }
@@ -332,6 +402,13 @@ object OrbitWebViewFactory {
                     }
                 }
 
+                override fun onPageCommitVisible(view: WebView?, url: String?) {
+                    super.onPageCommitVisible(view, url)
+                    if (view != null && !url.isNullOrBlank() && !UrlUtils.isStartPage(url) && preferencesProvider().javaScriptEnabled) {
+                        view.evaluateJavascript(WebDownloadBridge.buildAnchorDownloadHelperScript(), null)
+                    }
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     val resolvedUrl = url ?: view?.url.orEmpty()
                     val resolvedTitle = view?.title?.takeIf { it.isNotBlank() } ?: resolvedUrl
@@ -340,12 +417,11 @@ object OrbitWebViewFactory {
 
                     val currentPreferences = preferencesProvider()
                     injectCosmeticCssIfEnabled(view, resolvedUrl, host, currentPreferences, contentBlocker)
-                    if (view != null &&
-                        currentPreferences.keepMobileSitesInBrowser &&
-                        currentPreferences.javaScriptEnabled &&
-                        !UrlUtils.isStartPage(resolvedUrl)
-                    ) {
-                        view.evaluateJavascript(MobileWebCompatHelper.buildMobileCompatScript(host), null)
+                    if (view != null && currentPreferences.javaScriptEnabled && !UrlUtils.isStartPage(resolvedUrl)) {
+                        view.evaluateJavascript(WebDownloadBridge.buildAnchorDownloadHelperScript(), null)
+                        if (currentPreferences.keepMobileSitesInBrowser) {
+                            view.evaluateJavascript(MobileWebCompatHelper.buildMobileCompatScript(host), null)
+                        }
                     }
 
                     if (view != null && !UrlUtils.isStartPage(resolvedUrl)) {
@@ -391,8 +467,11 @@ object OrbitWebViewFactory {
                         currentDocumentHost = host
                         passwordCoordinator?.onPageNavigated(tabId, url)
                         injectCosmeticCssIfEnabled(view, url, host, currentPreferences, contentBlocker)
-                        if (view != null && currentPreferences.keepMobileSitesInBrowser && currentPreferences.javaScriptEnabled) {
-                            view.evaluateJavascript(MobileWebCompatHelper.buildMobileCompatScript(host), null)
+                        if (view != null && currentPreferences.javaScriptEnabled) {
+                            view.evaluateJavascript(WebDownloadBridge.buildAnchorDownloadHelperScript(), null)
+                            if (currentPreferences.keepMobileSitesInBrowser) {
+                                view.evaluateJavascript(MobileWebCompatHelper.buildMobileCompatScript(host), null)
+                            }
                         }
                         if (view != null && passwordCoordinator != null && currentPreferences.javaScriptEnabled) {
                             WebFormInspector.attachFormDetector(view, url, isIncognito = isIncognito)
@@ -458,6 +537,8 @@ object OrbitWebViewFactory {
     ) {
         val settings = webView.settings
         settings.javaScriptEnabled = preferences.javaScriptEnabled
+        settings.javaScriptCanOpenWindowsAutomatically = true
+        settings.setSupportMultipleWindows(true)
         settings.domStorageEnabled = !isIncognito
         settings.databaseEnabled = !isIncognito
         settings.allowFileAccess = true

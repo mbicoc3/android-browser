@@ -67,17 +67,38 @@ class ChunkedDownloadEngine(
         fileName: String,
         requestedChunks: Int,
         existingStagingPath: String,
+        preStagedFilePath: String = "",
+        requestHeaders: Map<String, String> = emptyMap(),
         isStopped: () -> Boolean,
         onProgress: suspend (DownloadProgressSnapshot) -> Unit
     ): CompletedStagingResult = withContext(Dispatchers.IO) {
         val stagingDir = File(context.cacheDir, "download_staging").apply { mkdirs() }
         val safeName = DownloadFolderHelper.sanitizeFileName(fileName)
-        val stagingFile = if (existingStagingPath.isNotBlank()) {
+        val stagingFile = if (existingStagingPath.isNotBlank() && !DownloadUriHelper.isStagedDownloadUrl(url)) {
             File(existingStagingPath)
         } else {
             File(stagingDir, "orbit_${downloadId}_$safeName.part")
         }
         val metaFile = File("${stagingFile.absolutePath}.meta.json")
+
+        val stagedCandidate = preStagedFilePath.trim()
+            .ifBlank { if (DownloadUriHelper.isStagedDownloadUrl(url)) existingStagingPath.trim() else "" }
+        if (stagedCandidate.isNotBlank()) {
+            val sourceFile = File(stagedCandidate)
+            if (sourceFile.exists() && sourceFile.isFile) {
+                return@withContext finalizePreStagedFile(
+                    preStagedFile = sourceFile,
+                    stagingFile = stagingFile,
+                    metaFile = metaFile,
+                    mimeType = requestHeaders["X-Orbit-Mime"] ?: "application/octet-stream",
+                    onProgress = onProgress
+                )
+            }
+        }
+
+        if (DownloadUriHelper.isStagedDownloadUrl(url) || DownloadUriHelper.isBlobUrl(url)) {
+            error("Page download data expired; please tap download again")
+        }
 
         if (url.startsWith("data:", ignoreCase = true)) {
             return@withContext saveDataUriToStaging(
@@ -88,7 +109,8 @@ class ChunkedDownloadEngine(
             )
         }
 
-        val probe = DownloadFolderHelper.probeRemoteFile(client, url)
+        val httpHeaders = requestHeaders.filterKeys { !it.equals("X-Orbit-Mime", ignoreCase = true) }
+        val probe = DownloadFolderHelper.probeRemoteFile(client, url, headers = httpHeaders)
         val effectiveChunks = if (probe.supportsRanges && probe.totalBytes >= MIN_CHUNKED_SIZE_BYTES) {
             requestedChunks.coerceIn(1, 8)
         } else {
@@ -105,6 +127,7 @@ class ChunkedDownloadEngine(
                     requestedChunks = effectiveChunks,
                     stagingFile = stagingFile,
                     metaFile = metaFile,
+                    requestHeaders = httpHeaders,
                     isStopped = isStopped,
                     onProgress = onProgress
                 )
@@ -118,6 +141,7 @@ class ChunkedDownloadEngine(
                     fallbackMime = probe.mimeType,
                     stagingFile = stagingFile,
                     metaFile = metaFile,
+                    requestHeaders = httpHeaders,
                     isStopped = isStopped,
                     onProgress = onProgress
                 )
@@ -129,10 +153,54 @@ class ChunkedDownloadEngine(
                 fallbackMime = probe.mimeType,
                 stagingFile = stagingFile,
                 metaFile = metaFile,
+                requestHeaders = httpHeaders,
                 isStopped = isStopped,
                 onProgress = onProgress
             )
         }
+    }
+
+    private suspend fun finalizePreStagedFile(
+        preStagedFile: File,
+        stagingFile: File,
+        metaFile: File,
+        mimeType: String,
+        onProgress: suspend (DownloadProgressSnapshot) -> Unit
+    ): CompletedStagingResult {
+        metaFile.delete()
+        stagingFile.parentFile?.mkdirs()
+        if (preStagedFile.absolutePath != stagingFile.absolutePath) {
+            if (!preStagedFile.renameTo(stagingFile)) {
+                preStagedFile.inputStream().use { input ->
+                    FileOutputStream(stagingFile).use { output ->
+                        input.copyTo(output, STREAM_BUFFER_BYTES)
+                        output.flush()
+                    }
+                }
+                preStagedFile.delete()
+            }
+        }
+        val bytes = stagingFile.length()
+        val resolvedMime = mimeType.substringBefore(';').trim().ifBlank { "application/octet-stream" }
+        onProgress(
+            DownloadProgressSnapshot(
+                bytesDownloaded = bytes,
+                totalBytes = bytes,
+                speedBytesPerSec = bytes,
+                chunkCount = 1,
+                supportsRanges = false,
+                mimeType = resolvedMime,
+                stagingPath = stagingFile.absolutePath
+            )
+        )
+        return CompletedStagingResult(
+            stagingFile = stagingFile,
+            bytesDownloaded = bytes,
+            totalBytes = bytes,
+            chunkCount = 1,
+            supportsRanges = false,
+            mimeType = resolvedMime
+        )
     }
 
     private suspend fun saveDataUriToStaging(
@@ -329,6 +397,7 @@ class ChunkedDownloadEngine(
         requestedChunks: Int,
         stagingFile: File,
         metaFile: File,
+        requestHeaders: Map<String, String> = emptyMap(),
         isStopped: () -> Boolean,
         onProgress: suspend (DownloadProgressSnapshot) -> Unit
     ): CompletedStagingResult = coroutineScope {
@@ -373,6 +442,7 @@ class ChunkedDownloadEngine(
                     val startOffset = chunk.startByte + chunk.downloadedBytes
                     val request = Request.Builder()
                         .url(url)
+                        .applyCustomHeaders(requestHeaders)
                         .header("Range", "bytes=$startOffset-${chunk.endByte}")
                         .build()
 
@@ -490,11 +560,15 @@ class ChunkedDownloadEngine(
         fallbackMime: String,
         stagingFile: File,
         metaFile: File,
+        requestHeaders: Map<String, String> = emptyMap(),
         isStopped: () -> Boolean,
         onProgress: suspend (DownloadProgressSnapshot) -> Unit
     ): CompletedStagingResult {
         metaFile.delete()
-        val request = Request.Builder().url(url).build()
+        val request = Request.Builder()
+            .url(url)
+            .applyCustomHeaders(requestHeaders)
+            .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("HTTP ${response.code}")
             val body = response.body ?: error("Empty response body")
@@ -568,6 +642,16 @@ class ChunkedDownloadEngine(
                 mimeType = mimeType
             )
         }
+    }
+
+    private fun Request.Builder.applyCustomHeaders(headers: Map<String, String>): Request.Builder {
+        headers.forEach { (name, value) ->
+            val trimmedValue = value.trim()
+            if (name.isNotBlank() && trimmedValue.isNotEmpty()) {
+                runCatching { header(name, trimmedValue) }
+            }
+        }
+        return this
     }
 
     private fun loadOrCreateChunks(

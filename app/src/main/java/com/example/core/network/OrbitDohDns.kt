@@ -55,9 +55,10 @@ class OrbitDohDns(
         OkHttpClient.Builder()
             .proxy(Proxy.NO_PROXY)
             .dns(bootstrapDns)
-            .connectTimeout(6, TimeUnit.SECONDS)
-            .readTimeout(6, TimeUnit.SECONDS)
-            .writeTimeout(6, TimeUnit.SECONDS)
+            .connectTimeout(3_500L, TimeUnit.MILLISECONDS)
+            .readTimeout(3_500L, TimeUnit.MILLISECONDS)
+            .writeTimeout(3_500L, TimeUnit.MILLISECONDS)
+            .callTimeout(5_000L, TimeUnit.MILLISECONDS)
             .build()
     }
 
@@ -128,11 +129,8 @@ class OrbitDohDns(
                 return cached.addresses
             }
 
-            val dohResult = runCatching { queryDohRecords(provider, clean) }.getOrNull()
-            val usable = dohResult?.first
-                ?.filter { isPublicRoutableAddress(it) }
-                ?.let { orderIpv4First(it) }
-                .orEmpty()
+            val dohResult = runCatching { queryDohForUnblock(provider, clean) }.getOrNull()
+            val usable = dohResult?.first.orEmpty()
             if (usable.isNotEmpty()) {
                 val ttlSec = dohResult?.second ?: DEFAULT_TTL_SEC
                 if (cache.size >= MAX_CACHE_ENTRIES) {
@@ -163,6 +161,18 @@ class OrbitDohDns(
                 addrs.mapNotNull { it.hostAddress }
             }
         }
+    }
+
+    private fun queryDohForUnblock(provider: DohProvider, hostname: String): Pair<List<InetAddress>, Long> {
+        val v4Result = runCatching { querySingleType(provider.dohUrl, hostname, TYPE_A) }.getOrNull()
+        val usableV4 = v4Result?.first?.filter { isPublicRoutableAddress(it) }.orEmpty()
+        if (usableV4.isNotEmpty()) {
+            return orderIpv4First(usableV4) to (v4Result?.second ?: DEFAULT_TTL_SEC)
+        }
+
+        val v6Result = runCatching { querySingleType(provider.dohUrl, hostname, TYPE_AAAA) }.getOrNull()
+        val usableV6 = v6Result?.first?.filter { isPublicRoutableAddress(it) }.orEmpty()
+        return usableV6 to (v6Result?.second ?: DEFAULT_TTL_SEC)
     }
 
     private fun queryDohRecords(provider: DohProvider, hostname: String): Pair<List<InetAddress>, Long> {
@@ -243,7 +253,12 @@ class OrbitDohDns(
         }
 
         internal fun buildUnblockProviderOrder(primary: DohProvider): List<DohProvider> {
-            val defaults = listOf(DohProvider.CLOUDFLARE, DohProvider.GOOGLE, DohProvider.QUAD9)
+            val defaults = listOf(
+                DohProvider.CLOUDFLARE,
+                DohProvider.GOOGLE,
+                DohProvider.QUAD9,
+                DohProvider.ADGUARD
+            )
             return if (primary == DohProvider.SYSTEM || primary.dohUrl.isBlank()) {
                 defaults
             } else {

@@ -9,8 +9,8 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -47,7 +47,8 @@ class OrbitLocalUnblockProxy(
         private set
 
     internal var allowLoopbackUpstreamForTests: Boolean = false
-    internal var segmentDelayMs: Long = 1L
+    internal var segmentDelayMs: Long = 4L
+    internal var firstByteTimeoutMs: Int = DEFAULT_FIRST_BYTE_TIMEOUT_MS
     @Volatile
     internal var onBypassRecorded: (() -> Unit)? = null
 
@@ -115,11 +116,11 @@ class OrbitLocalUnblockProxy(
             }
         }
         return ThreadPoolExecutor(
-            4,
-            64,
+            8,
+            256,
             30L,
             TimeUnit.SECONDS,
-            ArrayBlockingQueue(64),
+            SynchronousQueue(),
             factory,
             ThreadPoolExecutor.AbortPolicy()
         )
@@ -184,8 +185,7 @@ class OrbitLocalUnblockProxy(
                     }
                 }
                 upstreamSocket = connected
-                clientSocket.soTimeout = 0
-                connected.soTimeout = 0
+                connected.soTimeout = firstByteTimeoutMs
 
                 clientOut.write(RESPONSE_200_TUNNEL)
                 clientOut.flush()
@@ -220,7 +220,7 @@ class OrbitLocalUnblockProxy(
                 }
                 upstreamSocket = connected
                 clientSocket.soTimeout = 0
-                connected.soTimeout = 0
+                connected.soTimeout = firstByteTimeoutMs
 
                 recordBypass(rewritten.host)
                 val upstreamOut = connected.getOutputStream()
@@ -263,7 +263,7 @@ class OrbitLocalUnblockProxy(
         }
         if (allowed.isEmpty()) return DialResult.BlockedByPolicy
 
-        for (address in allowed) {
+        for (address in allowed.take(MAX_DIAL_CANDIDATES)) {
             val socket = Socket()
             try {
                 socket.tcpNoDelay = true
@@ -289,9 +289,10 @@ class OrbitLocalUnblockProxy(
             runCatching { upstreamSocket.shutdownOutput() }
             return
         }
+        clientSocket.soTimeout = 0
 
         if (mode == SiteUnblockMode.DOH_AND_DPI && AntiDpiSocketStrategy.isTlsClientHello(firstChunk, firstLen)) {
-            AntiDpiSocketStrategy.writeClientHelloWithSplit(
+            AntiDpiSocketStrategy.writeClientHelloWithDpiBypass(
                 output = upstreamOut,
                 data = firstChunk,
                 length = firstLen,
@@ -322,7 +323,11 @@ class OrbitLocalUnblockProxy(
 
         val downTask = Runnable {
             try {
-                pumpStream(upstreamIn, clientOut)
+                pumpStream(
+                    input = upstreamIn,
+                    output = clientOut,
+                    socketToClearTimeoutOnFirstByte = upstreamSocket
+                )
                 runCatching { clientSocket.shutdownOutput() }
             } catch (_: IOException) {
                 closeQuietly(clientSocket)
@@ -343,7 +348,7 @@ class OrbitLocalUnblockProxy(
         }
 
         try {
-            pumpStream(clientIn, upstreamOut)
+            pumpStream(input = clientIn, output = upstreamOut)
             runCatching { upstreamSocket.shutdownOutput() }
         } catch (_: IOException) {
             closeQuietly(upstreamSocket)
@@ -352,12 +357,21 @@ class OrbitLocalUnblockProxy(
         runCatching { downstreamDone.await(5, TimeUnit.SECONDS) }
     }
 
-    private fun pumpStream(input: InputStream, output: OutputStream) {
+    private fun pumpStream(
+        input: InputStream,
+        output: OutputStream,
+        socketToClearTimeoutOnFirstByte: Socket? = null
+    ) {
         val buffer = ByteArray(RELAY_BUFFER_BYTES)
+        var clearedTimeout = socketToClearTimeoutOnFirstByte == null
         while (running.get()) {
             val read = input.read(buffer)
             if (read == -1) break
             if (read > 0) {
+                if (!clearedTimeout) {
+                    clearedTimeout = true
+                    runCatching { socketToClearTimeoutOnFirstByte?.soTimeout = 0 }
+                }
                 output.write(buffer, 0, read)
                 output.flush()
             }
@@ -429,7 +443,9 @@ class OrbitLocalUnblockProxy(
 
     companion object {
         private const val HEADER_READ_TIMEOUT_MS = 10_000
-        private const val CONNECT_TIMEOUT_MS = 6_000
+        private const val CONNECT_TIMEOUT_MS = 3_500
+        private const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 8_000
+        private const val MAX_DIAL_CANDIDATES = 4
         private const val MAX_HEADER_BYTES = 32 * 1024
         private const val RELAY_BUFFER_BYTES = 16 * 1024
 

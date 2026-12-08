@@ -112,9 +112,21 @@ fun TabsScreen(
     val trimmedQuery = searchQuery.trim()
     val isFiltering = trimmedQuery.isNotBlank()
 
+    var previousStandardCount by remember { mutableStateOf(standardTabs.size) }
+    var previousIncognitoCount by remember { mutableStateOf(incognitoTabs.size) }
+
     LaunchedEffect(showPrivateSection) {
         selectionMode = false
         selectedTabIds = emptySet()
+    }
+    LaunchedEffect(standardTabs.size, incognitoTabs.size) {
+        if (showPrivateSection && previousIncognitoCount > 0 && incognitoTabs.isEmpty() && standardTabs.isNotEmpty()) {
+            showPrivateSection = false
+        } else if (!showPrivateSection && previousStandardCount > 0 && standardTabs.isEmpty() && incognitoTabs.isNotEmpty()) {
+            showPrivateSection = true
+        }
+        previousStandardCount = standardTabs.size
+        previousIncognitoCount = incognitoTabs.size
     }
     LaunchedEffect(visibleModeTabs.size) {
         if (visibleModeTabs.isEmpty() && selectionMode) {

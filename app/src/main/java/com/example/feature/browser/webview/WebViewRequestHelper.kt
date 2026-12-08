@@ -47,7 +47,8 @@ data class WebChromeUiHandlers(
     val onShowFileChooser: ((ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams?) -> Boolean)? = null,
     val onShowCustomView: ((View, WebChromeClient.CustomViewCallback) -> Unit)? = null,
     val onHideCustomView: (() -> Unit)? = null,
-    val onJsDialog: ((WebJsDialogRequest) -> Unit)? = null
+    val onJsDialog: ((WebJsDialogRequest) -> Unit)? = null,
+    val onOpenPopupUrl: ((String) -> Unit)? = null
 )
 
 interface WebViewCallbacks {
@@ -58,6 +59,10 @@ interface WebViewCallbacks {
     fun onTrackerBlocked(tabId: String)
     fun onDirectImageDetected(tabId: String, imageInfo: DirectImageInfo?)
     fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?)
+    fun onDownloadRequested(request: WebDownloadRequest) =
+        onDownloadRequested(request.url, request.contentDisposition, request.mimeType)
+    fun onDownloadStartedClearLoading(tabId: String) {}
+    fun onDownloadStatusMessage(tabId: String, message: String) {}
     fun onFindMatchesUpdated(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int)
     fun onPageFaviconBitmap(tabId: String, pageUrl: String, bitmap: Bitmap) {}
     fun onPageFaviconUrls(tabId: String, pageUrl: String, iconUrls: List<String>) {}
@@ -223,6 +228,7 @@ internal object WebViewRequestHelper {
             errorCode == WebViewClient.ERROR_CONNECT ||
             errorCode == WebViewClient.ERROR_TIMEOUT ||
             errorCode == WebViewClient.ERROR_IO ||
-            errorCode == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE
+            errorCode == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE ||
+            errorCode == WebViewClient.ERROR_UNKNOWN
     }
 }

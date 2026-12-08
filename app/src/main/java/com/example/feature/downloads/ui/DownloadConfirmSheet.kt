@@ -1,7 +1,6 @@
 package com.example.feature.downloads.ui
 
 import android.net.Uri
-import android.webkit.URLUtil
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -53,8 +52,10 @@ import com.example.core.ui.components.OrbitSheetSwitchRow
 import com.example.core.ui.components.OrbitTextField
 import com.example.core.ui.theme.OrbitMonoStyle
 import com.example.feature.downloads.engine.DownloadFolderHelper
+import com.example.feature.downloads.engine.DownloadUriHelper
 import com.example.feature.downloads.model.DownloadProbeResult
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -64,6 +65,9 @@ fun DownloadConfirmSheet(
     initialMimeType: String?,
     preferences: BrowserPreferences,
     allowEditingUrl: Boolean = false,
+    stagedFilePath: String? = null,
+    knownSizeBytes: Long = -1L,
+    requestHeaders: Map<String, String> = emptyMap(),
     onFolderPicked: (Uri) -> Unit,
     onConfirmBeforeDownloadChanged: (Boolean) -> Unit,
     onConfirmStart: (
@@ -79,10 +83,14 @@ fun DownloadConfirmSheet(
 ) {
     val context = LocalContext.current
     var urlText by remember(initialUrl) { mutableStateOf(initialUrl) }
-    var fileNameText by remember(initialFileName) {
+    var fileNameText by remember(initialUrl, initialFileName) {
         mutableStateOf(
-            initialFileName.ifBlank {
-                if (initialUrl.isNotBlank()) URLUtil.guessFileName(initialUrl, null, initialMimeType) else ""
+            if (initialFileName.isNotBlank()) {
+                initialFileName
+            } else if (initialUrl.isNotBlank()) {
+                DownloadUriHelper.safeGuessFileName(initialUrl, null, initialMimeType)
+            } else {
+                ""
             }
         )
     }
@@ -97,7 +105,9 @@ fun DownloadConfirmSheet(
         mutableStateOf(preferences.confirmBeforeDownload)
     }
 
-    var probeResult by remember(initialUrl) { mutableStateOf<DownloadProbeResult?>(null) }
+    var probeResult by remember(initialUrl, stagedFilePath, knownSizeBytes) {
+        mutableStateOf<DownloadProbeResult?>(null)
+    }
     var isProbing by remember { mutableStateOf(false) }
 
     val folderPicker = rememberLauncherForActivityResult(
@@ -111,30 +121,66 @@ fun DownloadConfirmSheet(
         }
     }
 
-    LaunchedEffect(urlText) {
+    LaunchedEffect(urlText, stagedFilePath, knownSizeBytes) {
         val trimmed = urlText.trim()
-        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+        if (!stagedFilePath.isNullOrBlank()) {
+            val resolvedMime = initialMimeType?.substringBefore(';')?.trim()?.ifBlank { null }
+                ?: "application/octet-stream"
+            probeResult = DownloadProbeResult(
+                url = trimmed,
+                totalBytes = knownSizeBytes,
+                supportsRanges = false,
+                mimeType = resolvedMime,
+                suggestedFileName = fileNameText.takeIf { it.isNotBlank() },
+                probedSuccessfully = true
+            )
+            isProbing = false
+            return@LaunchedEffect
+        }
+        if (DownloadUriHelper.isDataUrl(trimmed)) {
+            val resolvedMime = initialMimeType?.substringBefore(';')?.trim()?.ifBlank { null }
+                ?: DownloadUriHelper.extractDataUriMimeType(trimmed)
+            probeResult = DownloadProbeResult(
+                url = trimmed,
+                totalBytes = knownSizeBytes,
+                supportsRanges = false,
+                mimeType = resolvedMime,
+                suggestedFileName = fileNameText.takeIf { it.isNotBlank() },
+                probedSuccessfully = true
+            )
+            isProbing = false
+            return@LaunchedEffect
+        }
+        if (!DownloadUriHelper.isHttpUrl(trimmed)) {
             probeResult = null
             isProbing = false
             return@LaunchedEffect
         }
+        if (allowEditingUrl) {
+            delay(250L)
+        }
         isProbing = true
         val result = withContext(Dispatchers.IO) {
-            val client = NetworkClientFactory.createDownloadOkHttpClient()
-            DownloadFolderHelper.probeRemoteFile(client, trimmed, initialMimeType)
+            DownloadFolderHelper.probeRemoteFile(
+                client = NetworkClientFactory.sharedProbeOkHttpClient,
+                url = trimmed,
+                fallbackMime = initialMimeType,
+                headers = requestHeaders
+            )
         }
         probeResult = result
         isProbing = false
         if (!userEditedName) {
             val resolved = result.suggestedFileName?.takeIf { it.isNotBlank() }
-                ?: URLUtil.guessFileName(trimmed, null, result.mimeType)
+                ?: DownloadUriHelper.safeGuessFileName(trimmed, null, result.mimeType)
             if (resolved.isNotBlank()) {
                 fileNameText = resolved
             }
         }
     }
 
-    val isValidUrl = urlText.trim().startsWith("http://") || urlText.trim().startsWith("https://")
+    val isValidUrl = DownloadUriHelper.isSupportedDownloadUrl(urlText) || !stagedFilePath.isNullOrBlank()
+    val displayUrl = remember(urlText) { DownloadUriHelper.formatDisplayUrlForSheet(urlText) }
 
     OrbitModalBottomSheet(onDismissRequest = onDismiss) {
         OrbitSheetHeader(
@@ -163,7 +209,7 @@ fun DownloadConfirmSheet(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = urlText,
+                        text = displayUrl,
                         style = OrbitMonoStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -311,7 +357,11 @@ fun DownloadConfirmSheet(
                 onClick = {
                     val finalUrl = urlText.trim()
                     val resolvedName = fileNameText.trim().ifBlank {
-                        URLUtil.guessFileName(finalUrl, null, probeResult?.mimeType ?: initialMimeType)
+                        DownloadUriHelper.safeGuessFileName(
+                            url = finalUrl,
+                            contentDisposition = null,
+                            mimeType = probeResult?.mimeType ?: initialMimeType
+                        )
                     }
                     onConfirmStart(
                         finalUrl,

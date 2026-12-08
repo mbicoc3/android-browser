@@ -24,6 +24,7 @@ import com.example.feature.browser.viewmodel.BrowserViewModel
 import com.example.feature.browser.webview.OrbitWebViewPool
 import com.example.feature.collections.ui.ImageCollectionsScreen
 import com.example.feature.collections.viewmodel.ImageCollectionsViewModel
+import com.example.feature.downloads.engine.DownloadUriHelper
 import com.example.feature.downloads.ui.DownloadsScreen
 import com.example.feature.downloads.viewmodel.DownloadsViewModel
 import com.example.feature.history.ui.HistoryScreen
@@ -131,7 +132,7 @@ fun OrbitNavHost(
                         container.downloadRepository.setConfirmBeforeDownload(enabled)
                     }
                 },
-                onEnqueueDownload = { url, fileName, mimeType, chunkCount, folderUri, folderLabel, wifiOnly, isPrivateTab ->
+                onEnqueueDownload = { url, fileName, mimeType, chunkCount, folderUri, folderLabel, wifiOnly, isPrivateTab, stagedFilePath, userAgent, refererUrl, cookieHeader ->
                     coroutineScope.launch {
                         container.downloadRepository.enqueueDownload(
                             url = url,
@@ -141,7 +142,11 @@ fun OrbitNavHost(
                             targetFolderUriOverride = folderUri,
                             targetFolderLabelOverride = folderLabel,
                             wifiOnlyOverride = wifiOnly,
-                            isPrivateTab = isPrivateTab
+                            isPrivateTab = isPrivateTab,
+                            stagedFilePath = stagedFilePath,
+                            userAgent = userAgent,
+                            refererUrl = refererUrl,
+                            cookieHeader = cookieHeader
                         )
                     }
                 },
@@ -266,7 +271,7 @@ fun OrbitNavHost(
                     navController.popBackStack(BrowserRoutes.BROWSER, inclusive = false)
                 },
                 onDownloadUrl = { url ->
-                    val fileName = android.webkit.URLUtil.guessFileName(url, null, null)
+                    val fileName = DownloadUriHelper.safeGuessFileName(url, null, null)
                     coroutineScope.launch {
                         container.downloadRepository.enqueueDownload(
                             url = url,

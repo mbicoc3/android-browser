@@ -27,7 +27,7 @@ class OrbitDohDnsTest {
     fun buildUnblockProviderOrder_fallsBackAcrossFreeDohResolvers() {
         val fromSystem = OrbitDohDns.buildUnblockProviderOrder(DohProvider.SYSTEM)
         assertEquals(
-            listOf(DohProvider.CLOUDFLARE, DohProvider.GOOGLE, DohProvider.QUAD9),
+            listOf(DohProvider.CLOUDFLARE, DohProvider.GOOGLE, DohProvider.QUAD9, DohProvider.ADGUARD),
             fromSystem
         )
         val fromAdguard = OrbitDohDns.buildUnblockProviderOrder(DohProvider.ADGUARD)

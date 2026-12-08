@@ -1,5 +1,7 @@
 package com.example.core.network
 
+import android.os.Handler
+import android.os.Looper
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
@@ -46,6 +48,9 @@ class OrbitSiteUnblockManager(
     }
     private val lock = Any()
     private val directExecutor = Executor { runnable -> runnable.run() }
+    private val mainHandler: Handler? by lazy {
+        runCatching { Looper.getMainLooper()?.let(::Handler) }.getOrNull()
+    }
 
     private val _status = MutableStateFlow(
         SiteUnblockStatus(
@@ -61,37 +66,60 @@ class OrbitSiteUnblockManager(
     @Volatile
     private var cachedProxySupported: Boolean? = null
 
+    @Volatile
+    private var proxyOverrideFailed: Boolean = false
+
+    private var applyGeneration: Long = 0L
+
     fun applyMode(mode: SiteUnblockMode) {
+        val gen: Long
+        val supported: Boolean
+        var activePort = -1
         synchronized(lock) {
+            gen = ++applyGeneration
             currentMode = mode
             proxy.mode = mode
-            val supported = runCatching {
+            supported = runCatching {
                 WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
             }.getOrDefault(false)
             cachedProxySupported = supported
 
             if (mode.isEnabled && supported) {
-                val port = proxy.start()
-                val config = buildProxyConfig(port)
+                activePort = proxy.start()
+                proxyOverrideFailed = false
+            } else {
+                proxy.stop()
+                proxyOverrideFailed = false
+            }
+            publishStatus(mode, supported)
+        }
+
+        if (!supported) return
+
+        if (mode.isEnabled && activePort > 0) {
+            val fullConfig = buildProxyConfig(activePort)
+            val minimalConfig = buildMinimalProxyConfig(activePort)
+            dispatchToMainIfNeeded {
+                val stillCurrent = synchronized(lock) { applyGeneration == gen }
+                if (!stillCurrent) return@dispatchToMainIfNeeded
+                applyProxyOverrideWithFallback(
+                    fullConfig = fullConfig,
+                    minimalConfig = minimalConfig,
+                    gen = gen,
+                    mode = mode,
+                    supported = supported
+                )
+            }
+        } else {
+            dispatchToMainIfNeeded {
+                val stillCurrent = synchronized(lock) { applyGeneration == gen }
+                if (!stillCurrent) return@dispatchToMainIfNeeded
                 runCatching {
-                    ProxyController.getInstance().setProxyOverride(
-                        config,
-                        directExecutor
-                    ) {
+                    ProxyController.getInstance().clearProxyOverride(directExecutor) {
                         publishStatus(mode, supported)
                     }
                 }
-            } else {
-                if (supported) {
-                    runCatching {
-                        ProxyController.getInstance().clearProxyOverride(directExecutor) {
-                            publishStatus(mode, supported)
-                        }
-                    }
-                }
-                proxy.stop()
             }
-            publishStatus(mode, supported)
         }
     }
 
@@ -111,18 +139,68 @@ class OrbitSiteUnblockManager(
     }
 
     fun shutdown() {
+        val supported: Boolean
         synchronized(lock) {
-            val supported = runCatching {
+            applyGeneration++
+            supported = runCatching {
                 WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
             }.getOrDefault(false)
             cachedProxySupported = supported
-            if (supported) {
+            proxy.stop()
+            proxyOverrideFailed = false
+            publishStatus(currentMode, supported)
+        }
+        if (supported) {
+            dispatchToMainIfNeeded {
                 runCatching {
                     ProxyController.getInstance().clearProxyOverride(directExecutor) {}
                 }
             }
-            proxy.stop()
-            publishStatus(currentMode, supported)
+        }
+    }
+
+    private fun applyProxyOverrideWithFallback(
+        fullConfig: ProxyConfig,
+        minimalConfig: ProxyConfig,
+        gen: Long,
+        mode: SiteUnblockMode,
+        supported: Boolean
+    ) {
+        val fullApplied = runCatching {
+            ProxyController.getInstance().setProxyOverride(fullConfig, directExecutor) {
+                if (synchronized(lock) { applyGeneration == gen }) {
+                    proxyOverrideFailed = false
+                    publishStatus(mode, supported)
+                }
+            }
+            true
+        }.getOrDefault(false)
+        if (fullApplied) return
+
+        val minimalApplied = runCatching {
+            ProxyController.getInstance().setProxyOverride(minimalConfig, directExecutor) {
+                if (synchronized(lock) { applyGeneration == gen }) {
+                    proxyOverrideFailed = false
+                    publishStatus(mode, supported)
+                }
+            }
+            true
+        }.getOrDefault(false)
+
+        if (!minimalApplied && synchronized(lock) { applyGeneration == gen }) {
+            proxyOverrideFailed = true
+            publishStatus(mode, supported)
+        }
+    }
+
+    private fun dispatchToMainIfNeeded(block: () -> Unit) {
+        val mainLooper = runCatching { Looper.getMainLooper() }.getOrNull()
+        val onMain = mainLooper != null && runCatching { mainLooper.isCurrentThread }.getOrDefault(true)
+        if (mainLooper == null || onMain) {
+            block()
+        } else {
+            val posted = mainHandler?.post(block) ?: false
+            if (!posted) block()
         }
     }
 
@@ -230,7 +308,7 @@ class OrbitSiteUnblockManager(
         _status.value = SiteUnblockStatus(
             mode = mode,
             isWebViewProxySupported = proxySupported,
-            isTunnelActive = proxy.isRunning && mode.isEnabled && proxySupported,
+            isTunnelActive = proxy.isRunning && mode.isEnabled && proxySupported && !proxyOverrideFailed,
             localPort = proxy.localPort,
             bypassedRequestsCount = proxy.bypassedRequestsCount,
             lastBypassedHost = proxy.lastBypassedHost,
@@ -253,6 +331,16 @@ class OrbitSiteUnblockManager(
                 .addBypassRule("fc00::/7")
                 .addBypassRule("fe80::/10")
                 .addBypassRule("*.local")
+                .build()
+        }
+
+        internal fun buildMinimalProxyConfig(port: Int): ProxyConfig {
+            return ProxyConfig.Builder()
+                .addProxyRule("127.0.0.1:$port")
+                .bypassSimpleHostnames()
+                .addBypassRule("localhost")
+                .addBypassRule("127.0.0.1")
+                .addBypassRule("[::1]")
                 .build()
         }
     }

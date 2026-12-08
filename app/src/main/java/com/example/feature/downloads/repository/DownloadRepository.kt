@@ -14,6 +14,7 @@ import com.example.core.datastore.BrowserPreferencesDataStore
 import com.example.core.network.NetworkClientFactory
 import com.example.core.worker.FileDownloadWorker
 import com.example.feature.downloads.engine.DownloadFolderHelper
+import com.example.feature.downloads.engine.DownloadUriHelper
 import com.example.feature.downloads.model.DownloadProbeResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -27,15 +28,19 @@ class DownloadRepository(
     private val workManager: WorkManager,
     private val preferencesDataStore: BrowserPreferencesDataStore
 ) {
-    private val probeClient by lazy { NetworkClientFactory.createDownloadOkHttpClient() }
+    private val probeClient get() = NetworkClientFactory.sharedProbeOkHttpClient
 
     val preferencesFlow: Flow<BrowserPreferences> = preferencesDataStore.preferencesFlow
 
     fun observeDownloads(): Flow<List<DownloadEntity>> = downloadDao.observeDownloads()
 
-    suspend fun probeRemoteFile(url: String, fallbackMime: String? = null): DownloadProbeResult =
+    suspend fun probeRemoteFile(
+        url: String,
+        fallbackMime: String? = null,
+        headers: Map<String, String> = emptyMap()
+    ): DownloadProbeResult =
         withContext(Dispatchers.IO) {
-            DownloadFolderHelper.probeRemoteFile(probeClient, url, fallbackMime)
+            DownloadFolderHelper.probeRemoteFile(probeClient, url, fallbackMime, headers)
         }
 
     suspend fun enqueueDownload(
@@ -46,27 +51,54 @@ class DownloadRepository(
         targetFolderUriOverride: String? = null,
         targetFolderLabelOverride: String? = null,
         wifiOnlyOverride: Boolean? = null,
-        isPrivateTab: Boolean = false
-    ): Long {
+        isPrivateTab: Boolean = false,
+        stagedFilePath: String? = null,
+        userAgent: String? = null,
+        refererUrl: String? = null,
+        cookieHeader: String? = null
+    ): Long = withContext(Dispatchers.IO) {
         val prefs = preferencesDataStore.preferencesFlow.first()
-        val rawName = suggestedFileName?.takeIf { it.isNotBlank() }
-            ?: Uri.parse(url).lastPathSegment?.takeIf { it.isNotBlank() }
-            ?: "orbit_file_${System.currentTimeMillis()}.bin"
-        val fileName = DownloadFolderHelper.sanitizeFileName(rawName)
+        val fileName = DownloadUriHelper.safeGuessFileName(
+            url = url,
+            contentDisposition = null,
+            mimeType = mimeType,
+            preferredName = suggestedFileName
+        )
         val chunks = (chunkCountOverride ?: prefs.downloadChunkCount).coerceIn(1, 8)
         val folderUri = targetFolderUriOverride ?: prefs.downloadFolderUri
         val folderLabel = targetFolderLabelOverride ?: prefs.downloadFolderLabel
         val wifiOnly = wifiOnlyOverride ?: prefs.downloadWifiOnly
 
+        var effectiveUrl = url.trim()
+        var effectiveStagedPath = stagedFilePath?.trim()?.takeIf { it.isNotBlank() }
+        var effectiveMime = mimeType?.substringBefore(';')?.trim()?.takeIf { it.isNotBlank() }
+        if (effectiveMime == null && DownloadUriHelper.isDataUrl(effectiveUrl)) {
+            effectiveMime = DownloadUriHelper.extractDataUriMimeType(effectiveUrl)
+        }
+
+        if (effectiveStagedPath == null && DownloadUriHelper.shouldPreStageDataUri(effectiveUrl)) {
+            val (stagedFile, decodedMime) = DownloadUriHelper.writeDataUriToTempStagingFile(
+                context = appContext,
+                dataUrl = effectiveUrl,
+                suggestedFileName = fileName
+            )
+            effectiveStagedPath = stagedFile.absolutePath
+            effectiveUrl = "${DownloadUriHelper.STAGED_DATA_URI_PREFIX}${stagedFile.name}"
+            if (effectiveMime == null) {
+                effectiveMime = decodedMime
+            }
+        }
+
+        val finalMime = effectiveMime ?: "application/octet-stream"
         val id = downloadDao.insert(
             DownloadEntity(
                 fileName = fileName,
-                url = url,
-                mimeType = mimeType?.substringBefore(';')?.trim()?.ifBlank { "application/octet-stream" }
-                    ?: "application/octet-stream",
+                url = effectiveUrl,
+                mimeType = finalMime,
                 chunkCount = chunks,
                 targetFolderUri = folderUri,
                 targetFolderLabel = folderLabel,
+                stagingPath = effectiveStagedPath.orEmpty(),
                 wifiOnly = wifiOnly,
                 status = DownloadStatus.QUEUED.name
             )
@@ -74,14 +106,18 @@ class DownloadRepository(
 
         enqueueWorkForDownload(
             id = id,
-            url = url,
+            url = effectiveUrl,
             fileName = fileName,
             chunks = chunks,
             targetFolderUri = folderUri,
             wifiOnly = wifiOnly,
-            isPrivateTab = isPrivateTab
+            isPrivateTab = isPrivateTab,
+            stagedFilePath = effectiveStagedPath,
+            userAgent = userAgent,
+            refererUrl = refererUrl,
+            cookieHeader = cookieHeader
         )
-        return id
+        id
     }
 
     suspend fun pauseDownload(entity: DownloadEntity) {
@@ -225,9 +261,20 @@ class DownloadRepository(
         chunks: Int,
         targetFolderUri: String,
         wifiOnly: Boolean,
-        isPrivateTab: Boolean = false
+        isPrivateTab: Boolean = false,
+        stagedFilePath: String? = null,
+        userAgent: String? = null,
+        refererUrl: String? = null,
+        cookieHeader: String? = null
     ) {
-        val networkType = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
+        val requiresNetwork = stagedFilePath.isNullOrBlank() &&
+            !DownloadUriHelper.isDataUrl(url) &&
+            !DownloadUriHelper.isStagedDownloadUrl(url)
+        val networkType = when {
+            !requiresNetwork -> NetworkType.NOT_REQUIRED
+            wifiOnly -> NetworkType.UNMETERED
+            else -> NetworkType.CONNECTED
+        }
         val request = OneTimeWorkRequestBuilder<FileDownloadWorker>()
             .setInputData(
                 FileDownloadWorker.buildInputData(
@@ -236,7 +283,11 @@ class DownloadRepository(
                     fileName = fileName,
                     chunkCount = chunks,
                     targetFolderUri = targetFolderUri,
-                    isPrivateTab = isPrivateTab
+                    isPrivateTab = isPrivateTab,
+                    stagedFilePath = stagedFilePath,
+                    userAgent = userAgent,
+                    refererUrl = refererUrl,
+                    cookieHeader = cookieHeader
                 )
             )
             .setConstraints(

@@ -74,10 +74,27 @@ object DownloadFolderHelper {
     fun probeRemoteFile(
         client: OkHttpClient,
         url: String,
-        fallbackMime: String? = null
+        fallbackMime: String? = null,
+        headers: Map<String, String> = emptyMap()
     ): DownloadProbeResult {
+        if (!DownloadUriHelper.isHttpUrl(url)) {
+            return DownloadProbeResult(
+                url = url,
+                mimeType = fallbackMime ?: if (DownloadUriHelper.isDataUrl(url)) {
+                    DownloadUriHelper.extractDataUriMimeType(url)
+                } else {
+                    "application/octet-stream"
+                },
+                probedSuccessfully = false
+            )
+        }
+
         val headAttempt = runCatching {
-            val request = Request.Builder().url(url).head().build()
+            val request = Request.Builder()
+                .url(url)
+                .applyDownloadHeaders(headers)
+                .head()
+                .build()
             client.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
                 val acceptRanges = resp.header("Accept-Ranges")
@@ -91,7 +108,7 @@ object DownloadFolderHelper {
                     ?: fallbackMime
                     ?: "application/octet-stream"
                 val guessedName = if (!disposition.isNullOrBlank()) {
-                    URLUtil.guessFileName(url, disposition, mime)
+                    DownloadUriHelper.safeGuessFileName(url, disposition, mime)
                 } else null
                 DownloadProbeResult(
                     url = url,
@@ -113,6 +130,7 @@ object DownloadFolderHelper {
         return runCatching {
             val request = Request.Builder()
                 .url(url)
+                .applyDownloadHeaders(headers)
                 .header("Range", "bytes=0-0")
                 .get()
                 .build()
@@ -135,7 +153,7 @@ object DownloadFolderHelper {
                     ?: "application/octet-stream"
                 val disposition = resp.header("Content-Disposition")
                 val guessedName = if (!disposition.isNullOrBlank()) {
-                    URLUtil.guessFileName(url, disposition, mime)
+                    DownloadUriHelper.safeGuessFileName(url, disposition, mime)
                 } else headAttempt?.suggestedFileName
 
                 DownloadProbeResult(
@@ -155,6 +173,16 @@ object DownloadFolderHelper {
                 probedSuccessfully = false
             )
         }
+    }
+
+    private fun Request.Builder.applyDownloadHeaders(headers: Map<String, String>): Request.Builder {
+        headers.forEach { (name, value) ->
+            val trimmedValue = value.trim()
+            if (name.isNotBlank() && trimmedValue.isNotEmpty()) {
+                runCatching { header(name, trimmedValue) }
+            }
+        }
+        return this
     }
 
     fun publishStagedFileToDestination(

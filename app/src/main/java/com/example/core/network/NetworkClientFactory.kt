@@ -54,6 +54,16 @@ object NetworkClientFactory {
         return builder.build()
     }
 
+    val sharedDownloadOkHttpClient: OkHttpClient by lazy { createDownloadOkHttpClient() }
+
+    val sharedProbeOkHttpClient: OkHttpClient by lazy {
+        sharedDownloadOkHttpClient.newBuilder()
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .writeTimeout(6, TimeUnit.SECONDS)
+            .build()
+    }
+
     fun createDownloadOkHttpClient(): OkHttpClient {
         val dispatcher = Dispatcher().apply {
             maxRequests = 32
