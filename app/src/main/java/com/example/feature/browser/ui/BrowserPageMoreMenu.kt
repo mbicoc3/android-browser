@@ -271,6 +271,16 @@ fun BrowserPageMoreMenu(
         OrbitPopupMenuDivider()
 
         OrbitPopupMenuItem(
+            text = stringResource(R.string.more_menu_extensions),
+            icon = Icons.Rounded.Extension,
+            onClick = {
+                onDismiss()
+                callbacks.onOpenExtensions()
+            },
+            modifier = Modifier.testTag("more_menu_extensions")
+        )
+
+        OrbitPopupMenuItem(
             text = if (!activeSandboxName.isNullOrBlank()) {
                 stringResource(R.string.more_menu_sandbox_active, activeSandboxName)
             } else {
@@ -284,16 +294,6 @@ fun BrowserPageMoreMenu(
                 callbacks.onOpenSandboxPicker()
             },
             modifier = Modifier.testTag("more_menu_sandbox")
-        )
-
-        OrbitPopupMenuItem(
-            text = stringResource(R.string.more_menu_extensions),
-            icon = Icons.Rounded.Extension,
-            onClick = {
-                onDismiss()
-                callbacks.onOpenExtensions()
-            },
-            modifier = Modifier.testTag("more_menu_extensions")
         )
 
         OrbitPopupMenuItem(

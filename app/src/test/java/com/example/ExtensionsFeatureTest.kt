@@ -365,6 +365,10 @@ class ExtensionsFeatureTest {
         }
 
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("menu_quick_extensions_button").assertIsDisplayed().performClick()
+        assertEquals("extensions", clickedModuleId)
+
+        clickedModuleId = null
         composeRule.onNodeWithTag("sheet_tool_extensions").assertIsDisplayed().performClick()
         assertEquals("extensions", clickedModuleId)
     }

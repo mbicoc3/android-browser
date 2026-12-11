@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,6 +71,9 @@ fun ToolsMenuSheet(
     onOpenExtensionPopup: (String) -> Unit = {}
 ) {
     val modules = remember { BrowserToolRegistry.getQuickSheetTools() }
+    val extensionsModule = remember(modules) {
+        modules.firstOrNull { it.id == "extensions" }
+    }
     val toolPages = remember(modules) {
         if (modules.size <= 8) {
             listOf(modules)
@@ -152,20 +157,60 @@ fun ToolsMenuSheet(
             )
         }
 
-        OrbitCompactSwitchTile(
-            label = if (siteUnblockMode.isEnabled) {
-                stringResource(R.string.menu_site_unblock_active, siteUnblockMode.shortLabel)
-            } else {
-                stringResource(R.string.menu_site_unblock_label)
-            },
-            icon = Icons.Rounded.Public,
-            checked = siteUnblockMode.isEnabled,
-            enabled = true,
-            activeTint = OrbitEmerald,
-            testTag = "menu_toggle_site_unblock",
-            onCheckedChange = onToggleSiteUnblock,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OrbitCompactSwitchTile(
+                label = if (siteUnblockMode.isEnabled) {
+                    stringResource(R.string.menu_site_unblock_active, siteUnblockMode.shortLabel)
+                } else {
+                    stringResource(R.string.menu_site_unblock_label)
+                },
+                icon = Icons.Rounded.Public,
+                checked = siteUnblockMode.isEnabled,
+                enabled = true,
+                activeTint = OrbitEmerald,
+                testTag = "menu_toggle_site_unblock",
+                onCheckedChange = onToggleSiteUnblock,
+                modifier = Modifier.weight(1.48f)
+            )
+            extensionsModule?.let { extMod ->
+                OrbitSheetPanel(
+                    onClick = {
+                        onDismiss()
+                        onModuleClick(extMod)
+                    },
+                    modifier = Modifier
+                        .weight(0.92f)
+                        .testTag("menu_quick_extensions_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Extension,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.extensions_title),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
 
         if (activePopupExtensions.isNotEmpty()) {
             Row(
