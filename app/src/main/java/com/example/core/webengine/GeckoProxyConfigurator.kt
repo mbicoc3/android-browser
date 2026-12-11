@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import com.example.core.datastore.SiteUnblockMode
 import com.example.core.network.SiteUnblockStatus
+import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoPreferenceController
 
 /**
@@ -122,6 +123,7 @@ object GeckoProxyConfigurator {
         }
     }
 
+    @androidx.annotation.OptIn(ExperimentalGeckoViewApi::class)
     private fun applyDesiredOnMainThread(force: Boolean) {
         val targetConfig: GeckoProxyConfig = synchronized(stateLock) {
             pendingMainDispatch = false
@@ -155,6 +157,7 @@ object GeckoProxyConfigurator {
         }
     }
 
+    @androidx.annotation.OptIn(ExperimentalGeckoViewApi::class)
     internal fun buildSetPreferences(
         config: GeckoProxyConfig
     ): List<GeckoPreferenceController.SetGeckoPreference<*>> {
