@@ -1,10 +1,5 @@
 package com.example.core.network
 
-import android.os.Handler
-import android.os.Looper
-import androidx.webkit.ProxyConfig
-import androidx.webkit.ProxyController
-import androidx.webkit.WebViewFeature
 import com.example.core.datastore.SiteUnblockMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,7 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.util.concurrent.Executor
+import java.util.concurrent.CopyOnWriteArrayList
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLParameters
 import javax.net.ssl.SSLSocket
@@ -20,12 +15,13 @@ import javax.net.ssl.SSLSocketFactory
 
 data class SiteUnblockStatus(
     val mode: SiteUnblockMode = SiteUnblockMode.DOH_AND_DPI,
-    val isWebViewProxySupported: Boolean = false,
+    val isWebViewProxySupported: Boolean = true,
     val isTunnelActive: Boolean = false,
     val localPort: Int = -1,
     val bypassedRequestsCount: Long = 0L,
     val lastBypassedHost: String? = null,
-    val dohProvider: DohProvider = DohProvider.CLOUDFLARE
+    val dohProvider: DohProvider = DohProvider.CLOUDFLARE,
+    val isGeckoProxyActive: Boolean = false
 )
 
 data class UnblockDiagnosticReport(
@@ -37,24 +33,26 @@ data class UnblockDiagnosticReport(
 )
 
 /**
- * Coordinates [OrbitLocalUnblockProxy] with Chromium WebView via
- * `androidx.webkit.ProxyController` (`WebViewFeature.PROXY_OVERRIDE`).
+ * Coordinates [OrbitDohDns] + [OrbitLocalUnblockProxy] telemetry & anti-DPI diagnostics.
+ * Under Mozilla GeckoView:
+ * - DoH (TRR) is enforced by [com.example.core.webengine.GeckoRuntimeManager]
+ * - In [SiteUnblockMode.DOH_AND_DPI], GeckoView HTTP/HTTPS traffic also routes through
+ *   [OrbitLocalUnblockProxy] (`127.0.0.1:<port>`) via [com.example.core.webengine.GeckoProxyConfigurator]
+ * - OkHttp network calls (Favicons, Downloads, Diagnostics) use [OrbitDohDns] and [OrbitLocalUnblockProxy].
  */
 class OrbitSiteUnblockManager(
     private val dohDns: OrbitDohDns
 ) {
     private val proxy = OrbitLocalUnblockProxy(dohDns).apply {
-        onBypassRecorded = { publishCurrentStatus() }
+        onBypassRecorded = { publishStatus(currentMode) }
     }
     private val lock = Any()
-    private val directExecutor = Executor { runnable -> runnable.run() }
-    private val mainHandler: Handler? by lazy {
-        runCatching { Looper.getMainLooper()?.let(::Handler) }.getOrNull()
-    }
+    private val proxyStateListeners = CopyOnWriteArrayList<(SiteUnblockStatus) -> Unit>()
 
     private val _status = MutableStateFlow(
         SiteUnblockStatus(
             mode = SiteUnblockMode.DOH_AND_DPI,
+            isWebViewProxySupported = true,
             dohProvider = dohDns.currentProvider
         )
     )
@@ -64,143 +62,56 @@ class OrbitSiteUnblockManager(
     private var currentMode: SiteUnblockMode = SiteUnblockMode.DOH_AND_DPI
 
     @Volatile
-    private var cachedProxySupported: Boolean? = null
+    private var hasExplicitModeApplied: Boolean = false
 
-    @Volatile
-    private var proxyOverrideFailed: Boolean = false
+    fun addProxyStateListener(listener: (SiteUnblockStatus) -> Unit): () -> Unit {
+        proxyStateListeners.add(listener)
+        listener(_status.value)
+        return { proxyStateListeners.remove(listener) }
+    }
 
-    private var applyGeneration: Long = 0L
+    fun applyModeIfUnset(mode: SiteUnblockMode) {
+        val snapshot = synchronized(lock) {
+            if (hasExplicitModeApplied) null
+            else applyModeLocked(mode)
+        }
+        snapshot?.let(::notifyProxyStateListeners)
+    }
 
     fun applyMode(mode: SiteUnblockMode) {
-        val gen: Long
-        val supported: Boolean
-        var activePort = -1
-        synchronized(lock) {
-            gen = ++applyGeneration
-            currentMode = mode
-            proxy.mode = mode
-            supported = runCatching {
-                WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
-            }.getOrDefault(false)
-            cachedProxySupported = supported
-
-            if (mode.isEnabled && supported) {
-                activePort = proxy.start()
-                proxyOverrideFailed = false
-            } else {
-                proxy.stop()
-                proxyOverrideFailed = false
-            }
-            publishStatus(mode, supported)
+        val snapshot = synchronized(lock) {
+            applyModeLocked(mode)
         }
-
-        if (!supported) return
-
-        if (mode.isEnabled && activePort > 0) {
-            val fullConfig = buildProxyConfig(activePort)
-            val minimalConfig = buildMinimalProxyConfig(activePort)
-            dispatchToMainIfNeeded {
-                val stillCurrent = synchronized(lock) { applyGeneration == gen }
-                if (!stillCurrent) return@dispatchToMainIfNeeded
-                applyProxyOverrideWithFallback(
-                    fullConfig = fullConfig,
-                    minimalConfig = minimalConfig,
-                    gen = gen,
-                    mode = mode,
-                    supported = supported
-                )
-            }
-        } else {
-            dispatchToMainIfNeeded {
-                val stillCurrent = synchronized(lock) { applyGeneration == gen }
-                if (!stillCurrent) return@dispatchToMainIfNeeded
-                runCatching {
-                    ProxyController.getInstance().clearProxyOverride(directExecutor) {
-                        publishStatus(mode, supported)
-                    }
-                }
-            }
-        }
+        notifyProxyStateListeners(snapshot)
     }
 
     fun refreshStats() {
-        val supported = runCatching {
-            WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
-        }.getOrDefault(false)
-        cachedProxySupported = supported
-        publishStatus(currentMode, supported)
-    }
-
-    private fun publishCurrentStatus() {
-        val supported = cachedProxySupported ?: runCatching {
-            WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
-        }.getOrDefault(false).also { cachedProxySupported = it }
-        publishStatus(currentMode, supported)
+        publishStatus(currentMode)
     }
 
     fun shutdown() {
-        val supported: Boolean
-        synchronized(lock) {
-            applyGeneration++
-            supported = runCatching {
-                WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
-            }.getOrDefault(false)
-            cachedProxySupported = supported
+        val snapshot = synchronized(lock) {
             proxy.stop()
-            proxyOverrideFailed = false
-            publishStatus(currentMode, supported)
+            publishStatus(currentMode)
         }
-        if (supported) {
-            dispatchToMainIfNeeded {
-                runCatching {
-                    ProxyController.getInstance().clearProxyOverride(directExecutor) {}
-                }
-            }
-        }
+        notifyProxyStateListeners(snapshot)
     }
 
-    private fun applyProxyOverrideWithFallback(
-        fullConfig: ProxyConfig,
-        minimalConfig: ProxyConfig,
-        gen: Long,
-        mode: SiteUnblockMode,
-        supported: Boolean
-    ) {
-        val fullApplied = runCatching {
-            ProxyController.getInstance().setProxyOverride(fullConfig, directExecutor) {
-                if (synchronized(lock) { applyGeneration == gen }) {
-                    proxyOverrideFailed = false
-                    publishStatus(mode, supported)
-                }
-            }
-            true
-        }.getOrDefault(false)
-        if (fullApplied) return
-
-        val minimalApplied = runCatching {
-            ProxyController.getInstance().setProxyOverride(minimalConfig, directExecutor) {
-                if (synchronized(lock) { applyGeneration == gen }) {
-                    proxyOverrideFailed = false
-                    publishStatus(mode, supported)
-                }
-            }
-            true
-        }.getOrDefault(false)
-
-        if (!minimalApplied && synchronized(lock) { applyGeneration == gen }) {
-            proxyOverrideFailed = true
-            publishStatus(mode, supported)
-        }
-    }
-
-    private fun dispatchToMainIfNeeded(block: () -> Unit) {
-        val mainLooper = runCatching { Looper.getMainLooper() }.getOrNull()
-        val onMain = mainLooper != null && runCatching { mainLooper.isCurrentThread }.getOrDefault(true)
-        if (mainLooper == null || onMain) {
-            block()
+    private fun applyModeLocked(mode: SiteUnblockMode): SiteUnblockStatus {
+        hasExplicitModeApplied = true
+        currentMode = mode
+        proxy.mode = mode
+        if (mode.isEnabled) {
+            proxy.start()
         } else {
-            val posted = mainHandler?.post(block) ?: false
-            if (!posted) block()
+            proxy.stop()
+        }
+        return publishStatus(mode)
+    }
+
+    private fun notifyProxyStateListeners(snapshot: SiteUnblockStatus) {
+        proxyStateListeners.forEach { listener ->
+            runCatching { listener(snapshot) }
         }
     }
 
@@ -304,44 +215,23 @@ class OrbitSiteUnblockManager(
         return String(buf.toByteArray(), Charsets.ISO_8859_1)
     }
 
-    private fun publishStatus(mode: SiteUnblockMode, proxySupported: Boolean) {
-        _status.value = SiteUnblockStatus(
+    private fun publishStatus(mode: SiteUnblockMode): SiteUnblockStatus {
+        val tunnelActive = proxy.isRunning && mode.isEnabled
+        val activePort = proxy.localPort
+        val geckoProxyActive = mode == SiteUnblockMode.DOH_AND_DPI &&
+            tunnelActive &&
+            activePort in 1..65535
+        val next = SiteUnblockStatus(
             mode = mode,
-            isWebViewProxySupported = proxySupported,
-            isTunnelActive = proxy.isRunning && mode.isEnabled && proxySupported && !proxyOverrideFailed,
-            localPort = proxy.localPort,
+            isWebViewProxySupported = true,
+            isTunnelActive = tunnelActive,
+            localPort = activePort,
             bypassedRequestsCount = proxy.bypassedRequestsCount,
             lastBypassedHost = proxy.lastBypassedHost,
-            dohProvider = dohDns.currentProvider
+            dohProvider = dohDns.currentProvider,
+            isGeckoProxyActive = geckoProxyActive
         )
-    }
-
-    companion object {
-        internal fun buildProxyConfig(port: Int): ProxyConfig {
-            return ProxyConfig.Builder()
-                .addProxyRule("127.0.0.1:$port")
-                .bypassSimpleHostnames()
-                .addBypassRule("localhost")
-                .addBypassRule("127.0.0.1")
-                .addBypassRule("[::1]")
-                .addBypassRule("10.0.0.0/8")
-                .addBypassRule("172.16.0.0/12")
-                .addBypassRule("192.168.0.0/16")
-                .addBypassRule("169.254.0.0/16")
-                .addBypassRule("fc00::/7")
-                .addBypassRule("fe80::/10")
-                .addBypassRule("*.local")
-                .build()
-        }
-
-        internal fun buildMinimalProxyConfig(port: Int): ProxyConfig {
-            return ProxyConfig.Builder()
-                .addProxyRule("127.0.0.1:$port")
-                .bypassSimpleHostnames()
-                .addBypassRule("localhost")
-                .addBypassRule("127.0.0.1")
-                .addBypassRule("[::1]")
-                .build()
-        }
+        _status.value = next
+        return next
     }
 }

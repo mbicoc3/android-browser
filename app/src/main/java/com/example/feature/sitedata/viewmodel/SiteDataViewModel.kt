@@ -3,7 +3,7 @@ package com.example.feature.sitedata.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.common.UrlUtils
-import com.example.feature.browser.webview.OrbitWebViewPool
+import com.example.core.webengine.OrbitSessionPool
 import com.example.feature.sitedata.model.GlobalClearSelection
 import com.example.feature.sitedata.model.GlobalStorageMetrics
 import com.example.feature.sitedata.model.SiteDataCategory
@@ -37,7 +37,7 @@ data class SiteDataUiState(
 
 class SiteDataViewModel(
     private val repository: SiteDataRepository,
-    private val webViewPool: OrbitWebViewPool,
+    private val sessionPool: OrbitSessionPool,
     initialOrigin: String?
 ) : ViewModel() {
 
@@ -108,7 +108,7 @@ class SiteDataViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncing = true) }
             runCatching {
-                repository.syncAllSiteTelemetry(webViewPool)
+                repository.syncAllSiteTelemetry(sessionPool)
             }.onSuccess { (metrics, openMap) ->
                 openTabsByOriginFlow.value = openMap
                 _uiState.update { it.copy(metrics = metrics, isSyncing = false) }
@@ -176,7 +176,7 @@ class SiteDataViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isClearing = true) }
             runCatching {
-                repository.clearGlobalSelection(selection, webViewPool)
+                repository.clearGlobalSelection(selection, sessionPool)
             }.onSuccess { (metrics, openMap) ->
                 openTabsByOriginFlow.value = openMap
                 _uiState.update {
@@ -208,7 +208,7 @@ class SiteDataViewModel(
                 )
             }
             runCatching {
-                repository.inspectSiteDetailed(normalized, webViewPool)
+                repository.inspectSiteDetailed(normalized, sessionPool)
             }.onSuccess { inspection ->
                 _uiState.update {
                     it.copy(
@@ -247,7 +247,7 @@ class SiteDataViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isClearing = true) }
             runCatching {
-                repository.clearSiteCategory(origin, category, specificItemKey, webViewPool)
+                repository.clearSiteCategory(origin, category, specificItemKey, sessionPool)
             }.onSuccess { updatedInspection ->
                 val label = if (specificItemKey != null) {
                     "Removed '${specificItemKey}' from ${category.shortLabel}"
@@ -277,7 +277,7 @@ class SiteDataViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isClearing = true) }
             runCatching {
-                repository.clearAllForSite(origin, webViewPool)
+                repository.clearAllForSite(origin, sessionPool)
             }.onSuccess {
                 val host = UrlUtils.extractHost(origin)
                 if (returnToListAfter) {
@@ -317,7 +317,7 @@ class SiteDataViewModel(
     private fun refreshOverviewSilently() {
         viewModelScope.launch {
             runCatching {
-                repository.syncAllSiteTelemetry(webViewPool)
+                repository.syncAllSiteTelemetry(sessionPool)
             }.onSuccess { (metrics, openMap) ->
                 openTabsByOriginFlow.value = openMap
                 _uiState.update { it.copy(metrics = metrics) }

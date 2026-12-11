@@ -103,7 +103,7 @@
     <string name="settings_title">Settings</string>
     <string name="settings_search_engine">Default Search Engine</string>
     <string name="settings_privacy">Privacy &amp; Shield</string>
-    <string name="settings_engine">WebView Engine &amp; Display</string>
+    <string name="settings_engine">GeckoView Engine &amp; Display</string>
     <string name="settings_maintenance">Storage &amp; Background Tasks</string>
     <string name="settings_run_cleanup">Run Cache Cleanup Now</string>
 
@@ -418,6 +418,8 @@
     <string name="unblock_section_subtitle">Bypass ISP DNS blocks &amp; DPI filters on-device using encrypted DoH + TLS SNI splitting</string>
     <string name="unblock_test_action">Test Unblock Engine</string>
     <string name="unblock_status_bypassed">%1$d requests tunneled · %2$s</string>
+    <string name="unblock_status_gecko_proxy_bypassed">GeckoView 127.0.0.1:%1$d · %2$d tunneled · %3$s</string>
+    <string name="unblock_status_gecko_proxy_ready">GeckoView proxy 127.0.0.1:%1$d active · Anti-DPI SNI splitting</string>
     <string name="unblock_status_ready">Ready · Local DoH + Anti-DPI tunnel active</string>
     <string name="unblock_status_off">Off · Standard ISP network active</string>
     <string name="menu_site_unblock_label">Site Unblock (No VPN)</string>
@@ -426,4 +428,25 @@
     <string name="unblock_banner_subtitle">Try Orbit free DoH + Anti-DPI bypass to load %1$s</string>
     <string name="unblock_banner_action_enable">Unblock &amp; Retry</string>
     <string name="unblock_banner_action_rotate">Switch DNS &amp; Retry</string>
+
+    <!-- WebExtensions (GeckoView) -->
+    <string name="extensions_title">Extensions</string>
+    <string name="extensions_subtitle">Firefox &amp; local .xpi add-ons</string>
+    <string name="extensions_browse_amo">Browse Add-ons (AMO)</string>
+    <string name="extensions_install_xpi">Install .xpi</string>
+    <string name="extensions_empty_title">No extensions installed</string>
+    <string name="extensions_empty_subtitle">Install add-ons directly from Mozilla Add-ons (AMO) or pick a local .xpi file.</string>
+    <string name="extensions_private_toggle">Allow in Private Tabs</string>
+    <string name="extensions_open_popup">Open Popup</string>
+    <string name="extensions_open_options">Options</string>
+    <string name="extensions_remove_title">Remove Extension?</string>
+    <string name="extensions_remove_message">Remove %1$s and clear its extension data from Orbit?</string>
+    <string name="extensions_prompt_title">Install Extension?</string>
+    <string name="extensions_prompt_update_title">Update Extension?</string>
+    <string name="extensions_prompt_permissions">Requested permissions</string>
+    <string name="extensions_prompt_origins">Site access</string>
+    <string name="extensions_prompt_no_special_perms">No extra permissions requested.</string>
+    <string name="more_menu_extensions">Extensions</string>
+    <string name="settings_manage_extensions">Manage Extensions (AMO &amp; .xpi)</string>
+    <string name="extensions_prompt_allow">Add Extension</string>
 </resources>

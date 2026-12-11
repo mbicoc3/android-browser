@@ -1,6 +1,7 @@
 package com.example.core.registry
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.DesktopWindows
@@ -76,14 +77,6 @@ object BrowserToolRegistry {
             category = ToolCategory.NAVIGATION
         ),
         BrowserFeatureModule(
-            id = "tabs",
-            title = "Tabs",
-            subtitle = "Manage standard & private tabs",
-            route = BrowserRoutes.TABS,
-            icon = Icons.Rounded.Tab,
-            category = ToolCategory.NAVIGATION
-        ),
-        BrowserFeatureModule(
             id = "session_snapshots",
             title = "Snapshots",
             subtitle = "",
@@ -99,6 +92,23 @@ object BrowserToolRegistry {
             icon = Icons.Rounded.Shield,
             category = ToolCategory.PRIVACY,
             badgeText = "ABP"
+        ),
+        BrowserFeatureModule(
+            id = "extensions",
+            title = "Extensions",
+            subtitle = "Firefox & local .xpi add-ons",
+            route = BrowserRoutes.EXTENSIONS,
+            icon = Icons.Rounded.Extension,
+            category = ToolCategory.UTILITIES,
+            badgeText = "XPI"
+        ),
+        BrowserFeatureModule(
+            id = "tabs",
+            title = "Tabs",
+            subtitle = "Manage standard & private tabs",
+            route = BrowserRoutes.TABS,
+            icon = Icons.Rounded.Tab,
+            category = ToolCategory.NAVIGATION
         ),
         BrowserFeatureModule(
             id = "site_unblock",
@@ -194,7 +204,7 @@ object BrowserToolRegistry {
             title = "All Modules",
             subtitle = "Browse registered Orbit tools",
             route = BrowserRoutes.TOOLS_HUB,
-            icon = Icons.Rounded.Extension,
+            icon = Icons.Rounded.Apps,
             category = ToolCategory.UTILITIES
         )
     )

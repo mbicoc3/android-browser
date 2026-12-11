@@ -14,10 +14,10 @@ android {
 
   defaultConfig {
     applicationId = "com.mirazkbr.orbitbrowser"
-    minSdk = 24
+    minSdk = 26
     targetSdk = 36
-    versionCode = 21
-    versionName = "0.5.3-beta"
+    versionCode = 22
+    versionName = "0.6.0-beta"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -40,6 +40,11 @@ android {
     }
   }
 
+  val isReleaseOrSplitBuild = gradle.startParameter.taskNames.any {
+    it.contains("assembleRelease", ignoreCase = true) ||
+      it.contains("packageRelease", ignoreCase = true)
+  }
+
   buildTypes {
     release {
       isCrunchPngs = false
@@ -54,11 +59,24 @@ android {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
+      if (!isReleaseOrSplitBuild) {
+        ndk {
+          abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+      }
     }
   }
   compileOptions {
-    sourceCompatibility = JavaVersion.VERSION_11
-    targetCompatibility = JavaVersion.VERSION_11
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+  splits {
+    abi {
+      isEnable = isReleaseOrSplitBuild
+      reset()
+      include("arm64-v8a", "armeabi-v7a")
+      isUniversalApk = false
+    }
   }
   buildFeatures {
     compose = true
@@ -142,7 +160,8 @@ dependencies {
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
   implementation(libs.androidx.biometric)
-  implementation(libs.androidx.webkit)
+  implementation(libs.mozilla.geckoview.omni)
+  // implementation(libs.androidx.webkit)
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.bouncycastle.prov)
   implementation(libs.coil.compose)
@@ -166,6 +185,7 @@ dependencies {
   implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
+  testImplementation(platform(libs.androidx.compose.bom))
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)

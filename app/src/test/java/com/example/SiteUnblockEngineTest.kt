@@ -1,6 +1,5 @@
 package com.example
 
-import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,12 +20,14 @@ import com.example.core.network.PrivateDnsStatus
 import com.example.core.network.SiteUnblockStatus
 import com.example.core.registry.BrowserToolRegistry
 import com.example.core.ui.theme.OrbitBrowserTheme
+import com.example.core.webengine.GeckoRuntimeManager
 import com.example.feature.browser.model.BlockedSiteHint
 import com.example.feature.browser.ui.BlockedSiteRecoveryBanner
 import com.example.feature.browser.ui.ToolsMenuSheet
-import com.example.feature.browser.webview.WebViewRequestHelper
 import com.example.feature.settings.ui.DnsPrivacySection
 import com.example.feature.settings.viewmodel.DohTestState
+import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.WebRequestError
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -473,10 +474,17 @@ class SiteUnblockEngineTest {
 
         val module = BrowserToolRegistry.getAllModules().firstOrNull { it.id == "site_unblock" }
         assertNotNull(module)
-        assertTrue(WebViewRequestHelper.isLikelyBlockedNetworkError(WebViewClient.ERROR_HOST_LOOKUP))
-        assertTrue(WebViewRequestHelper.isLikelyBlockedNetworkError(WebViewClient.ERROR_FAILED_SSL_HANDSHAKE))
-        assertTrue(WebViewRequestHelper.isLikelyBlockedNetworkError(WebViewClient.ERROR_UNKNOWN))
-        assertFalse(WebViewRequestHelper.isLikelyBlockedNetworkError(WebViewClient.ERROR_FILE_NOT_FOUND))
+        val (trrModeOn, trrUriOn) = GeckoRuntimeManager.resolveTrrConfig(
+            BrowserPreferences(siteUnblockMode = SiteUnblockMode.DOH_AND_DPI, dohProvider = DohProvider.CLOUDFLARE)
+        )
+        assertEquals(GeckoRuntimeSettings.TRR_MODE_FIRST, trrModeOn)
+        assertTrue(trrUriOn.startsWith("https://"))
+
+        val (trrModeOff, trrUriOff) = GeckoRuntimeManager.resolveTrrConfig(
+            BrowserPreferences(siteUnblockMode = SiteUnblockMode.OFF, dohProvider = DohProvider.CLOUDFLARE)
+        )
+        assertEquals(GeckoRuntimeSettings.TRR_MODE_OFF, trrModeOff)
+        assertEquals("", trrUriOff)
     }
 
     @Test
@@ -529,7 +537,7 @@ class SiteUnblockEngineTest {
                     hint = BlockedSiteHint(
                         tabId = "tab-1",
                         url = "https://blocked.example.com/feed",
-                        errorCode = WebViewClient.ERROR_HOST_LOOKUP,
+                        errorCode = WebRequestError.ERROR_UNKNOWN_HOST,
                         description = "ERR_NAME_NOT_RESOLVED"
                     ),
                     isFullUnblockActive = false,

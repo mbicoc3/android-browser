@@ -3,18 +3,6 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# WebView @JavascriptInterface bridges
--keepclassmembers class * {
-    @android.webkit.JavascriptInterface <methods>;
-}
--keepattributes JavascriptInterface
--keep class com.example.feature.sitedata.engine.OrbitSiteDataBridge$JsReceiver {
-    public <methods>;
-}
--keep class com.example.feature.passwords.autofill.WebFormInspector$JsBridge {
-    public <methods>;
-}
-
 # JNI native adblock-rust bridge
 -keepclasseswithmembernames,includedescriptorclasses class com.example.feature.shield.engine.NativeAdblockBridge {
     native <methods>;

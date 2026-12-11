@@ -13,8 +13,8 @@ import org.junit.Test
 class OfflinePageUtilsTest {
 
     @Test
-    fun `isOfflineArchiveUrl identifies saved mht paths only`() {
-        val archive = "file:///storage/emulated/0/Android/data/com.example/files/Documents/orbit_offline_pages/news_1234.mht"
+    fun `isOfflineArchiveUrl identifies saved pdf paths only`() {
+        val archive = "file:///storage/emulated/0/Android/data/com.example/files/Documents/orbit_offline_pages/news_1234.pdf"
         assertTrue(UrlUtils.isOfflineArchiveUrl(archive))
         assertEquals("Offline Page", UrlUtils.extractHost(archive))
 
@@ -24,14 +24,14 @@ class OfflinePageUtilsTest {
     }
 
     @Test
-    fun `buildArchiveFileName sanitizes title and produces mht extension`() {
+    fun `buildArchiveFileName sanitizes title and produces pdf extension`() {
         val fileName = OfflinePagesRepository.buildArchiveFileName(
             title = "Orbit Browser: Release Notes! (2026)",
             url = "https://example.com/orbit/notes",
             timestampMs = 1_700_000_000_000L
         )
         assertTrue(fileName.startsWith("orbit_browser_release_notes_2026_"))
-        assertTrue(fileName.endsWith("_1700000000000.mht"))
+        assertTrue(fileName.endsWith("_1700000000000.pdf"))
         assertFalse(fileName.contains(" "))
         assertFalse(fileName.contains("/"))
     }

@@ -12,8 +12,9 @@ import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.BrowserUiState
 import com.example.feature.browser.model.TabGroupModel
 import com.example.feature.browser.model.WebCommand
+import com.example.core.webengine.EngineDownloadRequest
+import com.example.core.webengine.EngineSessionCallbacks
 import com.example.feature.browser.repository.BrowserRepository
-import com.example.feature.browser.webview.WebViewCallbacks
 import com.example.feature.sandbox.model.SandboxModel
 import com.example.feature.sandbox.repository.SandboxRepository
 import com.example.feature.snapshots.model.SessionSnapshotModel
@@ -42,7 +43,7 @@ class BrowserViewModel(
     private val repository: BrowserRepository,
     private val sandboxRepository: SandboxRepository? = null,
     private val siteUnblockManager: OrbitSiteUnblockManager? = null
-) : ViewModel(), WebViewCallbacks {
+) : ViewModel(), EngineSessionCallbacks {
 
     private val _uiState = MutableStateFlow(BrowserUiState())
     val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
@@ -1318,7 +1319,7 @@ class BrowserViewModel(
     override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) =
         callbackHandler.onDownloadRequested(url, contentDisposition, mimeType)
 
-    override fun onDownloadRequested(request: com.example.feature.browser.webview.WebDownloadRequest) =
+    override fun onDownloadRequested(request: EngineDownloadRequest) =
         callbackHandler.onDownloadRequested(request)
 
     override fun onDownloadStartedClearLoading(tabId: String) =

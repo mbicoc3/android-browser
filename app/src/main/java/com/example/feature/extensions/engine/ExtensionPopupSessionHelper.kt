@@ -1,0 +1,232 @@
+package com.example.feature.extensions.engine
+
+import android.content.Context
+import android.net.Uri
+import android.os.Handler
+import com.example.core.common.UrlUtils
+import com.example.feature.extensions.model.ExtensionPermissionPromptUi
+import com.example.feature.extensions.model.InstalledExtensionUi
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.WebExtension
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
+
+internal object ExtensionPopupNavigationHelper {
+
+    fun isPopupExternalWebUrl(rawUrl: String?): Boolean {
+        val trimmed = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val scheme = runCatching { Uri.parse(trimmed).scheme?.lowercase() }.getOrNull().orEmpty()
+        return scheme == "http" || scheme == "https"
+    }
+
+    fun shouldOpenNavigationInBrowserTab(rawUrl: String?, target: Int): Boolean {
+        val trimmed = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        if (isPopupExternalWebUrl(trimmed)) return true
+        return target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW &&
+            !trimmed.startsWith("moz-extension:", ignoreCase = true) &&
+            !trimmed.startsWith("about:", ignoreCase = true)
+    }
+
+    fun pruneStaleXpiTempFiles(cacheDir: File, nowMs: Long = System.currentTimeMillis()) {
+        val dir = File(cacheDir, XPI_CACHE_DIR)
+        if (!dir.exists() || !dir.isDirectory) return
+        val cutoff = nowMs - STALE_XPI_AGE_MS
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.endsWith(".xpi") && file.lastModified() < cutoff) {
+                runCatching { file.delete() }
+            }
+        }
+    }
+
+    fun copyContentUriToTempXpi(
+        context: Context,
+        uri: Uri,
+        maxBytes: Long = DEFAULT_MAX_XPI_BYTES
+    ): Result<File> {
+        val dir = File(context.cacheDir, XPI_CACHE_DIR).apply { mkdirs() }
+        val tempFile = File(dir, "orbit_ext_${UUID.randomUUID()}.xpi")
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(tempFile).use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > maxBytes) {
+                            error("Extension archive exceeds 100 MB limit")
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                }
+            } ?: error("Cannot read selected .xpi file")
+            tempFile
+        }.onFailure {
+            runCatching { tempFile.delete() }
+        }
+    }
+
+    private const val XPI_CACHE_DIR = "xpi_installs"
+    private const val STALE_XPI_AGE_MS = 60L * 60L * 1000L
+    private const val DEFAULT_MAX_XPI_BYTES = 100L * 1024L * 1024L
+}
+
+internal object ExtensionPopupSessionHelper {
+
+    fun createConfiguredPopupSession(
+        runtime: GeckoRuntime,
+        mainHandler: Handler,
+        onCloseRequested: (GeckoSession) -> Unit,
+        onOpenExternalUrl: (GeckoSession, String) -> Unit,
+        onTitleChanged: (GeckoSession, String) -> Unit = { _, _ -> }
+    ): GeckoSession {
+        val settings = GeckoSessionSettings.Builder()
+            .allowJavascript(true)
+            .build()
+        val popupSession = GeckoSession(settings)
+        popupSession.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onTitleChange(session: GeckoSession, title: String?) {
+                val cleanTitle = title?.trim()?.takeIf { it.isNotEmpty() } ?: return
+                mainHandler.post { onTitleChanged(session, cleanTitle) }
+            }
+
+            override fun onCloseRequest(session: GeckoSession) {
+                mainHandler.post { onCloseRequested(session) }
+            }
+
+            override fun onCrash(session: GeckoSession) {
+                mainHandler.post { onCloseRequested(session) }
+            }
+
+            override fun onKill(session: GeckoSession) {
+                mainHandler.post { onCloseRequested(session) }
+            }
+        }
+        popupSession.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onLoadRequest(
+                session: GeckoSession,
+                request: GeckoSession.NavigationDelegate.LoadRequest
+            ): GeckoResult<AllowOrDeny> {
+                if (ExtensionPopupNavigationHelper.shouldOpenNavigationInBrowserTab(request.uri, request.target)) {
+                    mainHandler.post { onOpenExternalUrl(session, request.uri) }
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
+                return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+            }
+
+            override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                if (uri.isNotBlank()) {
+                    mainHandler.post { onOpenExternalUrl(session, uri) }
+                }
+                return GeckoResult.fromValue(null)
+            }
+        }
+        popupSession.open(runtime)
+        return popupSession
+    }
+}
+
+internal object ExtensionUiMapper {
+
+    fun buildPermissionPromptUi(
+        requestId: String,
+        extension: WebExtension,
+        permissions: Array<String>,
+        origins: Array<String>,
+        dataCollectionPermissions: Array<String>,
+        isUpdate: Boolean
+    ): ExtensionPermissionPromptUi {
+        val allPerms = (permissions.toList() + dataCollectionPermissions.toList())
+            .filter { it.isNotBlank() }
+            .distinct()
+        return ExtensionPermissionPromptUi(
+            requestId = requestId,
+            extensionId = extension.id,
+            name = extension.metaData.name ?: extension.id,
+            version = extension.metaData.version.orEmpty(),
+            permissions = allPerms,
+            origins = origins.toList().filter { it.isNotBlank() },
+            isUpdate = isUpdate
+        )
+    }
+
+    fun mapToUi(
+        ext: WebExtension,
+        hasActionPopup: Boolean,
+        hasToolbarAction: Boolean,
+        badgeText: String?
+    ): InstalledExtensionUi {
+        val meta = ext.metaData
+        val optionsUrl = meta.optionsPageUrl?.takeIf { it.isNotBlank() }
+        return InstalledExtensionUi(
+            id = ext.id,
+            name = meta.name?.takeIf { it.isNotBlank() } ?: ext.id,
+            version = meta.version.orEmpty(),
+            description = meta.description.orEmpty(),
+            creatorName = meta.creatorName?.takeIf { it.isNotBlank() },
+            homepageUrl = meta.homepageUrl?.takeIf { it.isNotBlank() },
+            enabled = meta.enabled,
+            allowedInPrivateBrowsing = meta.allowedInPrivateBrowsing,
+            optionsPageUrl = optionsUrl,
+            hasActionPopup = hasActionPopup,
+            hasToolbarAction = hasToolbarAction,
+            badgeText = badgeText
+        )
+    }
+
+    fun bindExtensionDelegates(
+        extension: WebExtension,
+        mainHandler: Handler,
+        sessionCoordinator: ExtensionSessionCoordinator,
+        onOpenPopup: (WebExtension, WebExtension.Action) -> GeckoResult<GeckoSession>?,
+        onTogglePopup: (WebExtension, WebExtension.Action) -> GeckoResult<GeckoSession>?,
+        onClosePopup: () -> Unit,
+        onOpenTabUrl: (String) -> Unit
+    ) {
+        extension.setActionDelegate(object : WebExtension.ActionDelegate {
+            override fun onBrowserAction(ext: WebExtension, session: GeckoSession?, action: WebExtension.Action) {
+                sessionCoordinator.recordGlobalAction(ext.id, session, action, isPageAction = false)
+            }
+
+            override fun onPageAction(ext: WebExtension, session: GeckoSession?, action: WebExtension.Action) {
+                sessionCoordinator.recordGlobalAction(ext.id, session, action, isPageAction = true)
+            }
+
+            override fun onOpenPopup(ext: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession>? =
+                onOpenPopup(ext, action)
+
+            override fun onTogglePopup(ext: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession>? =
+                onTogglePopup(ext, action)
+        })
+
+        extension.tabDelegate = object : WebExtension.TabDelegate {
+            override fun onNewTab(
+                source: WebExtension,
+                createDetails: WebExtension.CreateTabDetails
+            ): GeckoResult<GeckoSession>? {
+                val targetUrl = createDetails.url?.takeIf { it.isNotBlank() } ?: UrlUtils.START_PAGE_URL
+                mainHandler.post {
+                    onClosePopup()
+                    onOpenTabUrl(targetUrl)
+                }
+                return GeckoResult.fromValue(null)
+            }
+
+            override fun onOpenOptionsPage(source: WebExtension) {
+                val optionsUrl = source.metaData.optionsPageUrl
+                if (!optionsUrl.isNullOrBlank()) {
+                    mainHandler.post {
+                        onClosePopup()
+                        onOpenTabUrl(optionsUrl)
+                    }
+                }
+            }
+        }
+    }
+}

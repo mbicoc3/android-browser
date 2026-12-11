@@ -1,12 +1,8 @@
 package com.example.feature.settings.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,13 +17,10 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.FormatColorFill
-import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
@@ -64,10 +57,6 @@ import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTopBar
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.core.webengine.WebEngineBackend
-import com.example.feature.browser.ui.RecentWallpapersSection
-import com.example.feature.browser.ui.SetWallpaperUrlDialog
-import com.example.feature.browser.ui.WallpaperAdjustDialog
-import com.example.feature.browser.ui.WallpaperAdjustInput
 import com.example.feature.browser.webview.PoolMemoryStats
 import com.example.feature.passwords.autofill.SystemAutofillHelper
 import com.example.feature.settings.viewmodel.SettingsViewModel
@@ -79,6 +68,7 @@ fun SettingsScreen(
     onOpenShield: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenPasswords: () -> Unit,
+    onOpenExtensions: () -> Unit = {},
     memoryStats: PoolMemoryStats = PoolMemoryStats(),
     liveTabsCount: Int = 1,
     sleepingTabsCount: Int = 0,
@@ -98,15 +88,6 @@ fun SettingsScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var systemAutofillStatus by remember { mutableStateOf(SystemAutofillHelper.getStatus(context)) }
-    var adjustInput by remember { mutableStateOf<WallpaperAdjustInput?>(null) }
-    var showImageUrlDialog by remember { mutableStateOf(false) }
-    val wallpaperPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            adjustInput = WallpaperAdjustInput.LocalUri(uri)
-        }
-    }
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
@@ -170,93 +151,16 @@ fun SettingsScreen(
                 OrbitSectionHeader(title = stringResource(R.string.settings_start_bg_section))
             }
             item {
-                val localWallpaper = remember(prefs.startWallpaperUri) {
-                    if (prefs.startWallpaperUri.startsWith("/")) {
-                        java.io.File(prefs.startWallpaperUri).takeIf { it.exists() }
-                    } else null
-                }
-                OrbitSurfaceCard {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(OrbitSpacing.md),
-                        verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
-                    ) {
-                        Text(
-                            text = when {
-                                prefs.startBackgroundMode == com.example.core.datastore.StartBackgroundMode.SOLID ->
-                                    "Solid Color"
-                                localWallpaper != null ->
-                                    "Custom Image (${com.example.core.common.FormatUtils.formatByteSize(localWallpaper.length())})"
-                                prefs.startWallpaperUri == com.example.core.datastore.DEFAULT_START_WALLPAPER_URL ->
-                                    "Default Image"
-                                else ->
-                                    if (com.example.core.datastore.isBuiltInWallpaperUrl(prefs.startWallpaperUri)) "Built-in Image" else "Custom Image URL"
-                            },
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.xs)
-                        ) {
-                            OrbitSecondaryButton(
-                                text = "Solid",
-                                icon = Icons.Rounded.FormatColorFill,
-                                contentPadding = PaddingValues(horizontal = 8.dp),
-                                onClick = {
-                                    viewModel.setStartBackgroundMode(com.example.core.datastore.StartBackgroundMode.SOLID)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("settings_bg_solid_button")
-                            )
-                            OrbitSecondaryButton(
-                                text = stringResource(R.string.customize_pick_local_image),
-                                icon = Icons.Rounded.Image,
-                                contentPadding = PaddingValues(horizontal = 8.dp),
-                                onClick = {
-                                    wallpaperPicker.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("settings_bg_local_button")
-                            )
-                            OrbitSecondaryButton(
-                                text = stringResource(R.string.customize_url_label),
-                                icon = Icons.Rounded.Link,
-                                contentPadding = PaddingValues(horizontal = 8.dp),
-                                onClick = { showImageUrlDialog = true },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("settings_bg_url_button")
-                            )
-                        }
-                        RecentWallpapersSection(
-                            recentWallpapers = prefs.recentWallpapers,
-                            activeWallpaperUri = prefs.startWallpaperUri,
-                            backgroundMode = prefs.startBackgroundMode,
-                            onSelectRecent = viewModel::applyWallpaperUrlOrPreset,
-                            onRemoveRecent = viewModel::removeRecentWallpaper,
-                            onClearAll = viewModel::clearRecentWallpapers
-                        )
-                        val hasCustomBackground =
-                            prefs.startBackgroundMode != com.example.core.datastore.StartBackgroundMode.IMAGE ||
-                                (prefs.startWallpaperUri.isNotBlank() &&
-                                    prefs.startWallpaperUri != com.example.core.datastore.DEFAULT_START_WALLPAPER_URL)
-                        if (hasCustomBackground) {
-                            OrbitSecondaryButton(
-                                text = "Reset Default",
-                                icon = Icons.Rounded.Refresh,
-                                onClick = viewModel::resetWallpaperToDefault,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_bg_reset_button")
-                            )
-                        }
-                    }
-                }
+                SettingsStartBackgroundSection(
+                    prefs = prefs,
+                    onSetStartBackgroundMode = viewModel::setStartBackgroundMode,
+                    onApplyWallpaperUrlOrPreset = viewModel::applyWallpaperUrlOrPreset,
+                    onApplySavedExternalWallpaper = viewModel::applySavedExternalWallpaper,
+                    onRemoveRecentWallpaper = viewModel::removeRecentWallpaper,
+                    onClearRecentWallpapers = viewModel::clearRecentWallpapers,
+                    onResetWallpaperToDefault = viewModel::resetWallpaperToDefault,
+                    onReportStatusMessage = viewModel::reportStatusMessage
+                )
             }
 
             item {
@@ -379,18 +283,7 @@ fun SettingsScreen(
                 OrbitSectionHeader(title = stringResource(R.string.settings_engine))
             }
             item {
-                OrbitSurfaceCard {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(OrbitSpacing.md)
-                    ) {
-                        Text(
-                            text = "Active Backend: ${WebEngineBackend.ANDROID_SYSTEM_WEBVIEW.displayName}",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                }
+                SettingsEngineCard(onOpenExtensions = onOpenExtensions)
             }
             item {
                 OrbitSettingSwitchRow(
@@ -519,31 +412,31 @@ fun SettingsScreen(
             }
         }
     }
+}
 
-    if (showImageUrlDialog) {
-        SetWallpaperUrlDialog(
-            initialUrl = prefs.startWallpaperUri,
-            onDismiss = { showImageUrlDialog = false },
-            onApplyDirectUrl = { newUrl ->
-                showImageUrlDialog = false
-                viewModel.applyWallpaperUrlOrPreset(newUrl)
-            },
-            onCropUrl = { newUrl ->
-                showImageUrlDialog = false
-                adjustInput = WallpaperAdjustInput.WebUrl(newUrl)
-            }
-        )
-    }
-
-    adjustInput?.let { pendingInput ->
-        WallpaperAdjustDialog(
-            input = pendingInput,
-            onSaved = { savedPath ->
-                adjustInput = null
-                viewModel.applySavedExternalWallpaper(savedPath)
-            },
-            onError = { msg -> viewModel.reportStatusMessage(msg) },
-            onDismiss = { adjustInput = null }
-        )
+@Composable
+internal fun SettingsEngineCard(
+    onOpenExtensions: () -> Unit
+) {
+    OrbitSurfaceCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(OrbitSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
+        ) {
+            Text(
+                text = "Active Backend: ${WebEngineBackend.MOZILLA_GECKOVIEW.displayName}",
+                style = MaterialTheme.typography.titleMedium
+            )
+            OrbitSecondaryButton(
+                text = stringResource(R.string.settings_manage_extensions),
+                icon = Icons.Rounded.Extension,
+                onClick = onOpenExtensions,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_open_extensions_button")
+            )
+        }
     }
 }

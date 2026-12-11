@@ -160,13 +160,13 @@ enum class SiteUnblockMode(
         id = "off",
         displayName = "Off (Standard Network)",
         shortLabel = "Off",
-        subtitle = "Use default ISP / system WebView networking"
+        subtitle = "Use default ISP / standard GeckoView networking"
     ),
     DOH_ONLY(
         id = "doh_only",
         displayName = "Encrypted DNS (DoH)",
         shortLabel = "DoH",
-        subtitle = "Bypass ISP DNS blocks inside WebView without packet splitting"
+        subtitle = "Bypass ISP DNS blocks inside GeckoView (TRR) without packet splitting"
     ),
     DOH_AND_DPI(
         id = "doh_and_dpi",

@@ -2,14 +2,15 @@ package com.example.feature.offline.repository
 
 import android.content.Context
 import android.os.Environment
-import android.webkit.WebView
 import com.example.core.common.UrlUtils
 import com.example.core.database.dao.OfflinePageDao
 import com.example.core.database.entity.OfflinePageEntity
+import com.example.core.webengine.WebEngineSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.Locale
 import kotlin.coroutines.resume
@@ -22,7 +23,7 @@ class OfflinePagesRepository(
     fun observeAll(): Flow<List<OfflinePageEntity>> = offlinePageDao.observeAll()
 
     suspend fun saveCurrentWebPage(
-        webView: WebView,
+        session: WebEngineSession,
         title: String,
         url: String
     ): Result<OfflinePageEntity> {
@@ -36,24 +37,25 @@ class OfflinePagesRepository(
         val safeTitle = title.trim().ifBlank { UrlUtils.extractHost(cleanUrl) }
         val targetFile = File(archiveDir, buildArchiveFileName(safeTitle, cleanUrl))
 
-        val savedPath = withContext(Dispatchers.Main) {
-            suspendCancellableCoroutine<String?> { continuation ->
-                webView.saveWebArchive(targetFile.absolutePath, false) { resultPath ->
-                    if (continuation.isActive) {
-                        continuation.resume(resultPath)
+        val exportResult = withContext(Dispatchers.Main.immediate) {
+            withTimeoutOrNull(15_000L) {
+                suspendCancellableCoroutine<Result<File>> { continuation ->
+                    session.saveAsPdf(targetFile) { result ->
+                        if (continuation.isActive) {
+                            continuation.resume(result)
+                        }
                     }
                 }
             }
-        }
+        } ?: Result.failure(IllegalStateException("Timed out saving offline page"))
 
         return withContext(Dispatchers.IO) {
-            if (savedPath.isNullOrBlank()) {
-                targetFile.delete()
-                return@withContext Result.failure(IllegalStateException("WebView did not produce an archive"))
+            val savedFile = exportResult.getOrElse { err ->
+                runCatching { targetFile.delete() }
+                return@withContext Result.failure(err)
             }
-            val savedFile = File(savedPath)
             if (!savedFile.exists() || savedFile.length() <= 0L) {
-                savedFile.delete()
+                runCatching { savedFile.delete() }
                 return@withContext Result.failure(IllegalStateException("Saved offline file is empty"))
             }
             if (existing != null && existing.filePath != savedFile.absolutePath) {
@@ -103,7 +105,7 @@ class OfflinePagesRepository(
                 .take(40)
                 .ifBlank { "orbit_page" }
             val hash = (url.hashCode().toUInt()).toString(16)
-            return "${base}_${hash}_${timestampMs}.mht"
+            return "${base}_${hash}_${timestampMs}.pdf"
         }
     }
 }

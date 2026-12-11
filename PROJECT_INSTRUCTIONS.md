@@ -6,8 +6,8 @@
 - **Platform & Tech Stack:**
   - **Language:** Kotlin exclusively
   - **UI:** Jetpack Compose (Material Design 3)
-  - **Web Engine:** Android System WebView (`android.webkit.WebView`) wrapped behind `core/webengine/` (`WebEngineSession` + `ContentBlockerEngine`) for clean future Chromium/ContentShell migration
-  - **WebView Compatibility:** AndroidX WebKit (`androidx.webkit`)
+  - **Web Engine:** Mozilla GeckoView (`org.mozilla.geckoview:geckoview-omni`, `minSdk = 26`) wrapped behind `core/webengine/` (`WebEngineSession` + `ContentBlockerEngine` + `GeckoRuntimeManager` + `GeckoWebEngineSession`)
+  - **WebExtensions & Companion Bridge:** Native AMO / `.xpi` extension runtime (`feature/extensions/`) + built-in `orbit_companion` WebExtension (`OrbitCompanionBridge`) for `webRequest` Shield blocking, cosmetic CSS, autofill, site data, and `blob:` downloads
   - **Ad & Tracking Shield:** `OrbitFilterEngine` (EasyPrivacy, AdGuard, Peter Lowe's + CSS cosmetic filtering) with optional Brave `adblock-rust` JNI bridge (`native/adblock-rust/`)
   - **Local Database:** Room (`androidx.room`) via KSP
   - **Settings & Preferences:** Jetpack DataStore Preferences (`androidx.datastore:datastore-preferences`)
@@ -24,7 +24,7 @@
 ## 2. Required Documentation
 Read the relevant docs before making changes:
 1. `PROJECT_INSTRUCTIONS.md` — always before any task.
-2. `docs/ARCHITECTURE.md` — before adding/modifying modules, repositories, ViewModels, or WebView boundaries.
+2. `docs/ARCHITECTURE.md` — before adding/modifying modules, repositories, ViewModels, or `core/webengine/` boundaries.
 3. `docs/CODEBASE_REGISTRY.md` — before touching existing files; update it whenever file ownership, modules, or routes change.
 4. `docs/THEME.md` — before creating or modifying any UI, theme tokens, typography, or shared components.
 5. `docs/BETA_PHASES.md` — check active Beta phase tasks and exit criteria; mark `[x]` when a task completes (`docs/ALPHA_PHASES.md` archives completed Alpha 0.1–0.4 phases).
@@ -45,9 +45,9 @@ For every feature or fix:
 
 ## 4. Design & Engineering Priorities
 Priority order:
-1. **Correctness & Data Safety** — No data loss, safe WebView & file handling, strict incognito isolation.
+1. **Correctness & Data Safety** — No data loss, safe GeckoView session & file handling, strict incognito isolation.
 2. **Reliability & Responsiveness** — Never run disk, database, network, or crypto operations on the main UI thread.
-3. **Low CPU/RAM Usage & Fast Startup** — Clean WebView pooling (`OrbitWebViewPool`) and proper `destroy()` on tab close.
+3. **Low CPU/RAM Usage & Fast Startup** — Clean session pooling (`OrbitSessionPool`) and proper `destroySession()` on tab close.
 4. **Maintainable Modular Architecture** — Plug-and-play feature modules registered in `BrowserToolRegistry`.
 5. **Accessible, Polished Android UI** — Edge-to-edge layouts, 48dp minimum touch targets, semantic content descriptions, and Compose `testTag` modifiers.
 6. **Small APK Footprint** — Avoid unnecessary libraries and keep unused template dependencies commented out.
@@ -55,7 +55,7 @@ Priority order:
 ---
 
 ## 5. Architecture & Modularity Rules
-- Keep **UI**, **ViewModel**, **Repository**, **Database/DataStore**, **Networking**, **Workers**, **Security**, and **WebView Engine** strictly separated.
+- Keep **UI**, **ViewModel**, **Repository**, **Database/DataStore**, **Networking**, **Workers**, **Security**, and **GeckoView Engine** strictly separated.
 - **Large Module File Separation:** Do not keep a large module or feature inside a single monolithic file. Split every major feature (`feature/<module>/`) into dedicated separate files by responsibility (`model/`, `repository/`, `viewmodel/`, `ui/`, and focused sub-components/sheets/workers), keeping every file under **550 lines**.
 - No circular dependencies between `feature/*` modules. Shared contracts live in `core/`.
 - `MainActivity.kt` stays minimal: edge-to-edge setup, incoming intent routing, theme binding, and `OrbitNavHost` hosting.
@@ -77,11 +77,11 @@ Priority order:
 
 ---
 
-## 7. Security, Privacy & WebView Safety Rules
-- **Incognito Isolation:** Incognito tabs must never write to Room `browser_tabs` or `history`, must disable DOM storage/database persistence, disable WebView caching (`LOAD_NO_CACHE`), and reject cookies.
-- **AndroidX WebKit Guarding:** Always check `WebViewFeature.isFeatureSupported(...)` before invoking modern WebKit APIs (`SAFE_BROWSING_ENABLE`, `ALGORITHMIC_DARKENING`, `WEB_VIEW_RENDERER_CLIENT_BASIC_USAGE`).
-- **Safe Browsing & External Schemes:** Restrict WebView navigation to `http`, `https`, and `about`; delegate external schemes safely with `try/catch` (`runCatching`).
-- **Tracker Shield:** When enabled in DataStore, intercept known tracker sub-resource requests in `shouldInterceptRequest` without breaking main-frame navigation.
+## 7. Security, Privacy & GeckoView Safety Rules
+- **Incognito Isolation:** Incognito tabs must never write to Room `browser_tabs` or `history`, must enable GeckoView `GeckoSessionSettings.Builder().usePrivateMode(true)`, and must avoid writing persistent DOM/cache state to disk.
+- **Sandbox Context Isolation:** Site sandboxes isolate cookies and site data via `GeckoSessionSettings.Builder().contextId(sandboxProfileName)` and clear context storage via `GeckoRuntime.storageController`.
+- **Safe Browsing & External Schemes:** Restrict in-engine navigation to `http`, `https`, `about`, `moz-extension`, and verified offline archives (`GeckoSessionDelegates.handleNavigationRequest`); delegate external schemes safely via `runCatching`.
+- **Tracker Shield:** Enforce blocking via GeckoView `ContentBlocking` plus `orbit_companion` `webRequest.onBeforeRequest` (`OrbitFilterEngine` rules) without breaking main-frame navigation.
 - **Encryption:** All sensitive user vault items must be encrypted via `KeystoreCryptoManager` (`AndroidKeyStore`, `AES/GCM/NoPadding`, 256-bit key) before persisting in Room. Never store plaintext secrets or hardcoded keys.
 - **File Downloads:** Run file transfers in background via WorkManager (`FileDownloadWorker`) + OkHttp into app-scoped storage and open files safely via `FileProvider`.
 

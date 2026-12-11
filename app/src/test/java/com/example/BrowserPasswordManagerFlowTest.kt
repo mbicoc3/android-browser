@@ -13,9 +13,12 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import android.os.Bundle
 import com.example.core.database.OrbitDatabase
 import com.example.core.datastore.AppThemeMode
 import com.example.core.ui.theme.OrbitBrowserTheme
+import com.example.core.webengine.WebEngineBackend
+import com.example.core.webengine.WebEngineSession
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
 import com.example.feature.passwords.crypto.VaultBiometricKeystoreHelper
 import com.example.feature.passwords.model.PendingCredentialSaveRequest
@@ -318,13 +321,35 @@ class BrowserPasswordManagerFlowTest {
         ).getOrThrow()
         waitUntilCondition { repo.unlockedCredentials.value.size == 1 }
 
-        val evaluatedScripts = mutableListOf<String>()
-        val activity = org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().get()
-        val fakeWebView = object : android.webkit.WebView(activity) {
-            override fun getUrl(): String = "https://example.com/login"
-            override fun evaluateJavascript(script: String, resultCallback: android.webkit.ValueCallback<String>?) {
-                evaluatedScripts.add(script)
+        data class RecordedFill(val url: String, val user: String, val pass: String, val isIncognito: Boolean)
+        val fillCalls = mutableListOf<RecordedFill>()
+        val fakeSession = object : WebEngineSession {
+            override val backend = WebEngineBackend.MOZILLA_GECKOVIEW
+            override val currentUrl = "https://example.com/login"
+            override val currentTitle = "Login"
+            override fun loadUrl(url: String) = Unit
+            override fun reload() = Unit
+            override fun stopLoading() = Unit
+            override fun goBack() = Unit
+            override fun goForward() = Unit
+            override fun findAllAsync(query: String) = Unit
+            override fun findNext(forward: Boolean) = Unit
+            override fun clearMatches() = Unit
+            override fun evaluateScript(script: String, onResult: ((String?) -> Unit)?) = Unit
+            override fun clearHttpCache() = Unit
+            override fun pauseSession() = Unit
+            override fun resumeSession() = Unit
+            override fun saveSessionState(outState: Bundle): Boolean = false
+            override fun restoreSessionState(inState: Bundle): Boolean = false
+            override fun fillCredentials(
+                expectedPageUrl: String,
+                username: String,
+                password: String,
+                isIncognito: Boolean
+            ) {
+                fillCalls += RecordedFill(expectedPageUrl, username, password, isIncognito)
             }
+            override fun destroySession() = Unit
         }
 
         // 1. Focus in Incognito tab sets isIncognito=true and allows read-only autofill without pending sessionStorage write
@@ -341,8 +366,8 @@ class BrowserPasswordManagerFlowTest {
         assertTrue(prompt.isIncognito)
         assertEquals(1, prompt.matches.size)
 
-        browserCoordinator.fillSelectedCredential(fakeWebView, prompt.matches.first().credential)
-        assertTrue(evaluatedScripts.any { it.endsWith(", false);") })
+        browserCoordinator.fillSelectedCredential(fakeSession, prompt.matches.first().credential)
+        assertTrue(fillCalls.any { it.isIncognito && it.user == "saved@example.com" })
 
         // 2. quickAddAndFillFromAutofill from Incognito must NOT persist to Room Vault
         browserCoordinator.onLoginFieldFocused(
@@ -355,7 +380,7 @@ class BrowserPasswordManagerFlowTest {
         )
         waitUntilCondition { browserCoordinator.autofillPrompt.value != null }
         browserCoordinator.quickAddAndFillFromAutofill(
-            webView = fakeWebView,
+            session = fakeSession,
             title = "Incognito Account",
             username = "secret_incog@example.com",
             password = "IncogPassword#9"

@@ -1,14 +1,13 @@
 package com.example.feature.sitedata.repository
 
 import android.content.Context
-import android.webkit.WebStorage
 import com.example.core.common.UrlUtils
 import com.example.core.database.dao.BrowserTabDao
 import com.example.core.database.dao.HistoryDao
 import com.example.core.database.dao.SiteRecordDao
 import com.example.core.database.entity.SiteRecordEntity
-import com.example.feature.browser.webview.OrbitWebViewPool
-import com.example.feature.sitedata.engine.WebViewSiteDataExecutor
+import com.example.core.webengine.OrbitSessionPool
+import com.example.feature.sitedata.engine.GeckoSiteDataExecutor
 import com.example.feature.sitedata.model.GlobalClearSelection
 import com.example.feature.sitedata.model.GlobalStorageMetrics
 import com.example.feature.sitedata.model.SiteDataCategory
@@ -16,7 +15,6 @@ import com.example.feature.sitedata.model.SiteDetailedInspection
 import com.example.feature.sitedata.model.SiteStorageSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 class SiteDataRepository(
@@ -24,17 +22,17 @@ class SiteDataRepository(
     private val siteRecordDao: SiteRecordDao,
     private val historyDao: HistoryDao,
     private val browserTabDao: BrowserTabDao,
-    private val executor: WebViewSiteDataExecutor
+    private val executor: GeckoSiteDataExecutor
 ) {
 
     fun observeSiteRecords(): Flow<List<SiteRecordEntity>> = siteRecordDao.observeAll()
 
-    suspend fun getOpenTabsOriginCounts(pool: OrbitWebViewPool): Map<String, Int> =
-        withContext(Dispatchers.Main) {
+    suspend fun getOpenTabsOriginCounts(pool: OrbitSessionPool): Map<String, Int> =
+        withContext(Dispatchers.Main.immediate) {
             val counts = mutableMapOf<String, Int>()
-            pool.getLiveWebViews().forEach { (_, webView) ->
-                if (!pool.isTabIncognito(webView)) {
-                    val origin = UrlUtils.extractOrigin(webView.url)
+            pool.getLiveSessions().forEach { (tabId, session) ->
+                if (!pool.isTabIncognito(tabId)) {
+                    val origin = UrlUtils.extractOrigin(session.currentUrl)
                     if (origin != null) {
                         counts[origin] = (counts[origin] ?: 0) + 1
                     }
@@ -43,15 +41,13 @@ class SiteDataRepository(
             counts
         }
 
-    suspend fun syncAllSiteTelemetry(pool: OrbitWebViewPool): Pair<GlobalStorageMetrics, Map<String, Int>> {
-        val webStorageOrigins = executor.queryWebStorageOrigins()
+    suspend fun syncAllSiteTelemetry(pool: OrbitSessionPool): Pair<GlobalStorageMetrics, Map<String, Int>> {
         val openTabOrigins = getOpenTabsOriginCounts(pool)
         val liveTitles = getLiveTabTitlesByOrigin(pool)
         val existingByOrigin = siteRecordDao.getAllSnapshot().associateBy { it.origin }.toMutableMap()
 
         val discoveredOrigins = linkedSetOf<String>()
         discoveredOrigins.addAll(existingByOrigin.keys)
-        discoveredOrigins.addAll(webStorageOrigins.keys)
         discoveredOrigins.addAll(openTabOrigins.keys)
 
         historyDao.getRecentSnapshot().forEach { item ->
@@ -84,34 +80,30 @@ class SiteDataRepository(
             }
         }
 
-        val now = System.currentTimeMillis()
         var sitesWithCookies = 0
+        var totalOriginsBytes = 0L
         for (origin in discoveredOrigins) {
             val existing = existingByOrigin[origin]
-            val cookieCount = executor.countCookiesQuick(origin)
-            if (cookieCount > 0) sitesWithCookies++
-            val storagePair = webStorageOrigins[origin]
+            val title = liveTitles[origin]?.takeIf { it.isNotBlank() }
+                ?: existing?.title.orEmpty().ifBlank { UrlUtils.extractHost(origin) }
             val updated = (existing ?: SiteRecordEntity(
                 origin = origin,
                 host = UrlUtils.extractHost(origin),
-                title = liveTitles[origin].orEmpty().ifBlank { UrlUtils.extractHost(origin) },
+                title = title,
                 lastVisitedAt = 0L,
                 visitCount = 0
-            )).copy(
-                title = liveTitles[origin]?.takeIf { it.isNotBlank() } ?: existing?.title.orEmpty().ifBlank { UrlUtils.extractHost(origin) },
-                cookieCount = cookieCount,
-                webStorageUsageBytes = storagePair?.first ?: 0L,
-                webStorageQuotaBytes = storagePair?.second ?: 0L
-            )
+            )).copy(title = title)
+
+            if (updated.cookieCount > 0) sitesWithCookies++
+            totalOriginsBytes += maxOf(updated.webStorageUsageBytes, updated.localStorageBytes + updated.sessionStorageBytes)
             siteRecordDao.upsert(updated)
         }
 
-        val (totalWebViewBytes, httpCacheBytes) = executor.computeWebViewDiskTelemetry(appContext)
-        val totalOriginsBytes = webStorageOrigins.values.sumOf { it.first }
-        val openTabsCount = withContext(Dispatchers.Main) { pool.getOpenTabCount() }
+        val (totalEngineBytes, httpCacheBytes) = executor.computeEngineDiskTelemetry(appContext)
+        val openTabsCount = withContext(Dispatchers.Main.immediate) { pool.getOpenTabCount() }
 
         val metrics = GlobalStorageMetrics(
-            totalWebViewDirBytes = totalWebViewBytes,
+            totalWebViewDirBytes = totalEngineBytes,
             httpCacheBytes = httpCacheBytes,
             webStorageOriginsBytes = totalOriginsBytes,
             trackedSitesCount = discoveredOrigins.size,
@@ -121,18 +113,16 @@ class SiteDataRepository(
         return metrics to openTabOrigins
     }
 
-    suspend fun inspectSiteDetailed(origin: String, pool: OrbitWebViewPool): SiteDetailedInspection {
+    suspend fun inspectSiteDetailed(origin: String, pool: OrbitSessionPool): SiteDetailedInspection {
         val normalized = UrlUtils.normalizeOrigin(origin) ?: origin
         val existing = siteRecordDao.getByOrigin(normalized)
-        val cookies = executor.inspectCookies(normalized)
-        val webStorageOrigins = executor.queryWebStorageOrigins()
-        val storagePair = webStorageOrigins[normalized]
-        val (openTabsCount, liveSnapshot) = executor.inspectOriginLive(appContext, normalized, pool)
+        val (openTabsCount, liveSnapshot) = executor.inspectOriginLive(normalized, pool)
         val now = System.currentTimeMillis()
         val host = UrlUtils.extractHost(normalized)
         val liveTitle = getLiveTabTitlesByOrigin(pool)[normalized]
         val title = liveTitle?.takeIf { it.isNotBlank() } ?: existing?.title.orEmpty().ifBlank { host }
 
+        val cookies = if (liveSnapshot.ok) liveSnapshot.cookies else emptyList()
         val updatedEntity = (existing ?: SiteRecordEntity(
             origin = normalized,
             host = host,
@@ -141,7 +131,7 @@ class SiteDataRepository(
             visitCount = 0
         )).copy(
             title = title,
-            cookieCount = cookies.size,
+            cookieCount = if (liveSnapshot.ok) cookies.size else existing?.cookieCount ?: 0,
             localStorageCount = if (liveSnapshot.ok) liveSnapshot.localStorageCount else existing?.localStorageCount ?: 0,
             localStorageBytes = if (liveSnapshot.ok) liveSnapshot.localStorageBytes else existing?.localStorageBytes ?: 0L,
             sessionStorageCount = if (liveSnapshot.ok) liveSnapshot.sessionStorageCount else 0,
@@ -149,8 +139,8 @@ class SiteDataRepository(
             indexedDbCount = if (liveSnapshot.ok) liveSnapshot.indexedDbs.size else existing?.indexedDbCount ?: 0,
             cacheStorageCount = if (liveSnapshot.ok) liveSnapshot.cacheBuckets.size else existing?.cacheStorageCount ?: 0,
             serviceWorkerCount = if (liveSnapshot.ok) liveSnapshot.serviceWorkers.size else existing?.serviceWorkerCount ?: 0,
-            webStorageUsageBytes = storagePair?.first ?: if (liveSnapshot.ok) liveSnapshot.estimatedUsageBytes else 0L,
-            webStorageQuotaBytes = storagePair?.second ?: if (liveSnapshot.ok) liveSnapshot.estimatedQuotaBytes else 0L,
+            webStorageUsageBytes = if (liveSnapshot.ok) liveSnapshot.estimatedUsageBytes else existing?.webStorageUsageBytes ?: 0L,
+            webStorageQuotaBytes = if (liveSnapshot.ok) liveSnapshot.estimatedQuotaBytes else existing?.webStorageQuotaBytes ?: 0L,
             lastInspectedAt = now
         )
         siteRecordDao.upsert(updatedEntity)
@@ -169,8 +159,8 @@ class SiteDataRepository(
             indexedDbs = liveSnapshot.indexedDbs,
             cacheBuckets = liveSnapshot.cacheBuckets,
             serviceWorkers = liveSnapshot.serviceWorkers,
-            webStorageUsageBytes = storagePair?.first ?: 0L,
-            webStorageQuotaBytes = storagePair?.second ?: 0L,
+            webStorageUsageBytes = updatedEntity.webStorageUsageBytes,
+            webStorageQuotaBytes = updatedEntity.webStorageQuotaBytes,
             estimatedJsUsageBytes = liveSnapshot.estimatedUsageBytes,
             estimatedJsQuotaBytes = liveSnapshot.estimatedQuotaBytes,
             probeSucceeded = liveSnapshot.ok,
@@ -182,16 +172,16 @@ class SiteDataRepository(
         origin: String,
         category: SiteDataCategory,
         specificItemKey: String?,
-        pool: OrbitWebViewPool
+        pool: OrbitSessionPool
     ): SiteDetailedInspection {
         val normalized = UrlUtils.normalizeOrigin(origin) ?: origin
-        executor.clearSiteCategory(appContext, normalized, category, specificItemKey, pool)
+        executor.clearSiteCategory(normalized, category, specificItemKey, pool)
         return inspectSiteDetailed(normalized, pool)
     }
 
-    suspend fun clearAllForSite(origin: String, pool: OrbitWebViewPool) {
+    suspend fun clearAllForSite(origin: String, pool: OrbitSessionPool) {
         val normalized = UrlUtils.normalizeOrigin(origin) ?: origin
-        executor.clearAllForSite(appContext, normalized, pool)
+        executor.clearAllForSite(normalized, pool)
         val openTabs = getOpenTabsOriginCounts(pool)[normalized] ?: 0
         if (openTabs > 0) {
             val existing = siteRecordDao.getByOrigin(normalized)
@@ -218,16 +208,15 @@ class SiteDataRepository(
 
     suspend fun clearGlobalSelection(
         selection: GlobalClearSelection,
-        pool: OrbitWebViewPool
+        pool: OrbitSessionPool
     ): Pair<GlobalStorageMetrics, Map<String, Int>> {
         if (selection.clearCookies &&
             selection.clearLocalStorage &&
             selection.clearIndexedDb &&
             selection.clearCache
         ) {
-            executor.clearAllBrowsingDataCompat(appContext)
-            executor.clearAllCookies()
-            executor.clearHttpAndAppCacheGlobally(appContext, pool)
+            executor.clearAllBrowsingData()
+            executor.clearHttpAndAppCacheGlobally(appContext)
             if (selection.clearSessionStorage) {
                 executor.clearSessionStorageAllTabs(pool)
             }
@@ -236,46 +225,32 @@ class SiteDataRepository(
         }
 
         if (selection.clearCookies) {
-            executor.clearAllCookies()
+            executor.clearCookiesGlobally()
         }
         if (selection.clearSessionStorage) {
             executor.clearSessionStorageAllTabs(pool)
         }
-        if (selection.clearLocalStorage && selection.clearIndexedDb) {
-            withContext(Dispatchers.Main) {
-                runCatching { WebStorage.getInstance().deleteAllData() }
-            }
-            pool.getLiveWebViews()
-                .filter { (_, webView) -> !pool.isTabIncognito(webView) }
-                .forEach { (_, webView) ->
-                    val origin = withContext(Dispatchers.Main) { UrlUtils.extractOrigin(webView.url) }
-                    if (origin != null) {
-                        executor.clearSiteCategory(appContext, origin, SiteDataCategory.LOCAL_STORAGE, null, pool)
-                        executor.clearSiteCategory(appContext, origin, SiteDataCategory.INDEXED_DB, null, pool)
-                    }
-                }
-        } else {
+        if (selection.clearLocalStorage || selection.clearIndexedDb) {
+            executor.clearSiteStorageGlobally()
             val allKnownOrigins = collectOriginsForSelectiveGlobalClear(pool)
-            if (selection.clearLocalStorage) {
-                allKnownOrigins.forEach { origin ->
-                    executor.clearSiteCategory(appContext, origin, SiteDataCategory.LOCAL_STORAGE, null, pool)
+            allKnownOrigins.forEach { origin ->
+                if (selection.clearLocalStorage) {
+                    executor.clearSiteCategory(origin, SiteDataCategory.LOCAL_STORAGE, null, pool)
                 }
-            }
-            if (selection.clearIndexedDb) {
-                allKnownOrigins.forEach { origin ->
-                    executor.clearSiteCategory(appContext, origin, SiteDataCategory.INDEXED_DB, null, pool)
+                if (selection.clearIndexedDb) {
+                    executor.clearSiteCategory(origin, SiteDataCategory.INDEXED_DB, null, pool)
                 }
             }
         }
         if (selection.clearCache) {
-            executor.clearHttpAndAppCacheGlobally(appContext, pool)
+            executor.clearHttpAndAppCacheGlobally(appContext)
             val cacheOrigins = siteRecordDao.getAllSnapshot()
                 .filter { it.cacheStorageCount > 0 || it.serviceWorkerCount > 0 || it.webStorageUsageBytes > 0L }
                 .map { it.origin }
                 .toMutableSet()
             getOpenTabsOriginCounts(pool).keys.forEach { cacheOrigins.add(it) }
             cacheOrigins.forEach { origin ->
-                executor.clearSiteCategory(appContext, origin, SiteDataCategory.CACHE, null, pool)
+                executor.clearSiteCategory(origin, SiteDataCategory.CACHE, null, pool)
             }
         }
 
@@ -299,23 +274,22 @@ class SiteDataRepository(
         return syncAllSiteTelemetry(pool)
     }
 
-    private suspend fun collectOriginsForSelectiveGlobalClear(pool: OrbitWebViewPool): Set<String> {
+    private suspend fun collectOriginsForSelectiveGlobalClear(pool: OrbitSessionPool): Set<String> {
         val targets = linkedSetOf<String>()
         getOpenTabsOriginCounts(pool).keys.forEach { targets.add(it) }
-        executor.queryWebStorageOrigins().keys.forEach { targets.add(it) }
         siteRecordDao.getAllSnapshot()
             .filter { it.webStorageUsageBytes > 0L || it.localStorageCount > 0 || it.indexedDbCount > 0 }
             .forEach { targets.add(it.origin) }
         return targets
     }
 
-    private suspend fun getLiveTabTitlesByOrigin(pool: OrbitWebViewPool): Map<String, String> =
-        withContext(Dispatchers.Main) {
+    private suspend fun getLiveTabTitlesByOrigin(pool: OrbitSessionPool): Map<String, String> =
+        withContext(Dispatchers.Main.immediate) {
             val map = mutableMapOf<String, String>()
-            pool.getLiveWebViews().forEach { (_, webView) ->
-                if (!pool.isTabIncognito(webView)) {
-                    val origin = UrlUtils.extractOrigin(webView.url)
-                    val title = webView.title?.trim().orEmpty()
+            pool.getLiveSessions().forEach { (tabId, session) ->
+                if (!pool.isTabIncognito(tabId)) {
+                    val origin = UrlUtils.extractOrigin(session.currentUrl)
+                    val title = session.currentTitle?.trim().orEmpty()
                     if (origin != null && title.isNotBlank()) {
                         map[origin] = title
                     }

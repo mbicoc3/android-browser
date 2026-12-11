@@ -6,9 +6,8 @@ import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.os.Bundle
 import android.os.Looper
-import android.view.View
-import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -29,6 +28,8 @@ import com.example.core.datastore.StartBackgroundMode
 import com.example.core.navigation.BrowserRoutes
 import com.example.core.registry.BrowserToolRegistry
 import com.example.core.ui.theme.OrbitBrowserTheme
+import com.example.core.webengine.WebEngineBackend
+import com.example.core.webengine.WebEngineSession
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.collections.repository.ImageCollectionRepository
 import com.example.feature.collections.ui.ImageCollectionsScreen
@@ -145,118 +146,114 @@ class TabPreviewAndCollectionsTest {
         assertEquals(BrowserRoutes.IMAGE_COLLECTIONS, collectionsModule?.route)
     }
 
+    private class FakePreviewSession(
+        override var currentUrl: String?,
+        private val width: Int,
+        private val height: Int,
+        private val color: Int
+    ) : WebEngineSession {
+        var captureCalls = 0
+        override val backend: WebEngineBackend = WebEngineBackend.MOZILLA_GECKOVIEW
+        override val currentTitle: String? = "Preview"
+        override fun loadUrl(url: String) { currentUrl = url }
+        override fun reload() = Unit
+        override fun stopLoading() = Unit
+        override fun goBack() = Unit
+        override fun goForward() = Unit
+        override fun findAllAsync(query: String) = Unit
+        override fun findNext(forward: Boolean) = Unit
+        override fun clearMatches() = Unit
+        override fun evaluateScript(script: String, onResult: ((String?) -> Unit)?) { onResult?.invoke(null) }
+        override fun clearHttpCache() = Unit
+        override fun pauseSession() = Unit
+        override fun resumeSession() = Unit
+        override fun saveSessionState(outState: Bundle): Boolean = false
+        override fun restoreSessionState(inState: Bundle): Boolean = false
+        override fun destroySession() = Unit
+        override fun captureVisualPreview(onResult: (Bitmap?) -> Unit) {
+            captureCalls++
+            val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            Canvas(bmp).drawColor(color)
+            onResult(bmp)
+        }
+    }
+
     @Test
     fun tabPreviewStore_updatesSameTabOnForceCapture_andInvalidatesOnUrlChange() {
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         val store = TabPreviewStore()
-        var reportedUrl = "https://example.com/page-1"
-        var drawCalls = 0
-        val webView = object : WebView(activity) {
-            override fun isAttachedToWindow(): Boolean = true
-            override fun getUrl(): String = reportedUrl
-            override fun draw(canvas: Canvas) {
-                drawCalls++
-                canvas.drawColor(Color.BLUE)
-            }
-        }.apply {
-            visibility = View.VISIBLE
-        }
-        activity.setContentView(webView)
-        webView.measure(
-            View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY)
+        val session = FakePreviewSession(
+            currentUrl = "https://example.com/page-1",
+            width = 720,
+            height = 1280,
+            color = Color.BLUE
         )
-        webView.layout(0, 0, 720, 1280)
-        webView.left = 0
-        webView.top = 0
-        webView.right = 720
-        webView.bottom = 1280
-        assertEquals(720, webView.width)
-        assertEquals(1280, webView.height)
 
-        store.captureFromWebView(tabId = "tab-1", webView = webView, force = true)
+        store.captureFromSession(tabId = "tab-1", session = session, force = true)
         val firstBitmap = store.getPreview("tab-1")
         assertNotNull(firstBitmap)
         assertTrue(firstBitmap!!.height > firstBitmap.width)
-        assertEquals(1, drawCalls)
+        assertEquals(1, session.captureCalls)
         val firstRevision = store.revision.value
 
         // Same tab, same URL, content updated -> forced refresh creates a new Bitmap revision
-        store.captureFromWebView(tabId = "tab-1", webView = webView, force = true)
+        store.captureFromSession(tabId = "tab-1", session = session, force = true)
         val updatedBitmap = store.getPreview("tab-1")
         assertNotNull(updatedBitmap)
-        assertEquals(2, drawCalls)
+        assertEquals(2, session.captureCalls)
         assertNotSame(firstBitmap, updatedBitmap)
         assertTrue(store.revision.value > firstRevision)
 
         // Same tab, URL changes -> bypasses interval throttle even with force = false
-        reportedUrl = "https://example.com/page-2"
-        store.captureFromWebView(tabId = "tab-1", webView = webView, force = false, minIntervalMs = 60_000L)
+        session.currentUrl = "https://example.com/page-2"
+        store.captureFromSession(tabId = "tab-1", session = session, force = false, minIntervalMs = 60_000L)
         val newUrlBitmap = store.getPreview("tab-1")
         assertNotNull(newUrlBitmap)
-        assertEquals(3, drawCalls)
+        assertEquals(3, session.captureCalls)
         assertNotSame(updatedBitmap, newUrlBitmap)
 
         // Same tab, navigating to a third URL invalidates stale screenshot until captured
-        reportedUrl = "https://example.com/page-3"
-        store.invalidateIfUrlChanged(tabId = "tab-1", newUrl = reportedUrl)
+        session.currentUrl = "https://example.com/page-3"
+        store.invalidateIfUrlChanged(tabId = "tab-1", newUrl = session.currentUrl!!)
         assertNull(store.getPreview("tab-1"))
     }
 
     @Test
     fun tabPreviewStore_expectedUrlRejectsMismatchedUrl_andTabVersionsIncrementsPerTab() {
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         val store = TabPreviewStore()
-        var reportedUrl = "https://example.com/alpha"
-        var drawCalls = 0
-        val webView = object : WebView(activity) {
-            override fun isAttachedToWindow(): Boolean = true
-            override fun getUrl(): String = reportedUrl
-            override fun draw(canvas: Canvas) {
-                drawCalls++
-                canvas.drawColor(Color.GREEN)
-            }
-        }.apply {
-            visibility = View.VISIBLE
-        }
-        activity.setContentView(webView)
-        webView.measure(
-            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY)
+        val session = FakePreviewSession(
+            currentUrl = "https://example.com/alpha",
+            width = 480,
+            height = 800,
+            color = Color.GREEN
         )
-        webView.layout(0, 0, 480, 800)
-        webView.left = 0
-        webView.top = 0
-        webView.right = 480
-        webView.bottom = 800
 
-        // Mismatched expectedUrl must not capture stale webView frame
-        store.captureFromWebView(
+        // Mismatched expectedUrl must not capture stale session frame
+        store.captureFromSession(
             tabId = "tab-x",
-            webView = webView,
+            session = session,
             force = true,
             expectedUrl = "https://example.com/other"
         )
-        assertEquals(0, drawCalls)
+        assertEquals(0, session.captureCalls)
         assertNull(store.getPreview("tab-x", "https://example.com/alpha"))
 
         // Matching expectedUrl captures cleanly and bumps per-tab version
-        store.captureFromWebView(
+        store.captureFromSession(
             tabId = "tab-x",
-            webView = webView,
+            session = session,
             force = true,
             expectedUrl = "https://example.com/alpha"
         )
-        assertEquals(1, drawCalls)
+        assertEquals(1, session.captureCalls)
         val verAfterAlpha = store.tabVersions.value["tab-x"] ?: 0L
         assertTrue(verAfterAlpha > 0L)
         assertNotNull(store.getPreview("tab-x", "https://example.com/alpha"))
         assertNull(store.getPreview("tab-x", "https://example.com/beta"))
 
-        reportedUrl = "https://example.com/beta"
-        store.captureFromWebView(
+        session.currentUrl = "https://example.com/beta"
+        store.captureFromSession(
             tabId = "tab-x",
-            webView = webView,
+            session = session,
             force = true,
             expectedUrl = "https://example.com/beta"
         )

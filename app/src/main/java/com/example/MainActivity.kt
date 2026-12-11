@@ -1,7 +1,9 @@
 package com.example
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
@@ -15,10 +17,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.example.app.OrbitNavHost
 import com.example.core.common.UrlUtils
+import com.example.core.datastore.BrowserPreferences
 import com.example.core.ui.theme.OrbitBrowserTheme
+import com.example.core.webengine.GeckoRuntimeManager
+import com.example.core.webengine.OrbitCompanionBridge
+import com.example.core.webengine.OrbitSessionPool
 import com.example.feature.browser.model.WebCommand
 import com.example.feature.browser.viewmodel.BrowserViewModel
-import com.example.feature.browser.webview.OrbitWebViewPool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -26,14 +31,16 @@ import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
 
-    private val webViewPool by lazy {
+    private val sessionPool by lazy {
         val container = (application as OrbitApplication).container
-        OrbitWebViewPool(
+        OrbitSessionPool(
             contentBlocker = container.filterEngine,
             passwordCoordinator = container.browserPasswordCoordinator
         )
     }
     private lateinit var browserViewModel: BrowserViewModel
+    private var removeTrackerListener: (() -> Unit)? = null
+    private var removeRuntimeListener: (() -> Unit)? = null
     private var externalOpenRequestId by mutableIntStateOf(0)
     private var pendingNavigateRoute by mutableStateOf<String?>(null)
 
@@ -47,6 +54,43 @@ class MainActivity : FragmentActivity() {
             appContainer.browserViewModelFactory()
         )[BrowserViewModel::class.java]
 
+        removeTrackerListener = OrbitCompanionBridge.addTrackerBlockedListener { pageUrl ->
+            val targetTabId = sessionPool.findTabIdForUrl(pageUrl) ?: return@addTrackerBlockedListener
+            runOnUiThread {
+                if (::browserViewModel.isInitialized) {
+                    browserViewModel.onTrackerBlocked(targetTabId)
+                }
+            }
+        }
+        GeckoRuntimeManager.setSessionExtensionHost(appContainer.extensionManager)
+        appContainer.extensionManager.onOpenUrlInNewTab = { url ->
+            runOnUiThread {
+                if (::browserViewModel.isInitialized) {
+                    browserViewModel.openUrlInNewTab(url)
+                    externalOpenRequestId++
+                }
+            }
+        }
+        appContainer.extensionManager.onSelectTabById = { tabId ->
+            runOnUiThread {
+                if (::browserViewModel.isInitialized) {
+                    browserViewModel.selectTab(tabId)
+                    externalOpenRequestId++
+                }
+            }
+        }
+        appContainer.extensionManager.onCloseTabById = { tabId ->
+            runOnUiThread {
+                if (::browserViewModel.isInitialized) {
+                    browserViewModel.closeTab(tabId)
+                }
+            }
+            true
+        }
+        removeRuntimeListener = GeckoRuntimeManager.addRuntimeReadyListener { runtime ->
+            appContainer.extensionManager.attachRuntimeDelegates(runtime)
+        }
+
         if (savedInstanceState == null) {
             handleIncomingIntent(intent, popToBrowser = false)
         }
@@ -54,13 +98,24 @@ class MainActivity : FragmentActivity() {
         setContent {
             val navController = rememberNavController()
             val uiState by browserViewModel.uiState.collectAsStateWithLifecycle()
-            val memoryStats by webViewPool.memoryStats.collectAsStateWithLifecycle()
+            val memoryStats by sessionPool.memoryStats.collectAsStateWithLifecycle()
             val isIncognito = uiState.activeTab?.isIncognito == true
 
             LaunchedEffect(uiState.preferences.tabPreviewEnabled) {
                 if (!uiState.preferences.tabPreviewEnabled) {
-                    webViewPool.clearPreviews()
+                    sessionPool.clearPreviews()
                 }
+            }
+
+            LaunchedEffect(
+                uiState.preferences.blockTrackers,
+                uiState.preferences.dohProvider,
+                uiState.preferences.siteUnblockMode,
+                uiState.preferences.javaScriptEnabled,
+                uiState.preferences.forceDarkWeb,
+                uiState.preferences.cosmeticFilteringEnabled
+            ) {
+                sessionPool.applyGlobalPreferences(uiState.preferences)
             }
 
             LaunchedEffect(browserViewModel) {
@@ -74,7 +129,7 @@ class MainActivity : FragmentActivity() {
                             UrlUtils.isStartPage(targetTab.url)
                         if (shouldHibernate) {
                             val capture = snapshot.preferences.tabPreviewEnabled
-                            webViewPool.hibernateTab(command.tabId, capturePreview = capture)
+                            sessionPool.hibernateTab(command.tabId, capturePreview = capture)
                         }
                     }
                 }
@@ -89,11 +144,11 @@ class MainActivity : FragmentActivity() {
                 uiState.preferences.ramSaverLevel
             ) {
                 val isActiveStartPage = uiState.activeTab?.let { UrlUtils.isStartPage(it.url) } == true
-                webViewPool.onActiveTabChanged(
+                sessionPool.onActiveTabChanged(
                     newActiveTabId = uiState.activeTabId,
                     isActiveTabStartPage = isActiveStartPage
                 )
-                val evictedIds = webViewPool.enforcePoolLimit(
+                val evictedIds = sessionPool.enforcePoolLimit(
                     activeTabId = uiState.activeTabId,
                     tabs = uiState.tabs,
                     preferences = uiState.preferences
@@ -112,11 +167,28 @@ class MainActivity : FragmentActivity() {
                     container = appContainer,
                     browserViewModel = browserViewModel,
                     tabsStateProvider = { uiState.tabs to uiState.activeTabId },
-                    webViewPool = webViewPool,
+                    sessionPool = sessionPool,
                     externalOpenRequestId = externalOpenRequestId,
                     pendingNavigateRoute = pendingNavigateRoute,
                     onConsumedNavigateRoute = { pendingNavigateRoute = null }
                 )
+            }
+        }
+
+        if (!Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+            Looper.myQueue().addIdleHandler {
+                if (!isDestroyed && !isFinishing) {
+                    runCatching {
+                        val prefs = if (::browserViewModel.isInitialized) {
+                            browserViewModel.uiState.value.preferences
+                        } else {
+                            BrowserPreferences()
+                        }
+                        val runtime = GeckoRuntimeManager.getOrCreate(applicationContext, prefs)
+                        appContainer.extensionManager.attachRuntimeDelegates(runtime)
+                    }
+                }
+                false
             }
         }
     }
@@ -126,7 +198,7 @@ class MainActivity : FragmentActivity() {
         if (::browserViewModel.isInitialized) {
             val activeTab = browserViewModel.uiState.value.activeTab
             val isActiveStartPage = activeTab?.let { UrlUtils.isStartPage(it.url) } == true
-            webViewPool.onAppForegrounded(
+            sessionPool.onAppForegrounded(
                 activeTabId = activeTab?.id,
                 isActiveTabStartPage = isActiveStartPage
             )
@@ -161,7 +233,7 @@ class MainActivity : FragmentActivity() {
         val activeId = if (::browserViewModel.isInitialized) {
             browserViewModel.uiState.value.activeTabId
         } else null
-        val hibernatedIds = webViewPool.onTrimMemory(level = level, activeTabId = activeId)
+        val hibernatedIds = sessionPool.onTrimMemory(level = level, activeTabId = activeId)
         if (hibernatedIds.isNotEmpty() && ::browserViewModel.isInitialized) {
             browserViewModel.markTabsSleeping(hibernatedIds)
         }
@@ -169,13 +241,22 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        webViewPool.onAppBackgrounded()
+        sessionPool.onAppBackgrounded()
         if (!isChangingConfigurations) {
             (application as OrbitApplication).container.localVaultRepository.onAppBackgrounded()
         }
     }
 
     override fun onDestroy() {
+        removeTrackerListener?.invoke()
+        removeTrackerListener = null
+        removeRuntimeListener?.invoke()
+        removeRuntimeListener = null
+        GeckoRuntimeManager.setSessionExtensionHost(null)
+        val extManager = (application as OrbitApplication).container.extensionManager
+        extManager.onOpenUrlInNewTab = null
+        extManager.onSelectTabById = null
+        extManager.onCloseTabById = null
         if (isFinishing) {
             val appContainer = (application as OrbitApplication).container
             CoroutineScope(Dispatchers.IO).launch {
@@ -185,7 +266,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
-        webViewPool.destroyAll()
+        sessionPool.destroyAll()
         super.onDestroy()
     }
 

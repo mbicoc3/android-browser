@@ -15,13 +15,15 @@ import com.example.core.datastore.BrowserPreferences
 import com.example.core.di.AppContainer
 import com.example.core.webengine.BlockDecision
 import com.example.core.webengine.ContentBlockerEngine
+import com.example.core.webengine.EngineSessionCallbacks
+import com.example.core.webengine.OrbitSessionPool
+import com.example.core.webengine.WebEngineBackend
+import com.example.core.webengine.WebEngineSession
 import com.example.core.webengine.WebResourceCategory
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.DirectImageInfo
 import com.example.feature.browser.model.WebCommand
 import com.example.feature.browser.viewmodel.BrowserViewModel
-import com.example.feature.browser.webview.OrbitWebViewPool
-import com.example.feature.browser.webview.WebViewCallbacks
 import com.example.feature.passwords.crypto.VaultBiometricKeystoreHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.take
@@ -329,9 +331,12 @@ class StartPageAndHistoryNavigationTest {
     }
 
     @Test
-    fun webViewPool_startPageTabs_stayPausedAndHibernateCleanlyWithoutStaleRestore() {
+    fun sessionPool_startPageTabs_stayPausedAndHibernateCleanlyWithoutStaleRestore() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        val pool = OrbitWebViewPool(
+        var pauseCalls = 0
+        var resumeCalls = 0
+        var destroyCalls = 0
+        val pool = OrbitSessionPool(
             contentBlocker = object : ContentBlockerEngine {
                 override fun evaluateRequest(
                     requestUrl: String,
@@ -340,9 +345,34 @@ class StartPageAndHistoryNavigationTest {
                 ): BlockDecision = BlockDecision(shouldBlock = false)
 
                 override fun cosmeticCssForHost(host: String?): String? = null
+            },
+            sessionFactory = { _, tab, _, _, _, _, _, _, _, _ ->
+                object : WebEngineSession {
+                    override val backend = WebEngineBackend.MOZILLA_GECKOVIEW
+                    override val currentUrl = tab.url
+                    override val currentTitle = tab.title
+                    override fun loadUrl(url: String) = Unit
+                    override fun reload() = Unit
+                    override fun stopLoading() = Unit
+                    override fun goBack() = Unit
+                    override fun goForward() = Unit
+                    override fun findAllAsync(query: String) = Unit
+                    override fun findNext(forward: Boolean) = Unit
+                    override fun clearMatches() = Unit
+                    override fun evaluateScript(script: String, onResult: ((String?) -> Unit)?) { onResult?.invoke(null) }
+                    override fun clearHttpCache() = Unit
+                    override fun pauseSession() { pauseCalls++ }
+                    override fun resumeSession() { resumeCalls++ }
+                    override fun saveSessionState(outState: Bundle): Boolean {
+                        outState.putString("url", tab.url)
+                        return true
+                    }
+                    override fun restoreSessionState(inState: Bundle): Boolean = !inState.isEmpty
+                    override fun destroySession() { destroyCalls++ }
+                }
             }
         )
-        val callbacks = object : WebViewCallbacks {
+        val callbacks = object : EngineSessionCallbacks {
             override fun onPageStarted(tabId: String, url: String) {}
             override fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean) {}
             override fun onProgressChanged(tabId: String, progress: Int) {}
@@ -367,8 +397,11 @@ class StartPageAndHistoryNavigationTest {
             // and hibernating destroys the live session immediately.
             pool.onActiveTabChanged(webTab.id, isActiveTabStartPage = true)
             pool.onAppForegrounded(webTab.id, isActiveTabStartPage = true)
+            assertTrue(pauseCalls >= 2)
+            assertEquals(0, resumeCalls)
             assertTrue(pool.hibernateTab(webTab.id, capturePreview = false))
             assertFalse(pool.isTabLive(webTab.id))
+            assertEquals(1, destroyCalls)
             assertEquals(0, pool.memoryStats.value.liveWebViewCount)
             assertEquals(1, pool.memoryStats.value.totalHibernatedCount)
 

@@ -31,17 +31,18 @@ Core Infrastructure (core/database, core/datastore, core/network, core/worker, c
   - `core/network/` — `NetworkClientFactory` (OkHttp + Moshi) & `SearchSuggestionApi` / `FilterListApi` (Retrofit)
   - `core/worker/` — `FileDownloadWorker`, `MaintenanceWorker` & `FilterListSyncWorker` (WorkManager)
   - `core/security/` — `KeystoreCryptoManager` (Android Keystore `AES/GCM/NoPadding`)
-  - `core/webengine/` — `WebEngineSession`, `ContentBlockerEngine`, `AndroidWebViewSession` (engine abstraction for Chromium migration)
+  - `core/webengine/` — `WebEngineSession`, `ContentBlockerEngine`, `GeckoRuntimeManager`, `GeckoProxyConfigurator`, `GeckoWebEngineSession`, `OrbitSessionPool`, `OrbitGeckoContainer`, `OrbitCompanionBridge` (Mozilla GeckoView + native WebExtension runtime abstraction)
   - `core/telemetry/` — `OrbitCrashReporter` (privacy-first local crash stacktrace capture)
   - `core/ui/` — Shared `theme/` tokens and `components/`
   - `core/di/` — `AppContainer` manual dependency provider & ViewModel factories
 - **`feature/*`** (Depends only on `core/` and explicit cross-feature repositories wired in `AppContainer`)
-  - `feature/browser/` — WebView engine, Start Page, Omnibox, Find-in-Page, Tools Sheet
+  - `feature/browser/` — GeckoView engine stage (`OrbitGeckoContainer`, `BrowserWebViewport`), Start Page, Omnibox, Find-in-Page, Tools Sheet
+  - `feature/extensions/` — Native Firefox/AMO WebExtension manager (`.xpi` SAF document picker, AMO `mozAddonManager` installs, permission confirmation dialog, action popups)
   - `feature/tabs/` — Tab Switcher (`Card View` / `List View`) with `TabPreviewStore` (`RGB_565` `LruCache`) for Standard & Incognito tabs
   - `feature/bookmarks/` — Local Room bookmarks + folder filter
   - `feature/collections/` — Image URL collections + temporary downscaled `RGB_565` thumbnail previews (`diskCachePolicy(DISABLED)`)
   - `feature/history/` — Chronological visit timeline
-  - `feature/offline/` — Saved offline `.mht` webpage archives (`WebView.saveWebArchive`)
+  - `feature/offline/` — Saved offline `.pdf` webpage archives (`GeckoSession.saveAsPdf`)
   - `feature/downloads/` — Multi-chunk WorkManager download manager (`ChunkedDownloadEngine`, SAF folder picker, pre-download confirmation, pause/resume)
   - `feature/vault/` — Keystore-encrypted private notes & links
   - `feature/shield/` — Ad/Tracker & Cosmetic Shield (EasyPrivacy, AdGuard, Peter Lowe's, custom ABP rules, optional `adblock-rust` JNI)
@@ -51,22 +52,16 @@ Core Infrastructure (core/database, core/datastore, core/network, core/worker, c
 
 ---
 
-## 3. Web Engine Abstraction & Migration Readiness (`core/webengine/` + `feature/browser/webview/`)
+## 3. Web Engine Architecture (`core/webengine/` + `assets/orbit_companion/`)
 - **`WebEngineSession` & `ContentBlockerEngine` (`core/webengine/`)**:
-  - Decouples `BrowserScreen`, `OrbitWebViewPool`, and `OrbitFilterEngine` from `android.webkit.WebView` specifics.
-  - Today `AndroidWebViewSession` adapts Android System WebView + AndroidX WebKit (`Tiny APK`, Play-updated Chromium security, low RAM).
-  - Future migration to **Embedded Chromium / ContentShell** or **GeckoView** only requires swapping in a new `WebEngineSession` implementation and factory without rewriting ViewModels, Tabs, or Shield logic.
-- **`OrbitWebViewFactory`**:
-  - Configures `android.webkit.WebView` settings (JS, zoom, viewport, mixed content, CookieManager, custom desktop User-Agent, `OrbitSiteDataBridge`).
-  - Applies **AndroidX WebKit** capabilities guarded by `WebViewFeature.isFeatureSupported(...)`:
-    - `SAFE_BROWSING_ENABLE`
-    - `ALGORITHMIC_DARKENING` / `FORCE_DARK`
-    - `WEB_VIEW_RENDERER_CLIENT_BASIC_USAGE` (`WebViewRenderProcessClient` crash/unresponsive recovery)
-    - `GET_COOKIE_INFO` & `DELETE_BROWSING_DATA` (`CookieManagerCompat`, `WebStorageCompat` in `WebViewSiteDataExecutor`)
-  - Enforces **Incognito isolation**: disables DOM storage, database, caching (`LOAD_NO_CACHE`), and cookies.
-  - Enforces **Ad & Cosmetic Shield**: delegates sub-resource filtering in `shouldInterceptRequest` to `ContentBlockerEngine` (`OrbitFilterEngine` / optional `adblock-rust` JNI) and injects `<style id="__orbit_cosmetic">` CSS selectors on page finish.
-- **`OrbitWebViewPool`**:
-  - Maintains live `WebEngineSession` / `WebView` instances keyed by `tabId` so switching tabs or visiting secondary screens preserves DOM and scroll state.
+  - Decouples `BrowserScreen`, `OrbitSessionPool`, and `OrbitFilterEngine` from `org.mozilla.geckoview` specifics.
+  - `GeckoRuntimeManager` & `GeckoProxyConfigurator` initialize a single process-wide `GeckoRuntime` (`minSdk = 26`) configured with GeckoView Tracking Protection, Safe Browsing, `extensionsWebAPIEnabled = true`, DNS-over-HTTPS (TRR), and live Necko proxy routing (`127.0.0.1:<port>`) through `OrbitLocalUnblockProxy` for Anti-DPI (`DOH_AND_DPI`).
+- **`GeckoWebEngineSession` & `orbit_companion` WebExtension**:
+  - Wraps `GeckoSession` + `GeckoSession.ContentDelegate`, `NavigationDelegate`, `ProgressDelegate`, `HistoryDelegate`, `SelectionActionDelegate`, and `PromptDelegate` (`GeckoSessionDelegates`).
+  - `assets/orbit_companion/` (`OrbitCompanionBridge`) runs natively inside GeckoView to enforce Shield `webRequest` blocking + cosmetic CSS injection, inspect DOM images/favicons/forms/site-data, stream `blob:` download chunks (`GeckoBlobStagingHelper`), and support autofill without `evaluateJavascript`.
+  - Enforces **Incognito & Sandbox isolation** via `GeckoSessionSettings.usePrivateMode` and `GeckoSessionSettings.contextId`.
+- **`OrbitSessionPool` & `OrbitGeckoContainer`**:
+  - Maintains live `WebEngineSession` instances keyed by `tabId` with per-session `setActive` pause/resume, LRU hibernation (`saveState`/`restoreState`), `onTrimMemory` eviction, and `OrbitGeckoContainer` pull-to-refresh + chrome scroll-to-hide gestures.
   - Destroys sessions cleanly via `destroyTab(tabId)` and `destroyAll()` to prevent memory leaks.
 
 ---
@@ -80,7 +75,7 @@ Core Infrastructure (core/database, core/datastore, core/network, core/worker, c
 | `BookmarkEntity` | `bookmarks` | Saved URLs with unique URL index & folder tag |
 | `ImageCollectionEntity` | `image_collections` | Saved image URLs, source page URL, & collection folder (temporary RAM-only thumbnails) |
 | `HistoryEntity` | `history` | Chronological page visits (indexed by `visitedAt`) |
-| `OfflinePageEntity` | `offline_pages` | Saved `.mht` webpage archive metadata & file path |
+| `OfflinePageEntity` | `offline_pages` | Saved `.pdf` (and legacy `.mht`) webpage archive metadata & file path |
 | `DownloadEntity` | `downloads` | Download metadata, progress, speed, chunk count, SAF/MediaStore destination, WorkRequest UUID |
 | `VaultNoteEntity` | `vault_notes` | Keystore-encrypted payload (`iv:ciphertext` Base64) |
 | `SpeedDialEntity` | `speed_dial` | Start Page pinned Speed Dial shortcuts |

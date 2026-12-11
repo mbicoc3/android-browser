@@ -1,15 +1,12 @@
 package com.example.feature.sitedata.engine
 
-import android.webkit.JavascriptInterface
 import com.example.feature.sitedata.model.CacheStorageEntry
+import com.example.feature.sitedata.model.CookieEntry
 import com.example.feature.sitedata.model.IndexedDbEntry
 import com.example.feature.sitedata.model.ServiceWorkerEntry
 import com.example.feature.sitedata.model.StorageKeyValueEntry
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
-import kotlinx.coroutines.CompletableDeferred
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
 data class LiveJsProbeSnapshot(
     val ok: Boolean = false,
@@ -22,6 +19,7 @@ data class LiveJsProbeSnapshot(
     val indexedDbs: List<IndexedDbEntry> = emptyList(),
     val cacheBuckets: List<CacheStorageEntry> = emptyList(),
     val serviceWorkers: List<ServiceWorkerEntry> = emptyList(),
+    val cookies: List<CookieEntry> = emptyList(),
     val estimatedUsageBytes: Long = 0L,
     val estimatedQuotaBytes: Long = 0L
 )
@@ -34,6 +32,7 @@ internal data class JsProbePayloadDto(
     val indexedDb: List<JsIndexedDbDto> = emptyList(),
     val caches: List<JsCacheDto> = emptyList(),
     val serviceWorkers: List<JsServiceWorkerDto> = emptyList(),
+    val cookies: List<JsCookieDto> = emptyList(),
     val estUsage: Long = 0L,
     val estQuota: Long = 0L
 )
@@ -70,40 +69,23 @@ internal data class JsServiceWorkerDto(
     val scriptUrl: String = ""
 )
 
+@JsonClass(generateAdapter = true)
+internal data class JsCookieDto(
+    val name: String = "",
+    val valuePreview: String = "",
+    val domain: String = "",
+    val path: String = "/",
+    val secure: Boolean = false
+)
+
 /**
- * Nonce-authenticated bridge used ONLY to collect async JSON payloads from WebView
- * evaluateJavascript calls initiated by the native Kotlin SiteDataEngine.
- * Untrusted web pages cannot forge pending requestIds or trigger native actions.
+ * Parses site storage inspection payloads delivered from GeckoView via
+ * Orbit's Companion WebExtension (`content.js`).
  */
 object OrbitSiteDataBridge {
 
-    const val BRIDGE_NAME = "OrbitSiteBridge"
-
-    private val pending = ConcurrentHashMap<String, CompletableDeferred<String>>()
     private val moshi: Moshi by lazy { Moshi.Builder().build() }
     private val payloadAdapter by lazy { moshi.adapter(JsProbePayloadDto::class.java) }
-
-    fun registerRequest(): Pair<String, CompletableDeferred<String>> {
-        val requestId = UUID.randomUUID().toString()
-        val deferred = CompletableDeferred<String>()
-        pending[requestId] = deferred
-        return requestId to deferred
-    }
-
-    fun cancelRequest(requestId: String) {
-        pending.remove(requestId)?.cancel()
-    }
-
-    fun createJsInterface(): JsReceiver = JsReceiver()
-
-    class JsReceiver {
-        @JavascriptInterface
-        fun onResult(requestId: String?, payloadJson: String?) {
-            if (requestId.isNullOrBlank()) return
-            val deferred = pending.remove(requestId) ?: return
-            deferred.complete(payloadJson ?: "{}")
-        }
-    }
 
     fun parseInspectPayload(jsonStr: String): LiveJsProbeSnapshot {
         return runCatching {
@@ -128,6 +110,18 @@ object OrbitSiteDataBridge {
                 },
                 serviceWorkers = dto.serviceWorkers.map {
                     ServiceWorkerEntry(scope = it.scope, scriptUrl = it.scriptUrl)
+                },
+                cookies = dto.cookies.mapNotNull {
+                    it.name.trim().takeIf { name -> name.isNotEmpty() }?.let { cleanName ->
+                        CookieEntry(
+                            name = cleanName,
+                            valuePreview = it.valuePreview,
+                            domain = it.domain,
+                            path = it.path.ifBlank { "/" },
+                            isSecure = it.secure,
+                            isHttpOnly = false
+                        )
+                    }
                 },
                 estimatedUsageBytes = dto.estUsage,
                 estimatedQuotaBytes = dto.estQuota

@@ -1,7 +1,6 @@
 package com.example.feature.browser.ui
 
 import android.net.Uri
-import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,16 +32,17 @@ import com.example.core.datastore.StartBackgroundMode
 import com.example.core.navigation.BrowserRoutes
 import com.example.core.registry.BrowserFeatureModule
 import com.example.core.ui.theme.isOrbitDarkTheme
-import com.example.feature.browser.model.WebCommand
+import com.example.core.webengine.EngineDownloadRequest
+import com.example.core.webengine.GeckoWebEngineSession
+import com.example.core.webengine.OrbitSessionPool
+import com.example.core.webengine.WebEngineSession
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.browser.viewmodel.BrowserViewModel
-import com.example.feature.browser.webview.OrbitPullRefreshWebView
-import com.example.feature.browser.webview.OrbitWebViewPool
 import com.example.feature.browser.webview.PullRefreshCallbacks
-import com.example.feature.browser.webview.WebDownloadRequest
 import com.example.feature.downloads.engine.DownloadFolderHelper
 import com.example.feature.downloads.engine.DownloadUriHelper
 import com.example.feature.downloads.model.PendingDownloadRequest
+import com.example.feature.extensions.model.InstalledExtensionUi
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
 import com.example.feature.passwords.crypto.VaultBiometricKeystoreHelper
 import com.example.feature.passwords.provider.ProtonPassIntegration
@@ -54,7 +54,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun BrowserScreen(
     viewModel: BrowserViewModel,
-    webViewPool: OrbitWebViewPool,
+    sessionPool: OrbitSessionPool,
     passwordCoordinator: BrowserPasswordCoordinator,
     localVaultRepository: LocalVaultRepository,
     biometricHelper: VaultBiometricKeystoreHelper,
@@ -64,7 +64,7 @@ fun BrowserScreen(
     onSaveBookmark: (title: String, url: String) -> Unit,
     onCollectImage: (title: String, imageUrl: String, sourcePageUrl: String) -> Unit = { _, _, _ -> },
     onScrapeImages: (String) -> Unit = {},
-    onSaveOfflinePage: suspend (webView: WebView, title: String, url: String) -> Result<OfflinePageEntity>,
+    onSaveOfflinePage: suspend (session: WebEngineSession, title: String, url: String) -> Result<OfflinePageEntity>,
     onDownloadFolderPicked: (Uri) -> Unit,
     onConfirmBeforeDownloadChanged: (Boolean) -> Unit,
     onEnqueueDownload: (
@@ -81,6 +81,11 @@ fun BrowserScreen(
         refererUrl: String?,
         cookieHeader: String?
     ) -> Unit,
+    onInstallExtensionFromUrl: (String) -> Unit = {},
+    activePopupExtensions: List<InstalledExtensionUi> = emptyList(),
+    onOpenExtensionPopup: (String) -> Unit = {},
+    extensionStatusMessage: String? = null,
+    onClearExtensionStatusMessage: () -> Unit = {},
     onNavigateToRoute: (String) -> Unit,
     onOpenTabs: () -> Unit
 ) {
@@ -103,7 +108,8 @@ fun BrowserScreen(
                 isIncognito = activeTab?.isIncognito == true,
                 groupId = activeTab?.groupId
             )
-        }
+        },
+        onInstallExtensionFromUrl = onInstallExtensionFromUrl
     )
     var showToolsSheet by remember { mutableStateOf(false) }
     var showSandboxPicker by remember { mutableStateOf(false) }
@@ -119,57 +125,45 @@ fun BrowserScreen(
         !state.isOmniboxFocused &&
         !isQuickPanelOpen &&
         !state.findInPageVisible &&
-        !isImeVisible
+        !isImeVisible &&
+        !webChromeState.isFullscreenVideo
     var scrollBarsVisible by remember(activeTab?.id) { mutableStateOf(true) }
 
-    LaunchedEffect(activeTab?.id, activeTab?.url) {
-        scrollBarsVisible = true
-    }
-
-    LaunchedEffect(canAllowHideBars) {
-        if (!canAllowHideBars) {
-            scrollBarsVisible = true
-        }
-    }
+    LaunchedEffect(activeTab?.id, activeTab?.url) { scrollBarsVisible = true }
+    LaunchedEffect(canAllowHideBars) { if (!canAllowHideBars) scrollBarsVisible = true }
 
     val latestIsStartPage = rememberUpdatedState(isStartPage)
     val latestActiveTabId = rememberUpdatedState(activeTab?.id)
     val latestPreviewEnabled = rememberUpdatedState(state.preferences.tabPreviewEnabled)
 
-    val captureActiveTabPreviewNow: () -> Unit = remember(webViewPool) {
+    val captureActiveTabPreviewNow: () -> Unit = remember(sessionPool) {
         {
             val tabId = latestActiveTabId.value
             if (tabId != null && !latestIsStartPage.value) {
-                webViewPool.capturePreviewIfEnabled(
-                    tabId = tabId,
-                    enabled = latestPreviewEnabled.value,
-                    force = true
-                )
+                sessionPool.capturePreviewIfEnabled(tabId = tabId, enabled = latestPreviewEnabled.value, force = true)
             }
         }
     }
-    val pullRefreshCallbacks = remember {
+    val pullRefreshCallbacks = remember(sessionPool) {
         object : PullRefreshCallbacks {
             override fun onPullProgress(fraction: Float) {
                 pullRefreshFraction = if (latestIsStartPage.value) 0f else fraction
             }
-
             override fun onPullTriggered() {
                 pullRefreshFraction = 0f
                 val tabId = latestActiveTabId.value
                 if (!latestIsStartPage.value && tabId != null) {
                     isPullRefreshing = true
-                    webViewPool.getIfPresent(tabId)?.reload()
+                    sessionPool.getSessionIfPresent(tabId)?.reload()
                 }
             }
-
             override fun onPullCancelled() {
                 pullRefreshFraction = 0f
             }
         }
     }
 
-    val handleDetailedDownload: (WebDownloadRequest) -> Unit = { request ->
+    val handleDetailedDownload: (EngineDownloadRequest) -> Unit = { request ->
         val guessed = DownloadUriHelper.safeGuessFileName(
             url = request.url,
             contentDisposition = request.contentDisposition,
@@ -190,102 +184,55 @@ fun BrowserScreen(
         } else {
             val prefs = state.preferences
             onEnqueueDownload(
-                request.url,
-                guessed,
-                request.mimeType,
-                prefs.downloadChunkCount,
-                prefs.downloadFolderUri,
-                prefs.downloadFolderLabel,
-                prefs.downloadWifiOnly,
-                activeTab?.isIncognito == true,
-                request.stagedFilePath,
-                request.userAgent,
-                request.refererUrl,
-                request.cookieHeader
+                request.url, guessed, request.mimeType, prefs.downloadChunkCount,
+                prefs.downloadFolderUri, prefs.downloadFolderLabel, prefs.downloadWifiOnly,
+                activeTab?.isIncognito == true, request.stagedFilePath,
+                request.userAgent, request.refererUrl, request.cookieHeader
             )
-            coroutineScope.launch {
-                snackbarHostState.showSnackbar("Download started: $guessed (${prefs.downloadChunkCount}x)")
-            }
+            coroutineScope.launch { snackbarHostState.showSnackbar("Download started: $guessed (${prefs.downloadChunkCount}x)") }
         }
     }
 
-    val handleInstantDownload: (String, String?, String?) -> Unit = { url, contentDisposition, mimeType ->
-        val guessed = DownloadUriHelper.safeGuessFileName(url, contentDisposition, mimeType)
+    val handleInstantDownload: (String, String?, String?) -> Unit = { url, disp, mime ->
+        val guessed = DownloadUriHelper.safeGuessFileName(url, disp, mime)
         val prefs = state.preferences
         onEnqueueDownload(
-            url,
-            guessed,
-            mimeType,
-            prefs.downloadChunkCount,
-            prefs.downloadFolderUri,
-            prefs.downloadFolderLabel,
-            prefs.downloadWifiOnly,
-            activeTab?.isIncognito == true,
-            null,
-            null,
-            activeTab?.url,
-            null
+            url, guessed, mime, prefs.downloadChunkCount, prefs.downloadFolderUri,
+            prefs.downloadFolderLabel, prefs.downloadWifiOnly, activeTab?.isIncognito == true,
+            null, null, activeTab?.url, null
         )
-        coroutineScope.launch {
-            snackbarHostState.showSnackbar("Download started: $guessed (${prefs.downloadChunkCount}x)")
-        }
+        coroutineScope.launch { snackbarHostState.showSnackbar("Download started: $guessed (${prefs.downloadChunkCount}x)") }
     }
 
-    val handleDownloadRequest: (String, String?, String?) -> Unit = { url, contentDisposition, mimeType ->
-        val guessed = DownloadUriHelper.safeGuessFileName(url, contentDisposition, mimeType)
+    val handleDownloadRequest: (String, String?, String?) -> Unit = { url, disp, mime ->
         handleDetailedDownload(
-            WebDownloadRequest(
+            EngineDownloadRequest(
                 url = url,
-                contentDisposition = contentDisposition,
-                mimeType = mimeType,
-                suggestedFileName = guessed,
+                contentDisposition = disp,
+                mimeType = mime,
+                suggestedFileName = DownloadUriHelper.safeGuessFileName(url, disp, mime),
                 refererUrl = activeTab?.url
             )
         )
     }
 
     val multiPurposeCallbacks = rememberOmniboxMultiPurposeCallbacks(
-        context = context,
-        activeTab = activeTab,
-        isStartPage = isStartPage,
-        focusManager = focusManager,
-        snackbarHostState = snackbarHostState,
-        coroutineScope = coroutineScope,
-        viewModel = viewModel,
-        onCloseQuickPanel = { isQuickPanelOpen = false },
-        onRequestDownload = handleDownloadRequest,
-        onCollectImage = onCollectImage,
-        onRequestOmniboxFocus = { omniboxFocusRequester.requestFocus() },
+        context = context, activeTab = activeTab, isStartPage = isStartPage, focusManager = focusManager,
+        snackbarHostState = snackbarHostState, coroutineScope = coroutineScope, viewModel = viewModel,
+        onCloseQuickPanel = { isQuickPanelOpen = false }, onRequestDownload = handleDownloadRequest,
+        onCollectImage = onCollectImage, onRequestOmniboxFocus = { omniboxFocusRequester.requestFocus() },
         onBeforeTabSwitch = captureActiveTabPreviewNow,
-        onNavigateToRoute = { route ->
-            captureActiveTabPreviewNow()
-            onNavigateToRoute(route)
-        },
-        onOpenTabs = {
-            captureActiveTabPreviewNow()
-            onOpenTabs()
-        }
+        onNavigateToRoute = { route -> captureActiveTabPreviewNow(); onNavigateToRoute(route) },
+        onOpenTabs = { captureActiveTabPreviewNow(); onOpenTabs() }
     )
 
     val pageMenuCallbacks = rememberBrowserPageMenuCallbacks(
-        context = context,
-        activeTab = activeTab,
-        isStartPage = isStartPage,
-        lastShareComponent = state.preferences.lastShareComponent,
-        webViewPool = webViewPool,
-        snackbarHostState = snackbarHostState,
-        coroutineScope = coroutineScope,
-        viewModel = viewModel,
-        onSaveOfflinePage = onSaveOfflinePage,
-        onCollectImage = onCollectImage,
-        onScrapeImages = { targetUrl ->
-            captureActiveTabPreviewNow()
-            onScrapeImages(targetUrl)
-        },
-        onNavigateToRoute = { route ->
-            captureActiveTabPreviewNow()
-            onNavigateToRoute(route)
-        },
+        context = context, activeTab = activeTab, isStartPage = isStartPage,
+        lastShareComponent = state.preferences.lastShareComponent, sessionPool = sessionPool,
+        snackbarHostState = snackbarHostState, coroutineScope = coroutineScope, viewModel = viewModel,
+        onSaveOfflinePage = onSaveOfflinePage, onCollectImage = onCollectImage,
+        onScrapeImages = { targetUrl -> captureActiveTabPreviewNow(); onScrapeImages(targetUrl) },
+        onNavigateToRoute = { route -> captureActiveTabPreviewNow(); onNavigateToRoute(route) },
         onOpenSandboxPicker = { showSandboxPicker = true }
     )
 
@@ -297,48 +244,27 @@ fun BrowserScreen(
         }
     }
 
-    LaunchedEffect(viewModel) {
-        viewModel.webCommands.collect { command ->
-            when (command) {
-                is WebCommand.LoadUrl -> {
-                    webViewPool.getSessionIfPresent(command.tabId)?.let { session ->
-                        viewModel.clearPendingLoad(command.tabId, command.url)
-                        session.loadUrl(command.url)
-                    }
-                }
-                is WebCommand.Reload -> webViewPool.getSessionIfPresent(command.tabId)?.reload()
-                is WebCommand.StopLoading -> webViewPool.getSessionIfPresent(command.tabId)?.stopLoading()
-                is WebCommand.GoBack -> {
-                    val wv = webViewPool.getIfPresent(command.tabId)
-                    if (wv != null && wv.canGoBack()) {
-                        wv.goBack()
-                    } else {
-                        viewModel.handleWebViewCannotGoBack(command.tabId)
-                    }
-                }
-                is WebCommand.GoForward -> webViewPool.getSessionIfPresent(command.tabId)?.goForward()
-                is WebCommand.FindAll -> webViewPool.getSessionIfPresent(command.tabId)?.findAllAsync(command.query)
-                is WebCommand.FindNext -> webViewPool.getSessionIfPresent(command.tabId)?.findNext(command.forward)
-                is WebCommand.ClearMatches -> webViewPool.getSessionIfPresent(command.tabId)?.clearMatches()
-                is WebCommand.HibernateTab -> Unit // Handled globally in MainActivity so Tabs & Settings screens work immediately
-                is WebCommand.DestroyTab -> webViewPool.destroyTab(command.tabId)
-            }
+    LaunchedEffect(extensionStatusMessage) {
+        val extMsg = extensionStatusMessage
+        if (!extMsg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(extMsg)
+            onClearExtensionStatusMessage()
         }
     }
+
+    BrowserWebCommandsEffect(viewModel = viewModel, sessionPool = sessionPool)
 
     BrowserPreviewSyncEffects(
         activeTab = activeTab,
         isStartPage = isStartPage,
         tabPreviewEnabled = state.preferences.tabPreviewEnabled,
-        webViewPool = webViewPool,
+        sessionPool = sessionPool,
         onCaptureNow = captureActiveTabPreviewNow
     )
 
     LaunchedEffect(isStartPage, activeTab?.id) {
         pullRefreshFraction = 0f
         isPullRefreshing = false
-        (activeTab?.id?.let { webViewPool.getIfPresent(it) } as? OrbitPullRefreshWebView)
-            ?.syncBarsHiddenState(false)
     }
 
     LaunchedEffect(isPullRefreshing, activeTab?.isLoading, isStartPage) {
@@ -346,24 +272,21 @@ fun BrowserScreen(
             pullRefreshFraction = 0f
             isPullRefreshing = false
         } else if (isPullRefreshing) {
-            if (activeTab?.isLoading == true) {
-                delay(900)
+            delay(if (activeTab?.isLoading == true) 900L else 450L)
+            if (activeTab?.isLoading != true || isPullRefreshing) {
                 isPullRefreshing = false
-            } else {
-                delay(450)
-                if (activeTab?.isLoading != true) {
-                    isPullRefreshing = false
-                }
             }
         }
     }
 
     BackHandler(
-        enabled = isQuickPanelOpen ||
-            state.isOmniboxFocused ||
-            state.findInPageVisible ||
-            !isStartPage ||
-            activeTab?.backToWebUrl != null
+        enabled = !webChromeState.isFullscreenVideo && (
+            isQuickPanelOpen ||
+                state.isOmniboxFocused ||
+                state.findInPageVisible ||
+                !isStartPage ||
+                activeTab?.backToWebUrl != null
+            )
     ) {
         when {
             isQuickPanelOpen -> isQuickPanelOpen = false
@@ -375,12 +298,8 @@ fun BrowserScreen(
 
     val handleModuleAction: (BrowserFeatureModule) -> Unit = { module ->
         dispatchBrowserModuleAction(
-            context = context,
-            module = module,
-            activeTab = activeTab,
-            viewModel = viewModel,
-            onBeforeTabChange = captureActiveTabPreviewNow,
-            onNavigateToRoute = onNavigateToRoute
+            context = context, module = module, activeTab = activeTab, viewModel = viewModel,
+            onBeforeTabChange = captureActiveTabPreviewNow, onNavigateToRoute = onNavigateToRoute
         )
     }
 
@@ -407,36 +326,18 @@ fun BrowserScreen(
             },
             onNewTabInGroup = { group ->
                 captureActiveTabPreviewNow()
-                viewModel.openUrlInNewTab(
-                    url = UrlUtils.START_PAGE_URL,
-                    isIncognito = group.isIncognito,
-                    groupId = group.id
-                )
+                viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito = group.isIncognito, groupId = group.id)
             },
             onBack = { viewModel.goBack() },
             onForward = viewModel::goForward,
-            onNewTab = {
-                captureActiveTabPreviewNow()
-                viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL)
-            },
-            onGoHome = {
-                if (!isStartPage) {
-                    captureActiveTabPreviewNow()
-                    viewModel.goHome()
-                }
-            },
-            onOpenTabs = {
-                captureActiveTabPreviewNow()
-                onOpenTabs()
-            },
+            onNewTab = { captureActiveTabPreviewNow(); viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL) },
+            onGoHome = { if (!isStartPage) { captureActiveTabPreviewNow(); viewModel.goHome() } },
+            onOpenTabs = { captureActiveTabPreviewNow(); onOpenTabs() },
             onNewIncognitoTab = {
                 captureActiveTabPreviewNow()
                 viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito = true)
             },
-            onSwitchTab = { offset ->
-                captureActiveTabPreviewNow()
-                viewModel.switchTabByOffset(offset)
-            },
+            onSwitchTab = { offset -> captureActiveTabPreviewNow(); viewModel.switchTabByOffset(offset) },
             onOpenTools = { showToolsSheet = true }
         )
     }
@@ -447,23 +348,14 @@ fun BrowserScreen(
 
         if (activeTab != null && !isStartPage) {
             BrowserWebStage(
-                context = context,
-                activeTab = activeTab,
-                preferences = state.preferences,
-                viewModel = viewModel,
-                webViewPool = webViewPool,
-                webChromeUiHandlers = webChromeState.handlers,
-                pullRefreshCallbacks = pullRefreshCallbacks,
-                canAllowHideBars = canAllowHideBars,
-                showBars = scrollBarsVisible,
-                isImeVisible = isImeVisible,
-                imeBottomPx = imeBottomPx,
-                isOmniboxFocused = state.isOmniboxFocused,
-                isQuickPanelOpen = isQuickPanelOpen,
-                findInPageVisible = state.findInPageVisible,
-                pullRefreshFraction = pullRefreshFraction,
-                isPullRefreshing = isPullRefreshing,
-                snackbarHostState = snackbarHostState,
+                context = context, activeTab = activeTab, preferences = state.preferences, viewModel = viewModel,
+                sessionPool = sessionPool, chromeUiHandlers = webChromeState.handlers,
+                pullRefreshCallbacks = pullRefreshCallbacks, canAllowHideBars = canAllowHideBars,
+                showBars = scrollBarsVisible, isFullscreenVideo = webChromeState.isFullscreenVideo,
+                isImeVisible = isImeVisible, imeBottomPx = imeBottomPx,
+                isOmniboxFocused = state.isOmniboxFocused, isQuickPanelOpen = isQuickPanelOpen,
+                findInPageVisible = state.findInPageVisible, pullRefreshFraction = pullRefreshFraction,
+                isPullRefreshing = isPullRefreshing, snackbarHostState = snackbarHostState,
                 blockedSiteHint = state.blockedSiteHint?.takeIf { it.tabId == activeTab.id },
                 onEnableUnblockAndRetry = viewModel::enableUnblockAndRetry,
                 onDismissBlockedSiteHint = viewModel::dismissBlockedSiteHint,
@@ -473,23 +365,15 @@ fun BrowserScreen(
                 onScrollBarsVisibilityChanged = { visible -> scrollBarsVisible = visible },
                 topChrome = {
                     BrowserWebTopChrome(
-                        activeTab = activeTab,
-                        state = state,
-                        omniboxPanelMaxHeight = omniboxPanelMaxHeight,
-                        isQuickPanelOpen = isQuickPanelOpen,
-                        omniboxFocusRequester = omniboxFocusRequester,
-                        focusManager = focusManager,
-                        viewModel = viewModel,
-                        multiPurposeCallbacks = multiPurposeCallbacks,
-                        pageMenuCallbacks = pageMenuCallbacks,
+                        activeTab = activeTab, state = state, omniboxPanelMaxHeight = omniboxPanelMaxHeight,
+                        isQuickPanelOpen = isQuickPanelOpen, omniboxFocusRequester = omniboxFocusRequester,
+                        focusManager = focusManager, viewModel = viewModel,
+                        multiPurposeCallbacks = multiPurposeCallbacks, pageMenuCallbacks = pageMenuCallbacks,
                         onCloseQuickPanel = { isQuickPanelOpen = false },
                         onToggleQuickPanel = { isQuickPanelOpen = !isQuickPanelOpen },
-                        onBeforeTabLeave = captureActiveTabPreviewNow,
-                        onOpenTabs = onOpenTabs,
+                        onBeforeTabLeave = captureActiveTabPreviewNow, onOpenTabs = onOpenTabs,
                         onNavigateToRoute = onNavigateToRoute,
-                        onDirectImageDownload = { url, mime ->
-                            handleInstantDownload(url, null, mime)
-                        }
+                        onDirectImageDownload = { url, mime -> handleInstantDownload(url, null, mime) }
                     )
                 },
                 bottomChrome = bottomChromeContent
@@ -497,11 +381,7 @@ fun BrowserScreen(
         } else {
             Scaffold(
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                bottomBar = {
-                    if (!isImeVisible) {
-                        bottomChromeContent()
-                    }
-                }
+                bottomBar = { if (!isImeVisible) bottomChromeContent() }
             ) { innerPadding ->
                 Box(modifier = Modifier.fillMaxSize()) {
                     StartPageContent(
@@ -522,10 +402,7 @@ fun BrowserScreen(
                         bottomBarPadding = innerPadding.calculateBottomPadding(),
                         onOmniboxTextChange = viewModel::onOmniboxTextChanged,
                         onOmniboxFocusChange = viewModel::onOmniboxFocusChanged,
-                        onSubmitSearch = { input ->
-                            focusManager.clearFocus()
-                            viewModel.submitOmnibox(input)
-                        },
+                        onSubmitSearch = { input -> focusManager.clearFocus(); viewModel.submitOmnibox(input) },
                         onCycleSearchEngine = viewModel::cycleSearchEngine,
                         onShortcutClick = { url -> viewModel.loadUrlInActiveTab(url) },
                         onAddShortcut = viewModel::addSpeedDialShortcut,
@@ -543,62 +420,46 @@ fun BrowserScreen(
     }
 
     BrowserOverlaysHost(
-        context = context,
-        activeTab = activeTab,
-        isStartPage = isStartPage,
-        preferences = state.preferences,
-        viewModel = viewModel,
-        webViewPool = webViewPool,
-        snackbarHostState = snackbarHostState,
-        coroutineScope = coroutineScope,
-        showToolsSheet = showToolsSheet,
-        onDismissToolsSheet = { showToolsSheet = false },
-        sandboxes = state.sandboxes,
-        showSandboxPicker = showSandboxPicker,
-        onDismissSandboxPicker = { showSandboxPicker = false },
-        showCreateSandboxDialog = showCreateSandboxDialog,
+        context = context, activeTab = activeTab, isStartPage = isStartPage, preferences = state.preferences,
+        viewModel = viewModel, sessionPool = sessionPool, snackbarHostState = snackbarHostState,
+        coroutineScope = coroutineScope, showToolsSheet = showToolsSheet, onDismissToolsSheet = { showToolsSheet = false },
+        sandboxes = state.sandboxes, showSandboxPicker = showSandboxPicker,
+        onDismissSandboxPicker = { showSandboxPicker = false }, showCreateSandboxDialog = showCreateSandboxDialog,
         onShowCreateSandboxDialog = { showCreateSandboxDialog = true },
         onDismissCreateSandboxDialog = { showCreateSandboxDialog = false },
         onOpenSandboxesManager = { onNavigateToRoute(BrowserRoutes.SANDBOXES) },
-        contextMenuTarget = contextMenuTarget,
-        onDismissContextMenu = { contextMenuTarget = null },
+        contextMenuTarget = contextMenuTarget, onDismissContextMenu = { contextMenuTarget = null },
         pendingDownload = pendingDownload,
         onDismissPendingDownload = { shouldDiscardStaged ->
             val discarded = pendingDownload
             pendingDownload = null
             val stagedPath = discarded?.stagedFilePath
             if (shouldDiscardStaged && !stagedPath.isNullOrBlank()) {
-                coroutineScope.launch(Dispatchers.IO) {
-                    DownloadFolderHelper.deleteStagingFiles(stagedPath)
-                }
+                coroutineScope.launch(Dispatchers.IO) { DownloadFolderHelper.deleteStagingFiles(stagedPath) }
             }
         },
-        onToggleBlockTrackers = onToggleBlockTrackers,
-        onToggleCosmeticFiltering = onToggleCosmeticFiltering,
-        onSaveBookmark = onSaveBookmark,
-        onCollectImage = onCollectImage,
-        onScrapeImages = { targetUrl ->
-            captureActiveTabPreviewNow()
-            onScrapeImages(targetUrl)
-        },
-        onBeforeTabLeave = captureActiveTabPreviewNow,
-        onDownloadFolderPicked = onDownloadFolderPicked,
+        onToggleBlockTrackers = onToggleBlockTrackers, onToggleCosmeticFiltering = onToggleCosmeticFiltering,
+        onSaveBookmark = onSaveBookmark, onCollectImage = onCollectImage,
+        onScrapeImages = { targetUrl -> captureActiveTabPreviewNow(); onScrapeImages(targetUrl) },
+        onBeforeTabLeave = captureActiveTabPreviewNow, onDownloadFolderPicked = onDownloadFolderPicked,
         onConfirmBeforeDownloadChanged = onConfirmBeforeDownloadChanged,
-        onRequestDownload = handleDownloadRequest,
-        onEnqueueDownload = onEnqueueDownload,
-        onModuleAction = handleModuleAction,
-        passwordCoordinator = passwordCoordinator,
-        localVaultRepository = localVaultRepository,
-        biometricHelper = biometricHelper,
-        protonPassIntegration = protonPassIntegration
+        onRequestDownload = handleDownloadRequest, onEnqueueDownload = onEnqueueDownload,
+        onModuleAction = handleModuleAction, passwordCoordinator = passwordCoordinator,
+        localVaultRepository = localVaultRepository, biometricHelper = biometricHelper,
+        protonPassIntegration = protonPassIntegration,
+        activePopupExtensions = activePopupExtensions,
+        onOpenExtensionPopup = onOpenExtensionPopup
     )
 
-    webChromeState.customVideoView?.let { customView ->
-        BrowserFullscreenVideoOverlay(
-            customView = customView,
-            onExitFullscreen = webChromeState.exitFullscreen
-        )
-    }
+    BrowserFullscreenSystemBarsEffect(
+        isFullscreen = webChromeState.isFullscreenVideo,
+        onExitFullscreen = {
+            (sessionPool.getSessionIfPresent(activeTab?.id.orEmpty()) as? GeckoWebEngineSession)
+                ?.geckoSession
+                ?.exitFullScreen()
+            webChromeState.clearFullscreenFlag()
+        }
+    )
 
     BrowserJsDialogHost(
         request = webChromeState.activeJsDialog,

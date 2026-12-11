@@ -21,16 +21,8 @@ import com.example.core.datastore.BrowserPreferencesDataStore
 import com.example.core.datastore.ShieldUpdateInterval
 import com.example.core.network.NetworkClientFactory
 import com.example.core.ui.theme.OrbitBrowserTheme
-import android.net.Uri
-import android.webkit.WebResourceRequest
-import androidx.activity.ComponentActivity
-import com.example.core.datastore.BrowserPreferences
-import com.example.core.webengine.BlockDecision
-import com.example.core.webengine.ContentBlockerEngine
+import com.example.core.webengine.OrbitCompanionBridge
 import com.example.core.webengine.WebResourceCategory
-import com.example.feature.browser.model.DirectImageInfo
-import com.example.feature.browser.webview.OrbitWebViewFactory
-import com.example.feature.browser.webview.WebViewCallbacks
 import com.example.feature.shield.engine.NativeAdblockBackend
 import com.example.feature.shield.engine.OrbitFilterEngine
 import com.example.feature.shield.model.ShieldEngineStats
@@ -362,86 +354,40 @@ class ShieldSyncAndNativeEngineTest {
     }
 
     @Test
-    fun webViewFactory_tracksMainFrameHostWithShieldOff_andReinjectsCosmeticOnSpaNavigation() {
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        var prefs = BrowserPreferences(
-            blockTrackers = false,
-            cosmeticFilteringEnabled = true,
-            javaScriptEnabled = true
+    fun companionBridge_andFilterEngine_encodeShieldRules_andSwitchCosmeticCssAcrossHosts() {
+        val engine = OrbitFilterEngine()
+        engine.reloadRules(
+            sources = listOf(
+                "EasyList" to listOf(
+                    "||cdn.tracker.net^",
+                    "portal.example.org##.ad-slot",
+                    "app.portal.example.org##.feed-ad"
+                )
+            ),
+            customRules = emptyList(),
+            preferNativeEngine = false
         )
-        val evaluatedDocHosts = mutableListOf<String?>()
-        val cosmeticHosts = mutableListOf<String?>()
-        val blocker = object : ContentBlockerEngine {
-            override fun evaluateRequest(
-                requestUrl: String,
-                documentHost: String?,
-                category: WebResourceCategory
-            ): BlockDecision {
-                evaluatedDocHosts.add(documentHost)
-                return BlockDecision(shouldBlock = false)
-            }
 
-            override fun cosmeticCssForHost(host: String?): String? {
-                cosmeticHosts.add(host)
-                return ".ad-slot { display: none !important; }"
-            }
-        }
-        val callbacks = object : WebViewCallbacks {
-            override fun onPageStarted(tabId: String, url: String) {}
-            override fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean) {}
-            override fun onProgressChanged(tabId: String, progress: Int) {}
-            override fun onTitleReceived(tabId: String, title: String) {}
-            override fun onTrackerBlocked(tabId: String) {}
-            override fun onDirectImageDetected(tabId: String, imageInfo: DirectImageInfo?) {}
-            override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) {}
-            override fun onFindMatchesUpdated(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int) {}
-        }
-        val webView = OrbitWebViewFactory.createWebView(
-            context = activity,
-            tabId = "shield-host-tab",
-            isIncognito = false,
-            isDesktopMode = false,
-            preferencesProvider = { prefs },
-            contentBlocker = blocker,
-            callbacks = callbacks
+        val portalDecision = engine.evaluateRequest(
+            requestUrl = "https://cdn.tracker.net/tag.js",
+            documentHost = "portal.example.org",
+            category = WebResourceCategory.SCRIPT
         )
-        val client = webView.webViewClient
+        assertTrue(portalDecision.shouldBlock)
+        assertTrue(engine.cosmeticCssForHost("portal.example.org").orEmpty().contains(".ad-slot"))
 
-        try {
-            // 1. Main frame request arrives while blockTrackers == false -> host MUST still be recorded
-            client.shouldInterceptRequest(
-                webView,
-                fakeRequest("https://portal.example.org/home", isMainFrame = true)
-            )
-            // Turn Shield on mid-session and fire subresource request without Referer header
-            prefs = prefs.copy(blockTrackers = true)
-            client.shouldInterceptRequest(
-                webView,
-                fakeRequest("https://cdn.tracker.net/tag.js", isMainFrame = false)
-            )
-            assertEquals("portal.example.org", evaluatedDocHosts.last())
+        val spaCss = engine.cosmeticCssForHost("app.portal.example.org").orEmpty()
+        assertTrue(spaCss.contains(".feed-ad"))
 
-            // 2. SPA navigation updates host & re-injects cosmetic CSS for new route host
-            client.doUpdateVisitedHistory(webView, "https://app.portal.example.org/feed", false)
-            assertTrue(cosmeticHosts.contains("app.portal.example.org"))
-
-            client.shouldInterceptRequest(
-                webView,
-                fakeRequest("https://cdn.tracker.net/next.js", isMainFrame = false)
+        val companionShield = OrbitCompanionBridge.encodeShieldConfig(
+            OrbitCompanionBridge.CompanionShieldConfig(
+                enabled = true,
+                blockDomains = listOf("cdn.tracker.net"),
+                exceptionDomains = listOf("portal.example.org"),
+                pathPatterns = listOf("/tag.js")
             )
-            assertEquals("app.portal.example.org", evaluatedDocHosts.last())
-        } finally {
-            webView.destroy()
-        }
+        )
+        assertTrue(companionShield.getBoolean("enabled"))
+        assertEquals("cdn.tracker.net", companionShield.getJSONArray("blockDomains").getString(0))
     }
-
-    private fun fakeRequest(url: String, isMainFrame: Boolean): WebResourceRequest =
-        object : WebResourceRequest {
-            override fun getUrl(): Uri = Uri.parse(url)
-            override fun isForMainFrame(): Boolean = isMainFrame
-            override fun isRedirect(): Boolean = false
-            override fun hasGesture(): Boolean = false
-            override fun getMethod(): String = "GET"
-            override fun getRequestHeaders(): MutableMap<String, String> = mutableMapOf()
-        }
 }

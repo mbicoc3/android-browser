@@ -33,17 +33,17 @@ import com.example.feature.browser.ui.BrowserOmniboxBar
 import com.example.feature.browser.ui.DirectImageDetailCard
 import com.example.feature.browser.ui.OmniboxMultiPurposeCallbacks
 import com.example.feature.browser.ui.BrowserPageMenuCallbacks
-import com.example.feature.browser.webview.WebMediaInspector
+import com.example.core.webengine.OrbitCompanionBridge
 import com.example.feature.downloads.ui.DownloadSettingsSheet
 import com.example.feature.settings.ui.NotificationSettingsSection
 import com.example.feature.settings.viewmodel.SettingsViewModel
-import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -51,7 +51,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
-import java.net.InetSocketAddress
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -61,66 +60,28 @@ class NotificationAndDirectImageTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun webMediaInspector_parsesJsSizeAndDataUriSize_andProbesHttpHeadAndRange() {
-        val jsRaw = """
-            "{\"isImage\":true,\"width\":1280,\"height\":720,\"mimeType\":\"image/webp\",\"src\":\"https://cdn.example.com/photo.webp\",\"sizeBytes\":245760}"
-        """.trimIndent()
-        val parsed = WebMediaInspector.parseInspectionResult(jsRaw, "https://cdn.example.com/photo.webp")
+    fun companionBridge_parsesDirectImageMessage_andDirectImageInfoFormatsSizes() {
+        val payload = JSONObject().apply {
+            put("isImage", true)
+            put("width", 1280)
+            put("height", 720)
+            put("mimeType", "image/webp")
+            put("src", "https://cdn.example.com/photo.webp")
+            put("sizeBytes", 245_760L)
+        }
+        val parsed = OrbitCompanionBridge.parseDirectImageMessage(payload)
         assertNotNull(parsed)
         assertEquals(245_760L, parsed?.fileSizeBytes)
         assertEquals("240.0 KB", parsed?.fileSizeLabel)
         assertEquals("1280×720 · 240.0 KB", parsed?.compactBadgeLabel)
 
-        val base64Bytes = ByteArray(100) { 0x2A }
-        val encoded = android.util.Base64.encodeToString(base64Bytes, android.util.Base64.NO_WRAP)
-        val dataUri = "data:image/png;base64,$encoded"
-        assertEquals(100L, WebMediaInspector.estimateDataUriSizeBytes(dataUri))
-
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/head-image.jpg") { ex ->
-            ex.responseHeaders.add("Content-Type", "image/jpeg")
-            ex.responseHeaders.add("Content-Length", "524288")
-            if (ex.requestMethod == "HEAD") {
-                ex.sendResponseHeaders(200, -1)
-            } else {
-                ex.sendResponseHeaders(200, 4)
-                ex.responseBody.use { it.write(byteArrayOf(1, 2, 3, 4)) }
+        val nonImage = OrbitCompanionBridge.parseDirectImageMessage(
+            JSONObject().apply {
+                put("isImage", false)
+                put("src", "https://example.com")
             }
-            ex.close()
-        }
-        server.createContext("/range-only.png") { ex ->
-            if (ex.requestMethod == "HEAD") {
-                ex.sendResponseHeaders(405, -1)
-            } else {
-                val range = ex.requestHeaders.getFirst("Range")
-                if (range == "bytes=0-0") {
-                    ex.responseHeaders.add("Content-Range", "bytes 0-0/262144")
-                    ex.sendResponseHeaders(206, 1)
-                    ex.responseBody.use { it.write(byteArrayOf(9)) }
-                } else {
-                    ex.sendResponseHeaders(200, -1)
-                }
-            }
-            ex.close()
-        }
-        server.start()
-        try {
-            val client = OkHttpClient()
-            val port = server.address.port
-            val headSize = WebMediaInspector.probeFileSizeBytes(
-                client,
-                "http://127.0.0.1:$port/head-image.jpg"
-            )
-            assertEquals(524_288L, headSize)
-
-            val rangeSize = WebMediaInspector.probeFileSizeBytes(
-                client,
-                "http://127.0.0.1:$port/range-only.png"
-            )
-            assertEquals(262_144L, rangeSize)
-        } finally {
-            server.stop(0)
-        }
+        )
+        assertNull(nonImage)
     }
 
     @Test

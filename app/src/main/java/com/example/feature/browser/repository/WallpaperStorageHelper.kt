@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.util.Base64
-import android.webkit.CookieManager
 import com.example.R
 import com.example.core.network.NetworkClientFactory
 import kotlinx.coroutines.Dispatchers
@@ -247,11 +246,6 @@ object WallpaperStorageHelper {
             val requestBuilder = Request.Builder()
                 .url(url)
                 .header("Accept", "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8")
-            runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
-                ?.takeIf { it.isNotBlank() }
-                ?.let { cookieHeader ->
-                    requestBuilder.header("Cookie", cookieHeader)
-                }
 
             downloadClient.newCall(requestBuilder.build()).execute().use { response ->
                 if (!response.isSuccessful) error("HTTP ${response.code}")

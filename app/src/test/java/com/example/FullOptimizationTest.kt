@@ -6,11 +6,12 @@ import android.content.Intent
 import android.net.Uri
 import androidx.room.RoomDatabase
 import androidx.test.core.app.ApplicationProvider
+import com.example.core.common.UrlUtils
 import com.example.core.database.OrbitDatabase
 import com.example.core.network.NetworkClientFactory
 import com.example.core.network.OrbitDohDns
-import com.example.core.webengine.WebResourceCategory
-import com.example.feature.browser.webview.WebViewRequestHelper
+import com.example.core.webengine.GeckoSessionDelegates
+import com.example.core.webengine.OrbitCompanionBridge
 import com.example.feature.shield.engine.OrbitFilterEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,36 +63,31 @@ class FullOptimizationTest {
     }
 
     @Test
-    fun webViewRequestHelper_classifiesResources_extractsHosts_and_escapesScripts() {
-        assertEquals("api.github.com", WebViewRequestHelper.extractHostLower("https://api.github.com:443/user?foo=bar"))
-        assertNull(WebViewRequestHelper.extractHostLower("about:blank"))
+    fun engineHelpers_extractHosts_andEncodeCompanionSessionAndShieldConfig() {
+        assertEquals("api.github.com", UrlUtils.extractHost("https://api.github.com:443/user?foo=bar"))
+        assertEquals("Start Page", UrlUtils.extractHost("about:blank"))
 
-        assertEquals(
-            WebResourceCategory.SCRIPT,
-            WebViewRequestHelper.classifyResource("https://cdn.example.org/bundle.MJS?v=2", null)
+        val sessionPayload = OrbitCompanionBridge.encodeSessionConfig(
+            isIncognito = true,
+            javaScriptEnabled = true,
+            keepMobileSitesInBrowser = true,
+            cosmeticCss = ".ad-slot{display:none}",
+            mobileCompatCss = "body{overflow-x:hidden}"
         )
-        assertEquals(
-            WebResourceCategory.STYLESHEET,
-            WebViewRequestHelper.classifyResource("https://cdn.example.org/app.css#hash", null)
-        )
-        assertEquals(
-            WebResourceCategory.IMAGE,
-            WebViewRequestHelper.classifyResource("https://img.example.org/avatar.WEBP?w=120", null)
-        )
-        assertEquals(
-            WebResourceCategory.XHR_FETCH,
-            WebViewRequestHelper.classifyResource(
-                "https://api.example.org/graphql",
-                mapOf("accept" to "application/json")
+        assertEquals("session_config", sessionPayload.getString("type"))
+        assertTrue(sessionPayload.getBoolean("isIncognito"))
+        assertTrue(sessionPayload.getString("cosmeticCss").contains(".ad-slot"))
+
+        val shieldPayload = OrbitCompanionBridge.encodeShieldConfig(
+            OrbitCompanionBridge.CompanionShieldConfig(
+                enabled = true,
+                blockDomains = listOf("tracker.test"),
+                exceptionDomains = listOf("trusted.test"),
+                pathPatterns = listOf("/analytics.js")
             )
         )
-
-        val script = WebViewRequestHelper.buildCosmeticInjectScript(".ad'slot\\x\n{display:none}")
-        assertTrue(script.contains("\\'slot\\\\x"))
-        assertFalse(script.contains("\n"))
-
-        val emptyResp = WebViewRequestHelper.emptyBlockedResponse()
-        assertEquals(-1, emptyResp.data.read())
+        assertEquals("shield_config", shieldPayload.getString("type"))
+        assertEquals(1, shieldPayload.getJSONArray("blockDomains").length())
     }
 
     @Test
@@ -108,12 +104,12 @@ class FullOptimizationTest {
     }
 
     @Test
-    fun webViewRequestHelper_sanitizesExternalIntentFlagsClipDataComponentAndSelector() {
+    fun geckoSessionDelegates_sanitizesExternalIntentFlagsClipDataComponentAndSelector() {
         val flagBits = Intent.FLAG_GRANT_READ_URI_PERMISSION or
             Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
             Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
             Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
-        val parsed = WebViewRequestHelper.parseAndSanitizeExternalIntent(
+        val parsed = GeckoSessionDelegates.parseExternalIntent(
             "intent://pay?pa=shop@upi#Intent;scheme=upi;launchFlags=$flagBits;component=com.evil/.HiddenActivity;end"
         )
         assertNotNull(parsed)
@@ -131,7 +127,7 @@ class FullOptimizationTest {
             clipData = ClipData.newRawUri("secret", Uri.parse("content://com.example.fileprovider/secret.txt"))
             addFlags(flagBits)
         }
-        val cleaned = WebViewRequestHelper.sanitizeExternalIntent(dirty)
+        val cleaned = GeckoSessionDelegates.sanitizeExternalIntent(dirty)
         assertNull(cleaned.component)
         assertNull(cleaned.selector)
         assertNull(cleaned.clipData)

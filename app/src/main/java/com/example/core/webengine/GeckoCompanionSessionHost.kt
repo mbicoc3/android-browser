@@ -1,0 +1,164 @@
+package com.example.core.webengine
+
+import android.os.Handler
+import com.example.core.common.UrlUtils
+import com.example.core.datastore.BrowserPreferences
+import com.example.feature.browser.webview.MobileWebCompatHelper
+import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
+import org.json.JSONObject
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.WebExtension
+
+/**
+ * Owns per-session native messaging port and message dispatch for the built-in
+ * Orbit Companion WebExtension, keeping [GeckoWebEngineSession] concise (< 550 lines).
+ */
+internal class GeckoCompanionSessionHost(
+    private val tabId: String,
+    private val isIncognito: Boolean,
+    private val mainHandler: Handler,
+    private val preferencesProvider: () -> BrowserPreferences,
+    private val contentBlocker: ContentBlockerEngine,
+    private val callbacks: EngineSessionCallbacks,
+    private val passwordCoordinator: BrowserPasswordCoordinator?,
+    private val blobStaging: GeckoBlobStagingHelper,
+    private val urlProvider: () -> String?,
+    private val onDownloadRequested: (EngineDownloadRequest) -> Unit
+) {
+
+    @Volatile private var companionPort: WebExtension.Port? = null
+    @Volatile private var released = false
+    private val pendingPortMessages = mutableListOf<JSONObject>()
+    private val portLock = Any()
+
+    fun installOn(runtime: GeckoRuntime, geckoSession: GeckoSession) {
+        OrbitCompanionBridge.ensureInstalled(runtime) { ext ->
+            if (released) return@ensureInstalled
+            geckoSession.webExtensionController.setMessageDelegate(
+                ext,
+                object : WebExtension.MessageDelegate {
+                    override fun onConnect(port: WebExtension.Port) {
+                        synchronized(portLock) {
+                            if (released) return
+                            companionPort = port
+                            port.setDelegate(portDelegate)
+                            pushSessionConfig(urlProvider())
+                            pendingPortMessages.forEach { queued -> runCatching { port.postMessage(queued) } }
+                            pendingPortMessages.clear()
+                        }
+                    }
+                },
+                OrbitCompanionBridge.NATIVE_APP_NAME
+            )
+        }
+    }
+
+    fun send(msg: JSONObject) {
+        if (released) return
+        synchronized(portLock) {
+            val port = companionPort
+            if (port != null) {
+                runCatching { port.postMessage(msg) }
+            } else {
+                if (pendingPortMessages.size > 16) pendingPortMessages.removeAt(0)
+                pendingPortMessages.add(msg)
+            }
+        }
+    }
+
+    fun pushSessionConfig(url: String?) {
+        val prefs = preferencesProvider()
+        val host = UrlUtils.extractHost(url).lowercase().takeIf { it.isNotBlank() }
+        val css = if (prefs.blockTrackers && prefs.cosmeticFilteringEnabled && !UrlUtils.isStartPage(url)) {
+            contentBlocker.cosmeticCssForHost(host)
+        } else null
+        val compatCss = if (prefs.keepMobileSitesInBrowser) {
+            MobileWebCompatHelper.buildMobileCompatCss(host)
+        } else null
+        send(
+            OrbitCompanionBridge.encodeSessionConfig(
+                isIncognito = isIncognito,
+                javaScriptEnabled = prefs.javaScriptEnabled,
+                keepMobileSitesInBrowser = prefs.keepMobileSitesInBrowser,
+                cosmeticCss = css,
+                mobileCompatCss = compatCss
+            )
+        )
+    }
+
+    fun release() {
+        released = true
+        synchronized(portLock) {
+            pendingPortMessages.clear()
+            companionPort = null
+        }
+    }
+
+    private val portDelegate = object : WebExtension.PortDelegate {
+        override fun onPortMessage(message: Any, port: WebExtension.Port) {
+            val json = message as? JSONObject ?: return
+            when (json.optString("type")) {
+                "content_ready" -> pushSessionConfig(json.optString("pageUrl"))
+                "pwd_focus" -> OrbitCompanionBridge.parsePasswordFocus(json)?.let {
+                    GeckoSessionDelegates.notifyPasswordCoordinatorFocus(
+                        passwordCoordinator, tabId, isIncognito, it
+                    )
+                }
+                "pwd_user" -> if (!isIncognito) {
+                    val pageUrl = json.optString("pageUrl").trim()
+                    val username = json.optString("username").trim()
+                    if (pageUrl.isNotBlank() && username.isNotBlank()) {
+                        passwordCoordinator?.onUsernameEntered(tabId, pageUrl, username, isIncognito = false)
+                    }
+                }
+                "pwd_submit" -> if (!isIncognito) {
+                    OrbitCompanionBridge.parsePasswordSubmit(json)?.let {
+                        passwordCoordinator?.onCredentialFormSubmitted(
+                            tabId, it.pageUrl, it.formType, it.username, it.password, isIncognito = false
+                        )
+                    }
+                }
+                "direct_image" -> {
+                    val parsed = OrbitCompanionBridge.parseDirectImageMessage(json)
+                    mainHandler.post { callbacks.onDirectImageDetected(tabId, parsed) }
+                }
+                "favicons" -> {
+                    val (pageUrl, urls) = OrbitCompanionBridge.parseFaviconUrls(json)
+                    if (pageUrl.isNotBlank() && urls.isNotEmpty()) {
+                        mainHandler.post { callbacks.onPageFaviconUrls(tabId, pageUrl, urls) }
+                    }
+                }
+                "site_data_result" -> {
+                    val reqId = json.optString("requestId")
+                    if (reqId.isNotBlank()) {
+                        OrbitCompanionBridge.completeSiteDataRequest(reqId, json.optString("payload", "{}"))
+                    }
+                }
+                "blob_chunk" -> OrbitCompanionBridge.parseBlobChunk(json)?.let(blobStaging::handleChunk)
+                "blob_failed" -> {
+                    val reason = json.optString("reason").ifBlank { "Unable to download page file" }
+                    mainHandler.post {
+                        callbacks.onDownloadStartedClearLoading(tabId)
+                        callbacks.onDownloadStatusMessage(tabId, reason)
+                    }
+                }
+                "anchor_download" -> OrbitCompanionBridge.parseAnchorDownload(json)?.let { dl ->
+                    onDownloadRequested(
+                        EngineDownloadRequest(
+                            url = dl.url,
+                            mimeType = dl.mimeType,
+                            suggestedFileName = dl.suggestedName,
+                            userAgent = dl.userAgent,
+                            refererUrl = dl.refererUrl
+                        )
+                    )
+                }
+            }
+        }
+
+        override fun onDisconnect(port: WebExtension.Port) {
+            synchronized(portLock) { if (companionPort === port) companionPort = null }
+        }
+    }
+}

@@ -1,6 +1,5 @@
 package com.example.feature.passwords.ui
 
-import android.webkit.WebView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,6 +60,7 @@ import com.example.core.ui.components.OrbitSheetStatusPill
 import com.example.core.ui.components.OrbitTextField
 import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitMonoStyle
+import com.example.core.webengine.WebEngineSession
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
 import com.example.feature.passwords.crypto.VaultBiometricKeystoreHelper
 import com.example.feature.passwords.domain.PasswordGenerator
@@ -76,7 +76,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun BrowserAutofillPromptSheet(
     request: AutofillPromptRequest,
-    webViewProvider: () -> WebView?,
+    sessionProvider: () -> WebEngineSession?,
     coordinator: BrowserPasswordCoordinator,
     localVaultRepository: LocalVaultRepository,
     biometricHelper: VaultBiometricKeystoreHelper,
@@ -245,7 +245,7 @@ fun BrowserAutofillPromptSheet(
                             if (activeSandbox != null) {
                                 onCredentialSelectedInSandbox?.invoke(activeSandbox.id, cred.id)
                             }
-                            coordinator.fillSelectedCredential(webViewProvider(), cred)
+                            coordinator.fillSelectedCredential(sessionProvider(), cred)
                         }
                     )
                 }
@@ -288,7 +288,7 @@ fun BrowserAutofillPromptSheet(
                     )
                     OrbitSheetPrimaryButton(
                         text = "Fill Generated Password",
-                        onClick = { coordinator.fillGeneratedPassword(webViewProvider(), generatedPassword) },
+                        onClick = { coordinator.fillGeneratedPassword(sessionProvider(), generatedPassword) },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -351,7 +351,7 @@ fun BrowserAutofillPromptSheet(
                             enabled = quickPassword.isNotBlank(),
                             onClick = {
                                 coordinator.quickAddAndFillFromAutofill(
-                                    webView = webViewProvider(),
+                                    session = sessionProvider(),
                                     title = quickTitle,
                                     username = quickUsername,
                                     password = quickPassword

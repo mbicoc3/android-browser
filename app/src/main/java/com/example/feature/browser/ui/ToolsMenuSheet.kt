@@ -1,5 +1,6 @@
 package com.example.feature.browser.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
@@ -46,6 +48,7 @@ import com.example.core.ui.components.OrbitSheetPagerTabs
 import com.example.core.ui.components.OrbitSheetPanel
 import com.example.core.ui.components.OrbitSheetStatusPill
 import com.example.core.ui.theme.OrbitEmerald
+import com.example.feature.extensions.model.InstalledExtensionUi
 import kotlinx.coroutines.launch
 
 @Composable
@@ -61,7 +64,9 @@ fun ToolsMenuSheet(
     onDismiss: () -> Unit,
     onModuleClick: (BrowserFeatureModule) -> Unit,
     siteUnblockMode: SiteUnblockMode = SiteUnblockMode.DOH_AND_DPI,
-    onToggleSiteUnblock: (Boolean) -> Unit = {}
+    onToggleSiteUnblock: (Boolean) -> Unit = {},
+    activePopupExtensions: List<InstalledExtensionUi> = emptyList(),
+    onOpenExtensionPopup: (String) -> Unit = {}
 ) {
     val modules = remember { BrowserToolRegistry.getQuickSheetTools() }
     val toolPages = remember(modules) {
@@ -161,6 +166,28 @@ fun ToolsMenuSheet(
             onCheckedChange = onToggleSiteUnblock,
             modifier = Modifier.fillMaxWidth()
         )
+
+        if (activePopupExtensions.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                activePopupExtensions.forEach { ext ->
+                    OrbitActionPill(
+                        label = ext.toolbarPillLabel(),
+                        leadingIcon = Icons.Rounded.Extension,
+                        onClick = {
+                            onDismiss()
+                            onOpenExtensionPopup(ext.id)
+                        },
+                        modifier = Modifier.testTag("sheet_extension_popup_${ext.id}")
+                    )
+                }
+            }
+        }
 
         OrbitSheetPagerTabs(
             tabs = pageTitles,

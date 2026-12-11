@@ -129,7 +129,7 @@ fun SandboxesScreen(
             if (!state.isMultiProfileSupported) {
                 item(key = "engine_unsupported_banner") {
                     Text(
-                        text = "Update System WebView to enable multi-profile isolation.",
+                        text = "GeckoView multi-profile isolation is currently unavailable.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)

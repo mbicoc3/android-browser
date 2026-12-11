@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.OfflinePin
@@ -64,7 +65,8 @@ data class BrowserPageMenuCallbacks(
     val onFindInPage: () -> Unit,
     val onSaveOffline: () -> Unit,
     val onOpenSiteData: () -> Unit,
-    val onOpenSandboxPicker: () -> Unit = {}
+    val onOpenSandboxPicker: () -> Unit = {},
+    val onOpenExtensions: () -> Unit = {}
 )
 
 @Composable
@@ -282,6 +284,16 @@ fun BrowserPageMoreMenu(
                 callbacks.onOpenSandboxPicker()
             },
             modifier = Modifier.testTag("more_menu_sandbox")
+        )
+
+        OrbitPopupMenuItem(
+            text = stringResource(R.string.more_menu_extensions),
+            icon = Icons.Rounded.Extension,
+            onClick = {
+                onDismiss()
+                callbacks.onOpenExtensions()
+            },
+            modifier = Modifier.testTag("more_menu_extensions")
         )
 
         OrbitPopupMenuItem(

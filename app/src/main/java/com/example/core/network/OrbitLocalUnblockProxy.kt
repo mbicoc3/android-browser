@@ -19,13 +19,13 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * In-process 127.0.0.1 HTTP/CONNECT proxy that gives Android WebView:
+ * In-process 127.0.0.1 HTTP/CONNECT proxy that gives Mozilla GeckoView & OkHttp:
  * 1. Encrypted DNS-over-HTTPS ([OrbitDohDns.resolveForUnblock]) to bypass ISP DNS poisoning.
  * 2. Anti-DPI TLS ClientHello SNI & HTTP Host header segmentation ([AntiDpiSocketStrategy])
  *    when [mode] == [SiteUnblockMode.DOH_AND_DPI].
  *
  * Uses zero `VpnService`, zero external/paid proxies, and preserves full end-to-end TLS
- * between Chromium WebView and the destination server.
+ * between GeckoView/OkHttp and the destination server.
  */
 class OrbitLocalUnblockProxy(
     private val hostResolver: (String) -> List<InetAddress>,

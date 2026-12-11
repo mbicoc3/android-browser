@@ -226,7 +226,7 @@ fun SandboxPickerDialog(
     ) { palette ->
         if (!isMultiProfileSupported) {
             Text(
-                text = "Update System WebView for full cookie isolation.",
+                text = "GeckoView cookie isolation is currently unavailable.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error
             )

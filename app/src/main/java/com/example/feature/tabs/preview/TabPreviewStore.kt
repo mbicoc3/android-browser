@@ -3,15 +3,15 @@ package com.example.feature.tabs.preview
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.util.LruCache
-import android.view.View
-import android.webkit.WebView
 import com.example.core.common.UrlUtils
+import com.example.core.webengine.WebEngineSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
 
 private data class TabPreviewEntry(
     val bitmap: Bitmap,
@@ -69,20 +69,15 @@ class TabPreviewStore {
         }
     }
 
-    fun captureFromWebView(
+    fun captureFromSession(
         tabId: String,
-        webView: WebView,
+        session: WebEngineSession,
         force: Boolean = false,
         minIntervalMs: Long = 1000L,
-        expectedUrl: String? = null
+        expectedUrl: String? = null,
+        onCompleted: (() -> Unit)? = null
     ) {
-        if (!webView.isAttachedToWindow ||
-            webView.visibility != View.VISIBLE ||
-            webView.width <= 0 ||
-            webView.height <= 0
-        ) return
-
-        val currentUrl = webView.url?.trim().orEmpty()
+        val currentUrl = session.currentUrl?.trim().orEmpty()
         if (currentUrl.isBlank() || UrlUtils.isStartPage(currentUrl)) return
         if (!expectedUrl.isNullOrBlank() &&
             !UrlUtils.isStartPage(expectedUrl) &&
@@ -96,26 +91,50 @@ class TabPreviewStore {
         val urlChanged = !urlsMatch(lastCapturedUrl[tabId], currentUrl)
         if (!force && !urlChanged && (now - prev) < minIntervalMs) return
 
-        val targetWidth = minOf(MAX_PREVIEW_WIDTH_PX, webView.width)
-        val scale = targetWidth.toFloat() / webView.width.toFloat()
-        if (scale <= 0f) return
+        session.captureVisualPreview { rawBitmap ->
+            if (rawBitmap == null || rawBitmap.width <= 0 || rawBitmap.height <= 0) {
+                onCompleted?.invoke()
+                return@captureVisualPreview
+            }
+            val latestUrl = session.currentUrl?.trim().orEmpty()
+            if (latestUrl.isNotBlank() && !urlsMatch(latestUrl, currentUrl)) {
+                onCompleted?.invoke()
+                return@captureVisualPreview
+            }
+            storeScaledBitmap(
+                tabId = tabId,
+                pageUrl = currentUrl,
+                sourceBitmap = rawBitmap,
+                capturedAtMs = now
+            )
+            onCompleted?.invoke()
+        }
+    }
 
-        val targetHeight = (targetWidth * PREVIEW_ASPECT_HEIGHT_OVER_WIDTH)
-            .toInt()
+    internal fun storeScaledBitmap(
+        tabId: String,
+        pageUrl: String,
+        sourceBitmap: Bitmap,
+        capturedAtMs: Long = System.currentTimeMillis()
+    ) {
+        val targetWidth = minOf(MAX_PREVIEW_WIDTH_PX, sourceBitmap.width).coerceAtLeast(1)
+        val scale = targetWidth.toFloat() / sourceBitmap.width.toFloat()
+        val scaledHeightFromSource = (sourceBitmap.height * scale).roundToInt()
+        val aspectHeight = (targetWidth * PREVIEW_ASPECT_HEIGHT_OVER_WIDTH).roundToInt()
+        val targetHeight = minOf(scaledHeightFromSource.coerceAtLeast(140), aspectHeight)
             .coerceIn(140, MAX_PREVIEW_HEIGHT_PX)
 
-        val bitmap = runCatching {
+        val previewBitmap = runCatching {
             val bmp = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.RGB_565)
             val canvas = Canvas(bmp)
             canvas.scale(scale, scale)
-            canvas.translate(-webView.scrollX.toFloat(), -webView.scrollY.toFloat())
-            webView.draw(canvas)
+            canvas.drawBitmap(sourceBitmap, 0f, 0f, null)
             bmp
         }.getOrNull() ?: return
 
-        cache.put(tabId, TabPreviewEntry(bitmap = bitmap, url = currentUrl))
-        lastCapturedMs[tabId] = now
-        lastCapturedUrl[tabId] = currentUrl
+        cache.put(tabId, TabPreviewEntry(bitmap = previewBitmap, url = pageUrl))
+        lastCapturedMs[tabId] = capturedAtMs
+        lastCapturedUrl[tabId] = pageUrl
         bumpRevision(tabId)
     }
 

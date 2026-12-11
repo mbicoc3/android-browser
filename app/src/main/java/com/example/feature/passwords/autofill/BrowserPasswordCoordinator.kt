@@ -1,6 +1,6 @@
 package com.example.feature.passwords.autofill
 
-import android.webkit.WebView
+import com.example.core.webengine.WebEngineSession
 import com.example.feature.passwords.domain.DomainMatchQuality
 import com.example.feature.passwords.domain.DomainMatcher
 import com.example.feature.passwords.model.AutofillPromptRequest
@@ -199,7 +199,7 @@ class BrowserPasswordCoordinator(
         return res
     }
 
-    fun fillSelectedCredential(webView: WebView?, credential: Credential) {
+    fun fillSelectedCredential(session: WebEngineSession?, credential: Credential) {
         val prompt = _autofillPrompt.value ?: return
         val isPrivate = prompt.isIncognito || prompt.tabId in incognitoTabIds
         val domain = DomainMatcher.normalizeDomain(prompt.pageUrl)
@@ -207,9 +207,9 @@ class BrowserPasswordCoordinator(
         if (!isPrivate && domain.isNotBlank() && user.isNotBlank()) {
             lastObservedUsernames[prompt.tabId to domain] = user
         }
-        if (webView != null) {
+        if (session != null) {
             WebFormInspector.fillCredentials(
-                webView = webView,
+                session = session,
                 expectedPageUrl = prompt.pageUrl,
                 username = user,
                 password = credential.password,
@@ -220,11 +220,11 @@ class BrowserPasswordCoordinator(
         _autofillPrompt.value = null
     }
 
-    fun fillGeneratedPassword(webView: WebView?, generatedPassword: String) {
+    fun fillGeneratedPassword(session: WebEngineSession?, generatedPassword: String) {
         val prompt = _autofillPrompt.value ?: return
-        if (webView != null) {
+        if (session != null) {
             WebFormInspector.fillGeneratedPassword(
-                webView = webView,
+                session = session,
                 expectedPageUrl = prompt.pageUrl,
                 generatedPassword = generatedPassword
             )
@@ -233,7 +233,7 @@ class BrowserPasswordCoordinator(
     }
 
     fun quickAddAndFillFromAutofill(
-        webView: WebView?,
+        session: WebEngineSession?,
         title: String,
         username: String,
         password: String
@@ -246,9 +246,9 @@ class BrowserPasswordCoordinator(
         if (!isPrivate && domain.isNotBlank() && cleanUser.isNotBlank()) {
             lastObservedUsernames[prompt.tabId to domain] = cleanUser
         }
-        if (webView != null) {
+        if (session != null) {
             WebFormInspector.fillCredentials(
-                webView = webView,
+                session = session,
                 expectedPageUrl = prompt.pageUrl,
                 username = cleanUser,
                 password = password,

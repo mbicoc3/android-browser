@@ -1,19 +1,17 @@
-package com.example.feature.browser.webview
+package com.example.core.webengine
 
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.webkit.WebView
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
-import com.example.core.webengine.AndroidWebViewSession
-import com.example.core.webengine.ContentBlockerEngine
-import com.example.core.webengine.WebEngineSession
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.DirectImageInfo
 import com.example.feature.browser.model.WebContextMenuTarget
+import com.example.feature.browser.webview.PoolMemoryStats
+import com.example.feature.browser.webview.WebTabHibernationStore
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
 import com.example.feature.tabs.preview.TabPreviewStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,32 +20,46 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
+typealias WebEngineSessionFactory = (
+    context: Context,
+    tab: BrowserTabModel,
+    preferencesProvider: () -> BrowserPreferences,
+    contentBlocker: ContentBlockerEngine,
+    callbacks: EngineSessionCallbacks,
+    passwordCoordinator: BrowserPasswordCoordinator?,
+    contextMenuProvider: () -> ((WebContextMenuTarget) -> Unit)?,
+    chromeHandlersProvider: () -> EngineChromeUiHandlers?,
+    downloadInterceptProvider: () -> ((EngineDownloadRequest) -> Unit)?,
+    onScrollPositionChanged: (Int) -> Unit
+) -> WebEngineSession
+
 /**
- * Manages live [WebEngineSession] / WebView instances per tabId with:
- * - Per-WebView pause/resume so background tabs stop burning CPU/timers
- * - LRU cap & idle hibernation saving navigation/scroll state via WebView.saveState/restoreState
- * - OS onTrimMemory reaction for low-RAM resilience across 50+ open tabs
+ * Engine-agnostic session pool managing live [WebEngineSession] instances per tabId with:
+ * - Per-session pause/resume (`GeckoSession.setActive`) so background tabs suspend JS/media work
+ * - LRU cap and idle hibernation saving navigation/scroll state via [WebTabHibernationStore]
+ * - OS `onTrimMemory` reaction and URL-verified [TabPreviewStore] captures
  */
-class OrbitWebViewPool(
+class OrbitSessionPool(
     private val contentBlocker: ContentBlockerEngine,
-    private val passwordCoordinator: BrowserPasswordCoordinator? = null
+    private val passwordCoordinator: BrowserPasswordCoordinator? = null,
+    private val sessionFactory: WebEngineSessionFactory = ::defaultGeckoSessionFactory
 ) {
-    private val pool = ConcurrentHashMap<String, WebView>()
     private val sessions = ConcurrentHashMap<String, WebEngineSession>()
     private val lruLock = Any()
     private val lruAccessOrder = LinkedHashMap<String, Long>(16, 0.75f, true)
     private val incognitoByTabId = ConcurrentHashMap<String, Boolean>()
     private val sandboxProfileByTabId = ConcurrentHashMap<String, String>()
     private val lastSettingsSignature = ConcurrentHashMap<String, String>()
-    private val lastDesktopMode = ConcurrentHashMap<String, Boolean>()
     private val runtimePreferences = ConcurrentHashMap<String, AtomicReference<BrowserPreferences>>()
     private val contextMenuCallbacks = ConcurrentHashMap<String, AtomicReference<((WebContextMenuTarget) -> Unit)?>>()
     private val downloadCallbacks = ConcurrentHashMap<String, AtomicReference<((String, String?, String?) -> Unit)?>>()
-    private val detailedDownloadCallbacks = ConcurrentHashMap<String, AtomicReference<((WebDownloadRequest) -> Unit)?>>()
-    private val chromeHandlers = ConcurrentHashMap<String, AtomicReference<WebChromeUiHandlers?>>()
+    private val detailedDownloadCallbacks = ConcurrentHashMap<String, AtomicReference<((EngineDownloadRequest) -> Unit)?>>()
+    private val chromeHandlers = ConcurrentHashMap<String, AtomicReference<EngineChromeUiHandlers?>>()
+    private val scrollCallbacks = ConcurrentHashMap<String, AtomicReference<((String, Int) -> Unit)?>>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingCaptureRunnables = ConcurrentHashMap<String, Runnable>()
     private var totalHibernatedCount = 0
+    @Volatile
     private var currentActiveTabId: String? = null
 
     val previewStore = TabPreviewStore()
@@ -60,22 +72,23 @@ class OrbitWebViewPool(
         context: Context,
         tab: BrowserTabModel,
         preferences: BrowserPreferences,
-        callbacks: WebViewCallbacks,
+        callbacks: EngineSessionCallbacks,
         onContextMenuRequested: ((WebContextMenuTarget) -> Unit)? = null,
         onDownloadRequested: ((url: String, contentDisposition: String?, mimeType: String?) -> Unit)? = null,
-        webChromeUiHandlers: WebChromeUiHandlers? = null,
+        chromeUiHandlers: EngineChromeUiHandlers? = null,
         restoreSavedState: Boolean = true,
-        onDownloadRequestDetailed: ((WebDownloadRequest) -> Unit)? = null
-    ): WebView {
+        onDownloadRequestDetailed: ((EngineDownloadRequest) -> Unit)? = null,
+        onScrollPositionChanged: ((tabId: String, scrollY: Int) -> Unit)? = null
+    ): WebEngineSession {
         val targetProfile = if (tab.isIncognito) null else tab.sandboxProfileName
         val normalizedProfile = targetProfile.orEmpty()
-        var existing = pool[tab.id]
+        var existing = sessions[tab.id]
         if (existing != null && sandboxProfileByTabId[tab.id] != normalizedProfile) {
             destroyTab(tab.id)
             existing = null
         }
 
-        val signature = "${tab.isIncognito}_${tab.isDesktopMode}_${preferences.javaScriptEnabled}_${preferences.forceDarkWeb}_${preferences.blockTrackers}_${preferences.cosmeticFilteringEnabled}_${preferences.keepMobileSitesInBrowser}_$normalizedProfile"
+        val signature = buildSettingsSignature(tab, preferences, normalizedProfile)
         incognitoByTabId[tab.id] = tab.isIncognito
         sandboxProfileByTabId[tab.id] = normalizedProfile
         val prefRef = runtimePreferences.computeIfAbsent(tab.id) { AtomicReference(preferences) }
@@ -86,71 +99,66 @@ class OrbitWebViewPool(
         if (onDownloadRequested != null) downloadRef.set(onDownloadRequested)
         val detailedDownloadRef = detailedDownloadCallbacks.computeIfAbsent(tab.id) { AtomicReference(onDownloadRequestDetailed) }
         if (onDownloadRequestDetailed != null) detailedDownloadRef.set(onDownloadRequestDetailed)
-        val chromeRef = chromeHandlers.computeIfAbsent(tab.id) { AtomicReference(webChromeUiHandlers) }
-        if (webChromeUiHandlers != null) chromeRef.set(webChromeUiHandlers)
+        val chromeRef = chromeHandlers.computeIfAbsent(tab.id) { AtomicReference(chromeUiHandlers) }
+        if (chromeUiHandlers != null) chromeRef.set(chromeUiHandlers)
+        val scrollRef = scrollCallbacks.computeIfAbsent(tab.id) { AtomicReference(onScrollPositionChanged) }
+        if (onScrollPositionChanged != null) scrollRef.set(onScrollPositionChanged)
+
         synchronized(lruLock) {
             lruAccessOrder[tab.id] = System.currentTimeMillis()
         }
 
         if (existing != null) {
             if (lastSettingsSignature[tab.id] != signature) {
-                val desktopChanged = lastDesktopMode[tab.id] != tab.isDesktopMode
-                OrbitWebViewFactory.applySettings(
-                    webView = existing,
-                    isIncognito = tab.isIncognito,
-                    isDesktopMode = tab.isDesktopMode,
-                    preferences = preferences,
-                    sandboxProfileName = targetProfile
-                )
+                (existing as? GeckoWebEngineSession)?.applyRuntimeSettings(tab.isDesktopMode, preferences)
                 lastSettingsSignature[tab.id] = signature
-                lastDesktopMode[tab.id] = tab.isDesktopMode
-                if (desktopChanged) existing.reload()
             }
             if (!UrlUtils.isStartPage(tab.url)) {
-                sessions[tab.id]?.resumeSession()
+                existing.resumeSession()
             } else {
-                sessions[tab.id]?.pauseSession()
+                existing.pauseSession()
             }
             return existing
         }
 
-        val poolAwareCallbacks = createPoolAwareCallbacks(tab.id, callbacks)
-        val created = OrbitWebViewFactory.createWebView(
-            context = context,
-            tabId = tab.id,
-            isIncognito = tab.isIncognito,
-            isDesktopMode = tab.isDesktopMode,
-            preferencesProvider = { prefRef.get() },
-            contentBlocker = contentBlocker,
-            callbacks = poolAwareCallbacks,
-            downloadInterceptProvider = { downloadRef.get() },
-            chromeHandlersProvider = { chromeRef.get() },
-            passwordCoordinator = passwordCoordinator,
-            sandboxProfileName = targetProfile,
-            detailedDownloadInterceptProvider = { detailedDownloadRef.get() }
-        ).apply {
-            WebHitTestHelper.attach(
-                webView = this,
-                tabId = tab.id,
-                onContextMenuTarget = { target -> contextRef.get()?.invoke(target) }
-            )
-        }
+        val poolAwareCallbacks = createPoolAwareCallbacks(callbacks)
+        val created = sessionFactory(
+            context,
+            tab,
+            { prefRef.get() },
+            contentBlocker,
+            poolAwareCallbacks,
+            passwordCoordinator,
+            { contextRef.get() },
+            { chromeRef.get() },
+            { detailedDownloadRef.get() },
+            { scrollY -> scrollRef.get()?.invoke(tab.id, scrollY) }
+        )
 
-        val session = AndroidWebViewSession(created)
-        pool[tab.id] = created
-        sessions[tab.id] = session
+        sessions[tab.id] = created
         lastSettingsSignature[tab.id] = signature
-        lastDesktopMode[tab.id] = tab.isDesktopMode
 
         hibernationStore.consumeBundle(tab.id)?.let { savedBundle ->
             if (restoreSavedState && !UrlUtils.isStartPage(tab.url)) {
-                if (session.restoreSessionState(savedBundle)) {
+                if (created.restoreSessionState(savedBundle)) {
                     hibernationStore.markJustRestored(tab.id)
                 }
             }
         }
         publishMemoryStats()
         return created
+    }
+
+    fun applyGlobalPreferences(preferences: BrowserPreferences) {
+        if (GeckoRuntimeManager.isInitialized()) {
+            GeckoRuntimeManager.applyPreferences(preferences)
+        }
+        runtimePreferences.forEach { (tabId, ref) ->
+            ref.set(preferences)
+            val session = sessions[tabId] as? GeckoWebEngineSession ?: return@forEach
+            val desktop = lastSettingsSignature[tabId]?.split('_')?.getOrNull(1)?.toBooleanStrictOrNull() ?: false
+            session.applyRuntimeSettings(desktop, preferences)
+        }
     }
 
     fun consumeJustRestoredFlag(tabId: String): Boolean = hibernationStore.consumeJustRestored(tabId)
@@ -197,17 +205,14 @@ class OrbitWebViewPool(
     }
 
     fun hibernateTab(tabId: String, capturePreview: Boolean = true): Boolean {
-        val webView = pool[tabId] ?: return false
-        val session = sessions[tabId]
-        val currentUrl = webView.url?.trim().orEmpty()
+        val session = sessions[tabId] ?: return false
+        val currentUrl = session.currentUrl?.trim().orEmpty()
         if (capturePreview && currentUrl.isNotBlank() && !UrlUtils.isStartPage(currentUrl)) {
             capturePreviewIfEnabled(tabId = tabId, enabled = true, force = true, expectedUrl = currentUrl)
         }
-        if (session != null) {
-            val savedBundle = Bundle()
-            if (session.saveSessionState(savedBundle) && !savedBundle.isEmpty) {
-                hibernationStore.saveBundle(tabId, savedBundle)
-            }
+        val savedBundle = Bundle()
+        if (session.saveSessionState(savedBundle) && !savedBundle.isEmpty) {
+            hibernationStore.saveBundle(tabId, savedBundle)
         }
         destroyLiveSessionOnly(tabId)
         totalHibernatedCount++
@@ -221,12 +226,13 @@ class OrbitWebViewPool(
         preferences: BrowserPreferences,
         nowMs: Long = System.currentTimeMillis()
     ): Set<String> {
-        if (pool.isEmpty() || (pool.size == 1 && activeTabId != null && pool.containsKey(activeTabId))) {
+        if (sessions.isEmpty() || (sessions.size == 1 && activeTabId != null && sessions.containsKey(activeTabId))) {
             return emptySet()
         }
         val tabsById = tabs.associateBy { it.id }
         val orderedIds = synchronized(lruLock) {
-            lruAccessOrder.keys.filter { pool.containsKey(it) } + pool.keys.filter { !lruAccessOrder.containsKey(it) }
+            lruAccessOrder.keys.filter { sessions.containsKey(it) } +
+                sessions.keys.filter { !lruAccessOrder.containsKey(it) }
         }
         val targets = WebTabHibernationStore.selectPoolEvictionCandidates(
             liveOrderOldestFirst = orderedIds,
@@ -248,7 +254,7 @@ class OrbitWebViewPool(
     fun onTrimMemory(level: Int, activeTabId: String?): Set<String> {
         val hibernated = linkedSetOf<String>()
         if (WebTabHibernationStore.shouldHibernateBackgroundOnTrim(level)) {
-            pool.keys.toList()
+            sessions.keys.toList()
                 .filter { it != activeTabId }
                 .forEach { bgTabId ->
                     if (hibernateTab(bgTabId, capturePreview = false)) {
@@ -290,11 +296,28 @@ class OrbitWebViewPool(
         mainHandler.postDelayed(task, delayMs)
     }
 
-    fun getIfPresent(tabId: String): WebView? = pool[tabId]
-
     fun getSessionIfPresent(tabId: String): WebEngineSession? = sessions[tabId]
 
-    fun isTabLive(tabId: String): Boolean = pool.containsKey(tabId)
+    fun isTabLive(tabId: String): Boolean = sessions.containsKey(tabId)
+
+    fun isTabIncognito(tabId: String): Boolean = incognitoByTabId[tabId] == true
+
+    fun findTabIdForUrl(pageUrl: String): String? {
+        if (pageUrl.isBlank()) return null
+        val activeId = currentActiveTabId
+        if (activeId != null && sessions[activeId]?.currentUrl == pageUrl) {
+            return activeId
+        }
+        sessions.entries.firstOrNull { it.value.currentUrl == pageUrl }?.let { return it.key }
+        val targetHost = UrlUtils.extractHost(pageUrl).lowercase()
+        if (targetHost.isBlank()) return activeId
+        if (activeId != null && UrlUtils.extractHost(sessions[activeId]?.currentUrl.orEmpty()).equals(targetHost, ignoreCase = true)) {
+            return activeId
+        }
+        return sessions.entries.firstOrNull {
+            UrlUtils.extractHost(it.value.currentUrl.orEmpty()).equals(targetHost, ignoreCase = true)
+        }?.key ?: activeId
+    }
 
     fun capturePreviewIfEnabled(
         tabId: String,
@@ -304,15 +327,15 @@ class OrbitWebViewPool(
         expectedUrl: String? = null
     ) {
         if (!enabled) return
-        val webView = pool[tabId] ?: return
-        previewStore.captureFromWebView(
+        val session = sessions[tabId] ?: return
+        previewStore.captureFromSession(
             tabId = tabId,
-            webView = webView,
+            session = session,
             force = force,
             minIntervalMs = minIntervalMs,
-            expectedUrl = expectedUrl
+            expectedUrl = expectedUrl,
+            onCompleted = { publishMemoryStats() }
         )
-        publishMemoryStats()
     }
 
     fun getPreviewBitmap(tabId: String, expectedUrl: String? = null): Bitmap? =
@@ -323,16 +346,12 @@ class OrbitWebViewPool(
         publishMemoryStats()
     }
 
-    fun getLiveWebViews(): List<Pair<String, WebView>> = pool.entries.map { it.key to it.value }
+    fun getLiveSessions(): List<Pair<String, WebEngineSession>> =
+        sessions.entries.map { it.key to it.value }
 
-    fun getAnyLiveWebView(): WebView? = pool.values.firstOrNull()
+    fun getAnyLiveSession(): WebEngineSession? = sessions.values.firstOrNull()
 
-    fun getOpenTabCount(): Int = pool.size
-
-    fun isTabIncognito(webView: WebView): Boolean {
-        val tabId = pool.entries.firstOrNull { it.value === webView }?.key ?: return false
-        return incognitoByTabId[tabId] == true
-    }
+    fun getOpenTabCount(): Int = sessions.size
 
     fun destroyTab(tabId: String) {
         destroyLiveSessionOnly(tabId)
@@ -341,12 +360,12 @@ class OrbitWebViewPool(
         incognitoByTabId.remove(tabId)
         sandboxProfileByTabId.remove(tabId)
         lastSettingsSignature.remove(tabId)
-        lastDesktopMode.remove(tabId)
         runtimePreferences.remove(tabId)
         contextMenuCallbacks.remove(tabId)?.set(null)
         downloadCallbacks.remove(tabId)?.set(null)
         detailedDownloadCallbacks.remove(tabId)?.set(null)
         chromeHandlers.remove(tabId)?.set(null)
+        scrollCallbacks.remove(tabId)?.set(null)
         passwordCoordinator?.clearTabState(tabId)
         publishMemoryStats()
     }
@@ -354,10 +373,8 @@ class OrbitWebViewPool(
     fun destroyAll() {
         pendingCaptureRunnables.values.forEach { mainHandler.removeCallbacks(it) }
         pendingCaptureRunnables.clear()
-        pool.values.forEach { OrbitWebViewFactory.releaseDownloadBridge(it) }
         sessions.values.forEach { it.destroySession() }
         sessions.clear()
-        pool.clear()
         synchronized(lruLock) {
             lruAccessOrder.clear()
         }
@@ -366,7 +383,6 @@ class OrbitWebViewPool(
         incognitoByTabId.clear()
         sandboxProfileByTabId.clear()
         lastSettingsSignature.clear()
-        lastDesktopMode.clear()
         runtimePreferences.clear()
         contextMenuCallbacks.values.forEach { it.set(null) }
         contextMenuCallbacks.clear()
@@ -376,6 +392,8 @@ class OrbitWebViewPool(
         detailedDownloadCallbacks.clear()
         chromeHandlers.values.forEach { it.set(null) }
         chromeHandlers.clear()
+        scrollCallbacks.values.forEach { it.set(null) }
+        scrollCallbacks.clear()
         publishMemoryStats()
     }
 
@@ -384,10 +402,7 @@ class OrbitWebViewPool(
         synchronized(lruLock) {
             lruAccessOrder.remove(tabId)
         }
-        val session = sessions.remove(tabId)
-        val removedWebView = pool.remove(tabId)
-        OrbitWebViewFactory.releaseDownloadBridge(removedWebView)
-        session?.destroySession()
+        sessions.remove(tabId)?.destroySession()
     }
 
     private fun cancelPendingCapture(tabId: String) {
@@ -396,7 +411,7 @@ class OrbitWebViewPool(
 
     private fun publishMemoryStats() {
         _memoryStats.value = PoolMemoryStats(
-            liveWebViewCount = pool.size,
+            liveWebViewCount = sessions.size,
             savedStateCount = hibernationStore.savedCount(),
             savedStateApproxKb = hibernationStore.approximateSizeKb(),
             previewCacheKb = previewStore.approximateSizeKb(),
@@ -404,40 +419,76 @@ class OrbitWebViewPool(
         )
     }
 
-    private fun createPoolAwareCallbacks(tabId: String, callbacks: WebViewCallbacks): WebViewCallbacks =
-        object : WebViewCallbacks {
+    private fun buildSettingsSignature(
+        tab: BrowserTabModel,
+        preferences: BrowserPreferences,
+        normalizedProfile: String
+    ): String {
+        return "${tab.isIncognito}_${tab.isDesktopMode}_${preferences.javaScriptEnabled}_" +
+            "${preferences.forceDarkWeb}_${preferences.blockTrackers}_${preferences.cosmeticFilteringEnabled}_" +
+            "${preferences.keepMobileSitesInBrowser}_$normalizedProfile"
+    }
+
+    private fun createPoolAwareCallbacks(callbacks: EngineSessionCallbacks): EngineSessionCallbacks =
+        object : EngineSessionCallbacks {
             override fun onPageStarted(tabId: String, url: String) {
                 cancelPendingCapture(tabId)
                 previewStore.invalidateIfUrlChanged(tabId, url)
                 callbacks.onPageStarted(tabId, url)
             }
 
-            override fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean) {
+            override fun onPageFinished(
+                tabId: String,
+                url: String,
+                title: String,
+                canGoBack: Boolean,
+                canGoForward: Boolean
+            ) {
                 callbacks.onPageFinished(tabId, url, title, canGoBack, canGoForward)
                 scheduleVisualPreviewCapture(tabId = tabId, delayMs = 150L, force = true, expectedUrl = url)
             }
 
-            override fun onProgressChanged(tabId: String, progress: Int) = callbacks.onProgressChanged(tabId, progress)
-            override fun onTitleReceived(tabId: String, title: String) = callbacks.onTitleReceived(tabId, title)
-            override fun onTrackerBlocked(tabId: String) = callbacks.onTrackerBlocked(tabId)
+            override fun onProgressChanged(tabId: String, progress: Int) =
+                callbacks.onProgressChanged(tabId, progress)
+
+            override fun onTitleReceived(tabId: String, title: String) =
+                callbacks.onTitleReceived(tabId, title)
+
+            override fun onTrackerBlocked(tabId: String) =
+                callbacks.onTrackerBlocked(tabId)
+
             override fun onDirectImageDetected(tabId: String, imageInfo: DirectImageInfo?) =
                 callbacks.onDirectImageDetected(tabId, imageInfo)
+
             override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) =
                 callbacks.onDownloadRequested(url, contentDisposition, mimeType)
-            override fun onDownloadRequested(request: WebDownloadRequest) =
+
+            override fun onDownloadRequested(request: EngineDownloadRequest) =
                 callbacks.onDownloadRequested(request)
+
             override fun onDownloadStartedClearLoading(tabId: String) =
                 callbacks.onDownloadStartedClearLoading(tabId)
+
             override fun onDownloadStatusMessage(tabId: String, message: String) =
                 callbacks.onDownloadStatusMessage(tabId, message)
+
             override fun onFindMatchesUpdated(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int) =
                 callbacks.onFindMatchesUpdated(tabId, activeMatchOrdinal, numberOfMatches)
+
             override fun onPageFaviconBitmap(tabId: String, pageUrl: String, bitmap: Bitmap) =
                 callbacks.onPageFaviconBitmap(tabId, pageUrl, bitmap)
+
             override fun onPageFaviconUrls(tabId: String, pageUrl: String, iconUrls: List<String>) =
                 callbacks.onPageFaviconUrls(tabId, pageUrl, iconUrls)
 
-            override fun onUrlHistoryUpdated(tabId: String, url: String, canGoBack: Boolean, canGoForward: Boolean, isReload: Boolean, pageTitle: String?) {
+            override fun onUrlHistoryUpdated(
+                tabId: String,
+                url: String,
+                canGoBack: Boolean,
+                canGoForward: Boolean,
+                isReload: Boolean,
+                pageTitle: String?
+            ) {
                 cancelPendingCapture(tabId)
                 previewStore.invalidateIfUrlChanged(tabId, url)
                 callbacks.onUrlHistoryUpdated(tabId, url, canGoBack, canGoForward, isReload, pageTitle)
@@ -457,4 +508,33 @@ class OrbitWebViewPool(
                 callbacks.onMainFrameNetworkError(tabId, url, errorCode, description)
             }
         }
+
+    companion object {
+        private fun defaultGeckoSessionFactory(
+            context: Context,
+            tab: BrowserTabModel,
+            preferencesProvider: () -> BrowserPreferences,
+            contentBlocker: ContentBlockerEngine,
+            callbacks: EngineSessionCallbacks,
+            passwordCoordinator: BrowserPasswordCoordinator?,
+            contextMenuProvider: () -> ((WebContextMenuTarget) -> Unit)?,
+            chromeHandlersProvider: () -> EngineChromeUiHandlers?,
+            downloadInterceptProvider: () -> ((EngineDownloadRequest) -> Unit)?,
+            onScrollPositionChanged: (Int) -> Unit
+        ): WebEngineSession = GeckoWebEngineSession(
+            context = context,
+            tabId = tab.id,
+            isIncognito = tab.isIncognito,
+            sandboxProfileName = if (tab.isIncognito) null else tab.sandboxProfileName,
+            initialDesktopMode = tab.isDesktopMode,
+            preferencesProvider = preferencesProvider,
+            contentBlocker = contentBlocker,
+            callbacks = callbacks,
+            passwordCoordinator = passwordCoordinator,
+            contextMenuProvider = contextMenuProvider,
+            chromeHandlersProvider = chromeHandlersProvider,
+            downloadInterceptProvider = downloadInterceptProvider,
+            onScrollPositionChanged = onScrollPositionChanged
+        )
+    }
 }

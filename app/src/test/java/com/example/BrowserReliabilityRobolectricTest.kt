@@ -4,22 +4,24 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.os.Bundle
 import android.util.Base64
-import android.view.View
-import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.datastore.BrowserPreferences
 import com.example.core.di.AppContainer
 import com.example.core.webengine.BlockDecision
 import com.example.core.webengine.ContentBlockerEngine
+import com.example.core.webengine.EngineSessionCallbacks
+import com.example.core.webengine.GeckoSessionDelegates
+import com.example.core.webengine.OrbitSessionPool
+import com.example.core.webengine.WebEngineBackend
+import com.example.core.webengine.WebEngineSession
 import com.example.core.webengine.WebResourceCategory
 import com.example.feature.browser.model.BrowserTabModel
+import com.example.feature.browser.model.ContextTargetKind
 import com.example.feature.browser.model.DirectImageInfo
 import com.example.feature.browser.viewmodel.BrowserViewModel
-import com.example.feature.browser.webview.OrbitWebViewPool
-import com.example.feature.browser.webview.WebHitTestHelper
-import com.example.feature.browser.webview.WebViewCallbacks
 import androidx.room.Room
 import com.example.core.database.OrbitDatabase
 import com.example.core.database.entity.DownloadEntity
@@ -323,19 +325,10 @@ class BrowserReliabilityRobolectricTest {
     }
 
     @Test
-    fun webHitTestHelper_resolveCssScaleUsesZoomedScaleOrDensityFallback() {
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        val zoomedWebView = object : WebView(activity) {
-            @Deprecated("Deprecated in Java")
-            override fun getScale(): Float = 2.5f
-        }
-        assertEquals(2.5f, WebHitTestHelper.resolveCssScale(zoomedWebView), 0.001f)
-
-        val unscaledWebView = object : WebView(activity) {
-            @Deprecated("Deprecated in Java")
-            override fun getScale(): Float = 0f
-        }
-        assertTrue(WebHitTestHelper.resolveCssScale(unscaledWebView) > 0f)
+    fun geckoSessionDelegates_detectsXpiUrls_andMapsContextTargetsCorrectly() {
+        assertTrue(GeckoSessionDelegates.isXpiExtensionResponse("https://addons.mozilla.org/firefox/downloads/file/123/ublock.xpi", null))
+        assertTrue(GeckoSessionDelegates.isXpiExtensionResponse("https://example.org/download", "application/x-xpinstall; charset=utf-8"))
+        org.junit.Assert.assertFalse(GeckoSessionDelegates.isXpiExtensionResponse("https://example.org/image.png", "image/png"))
     }
 
     @Test
@@ -360,9 +353,12 @@ class BrowserReliabilityRobolectricTest {
     }
 
     @Test
-    fun webViewPool_onUrlHistoryUpdatedInvalidatesPreviousUrlPreview() {
+    fun sessionPool_onUrlHistoryUpdatedInvalidatesPreviousUrlPreview() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        val pool = OrbitWebViewPool(
+        val bmp = Bitmap.createBitmap(120, 200, Bitmap.Config.RGB_565).apply {
+            Canvas(this).drawColor(Color.RED)
+        }
+        val pool = OrbitSessionPool(
             contentBlocker = object : ContentBlockerEngine {
                 override fun evaluateRequest(
                     requestUrl: String,
@@ -371,57 +367,23 @@ class BrowserReliabilityRobolectricTest {
                 ): BlockDecision = BlockDecision(shouldBlock = false)
 
                 override fun cosmeticCssForHost(host: String?): String? = null
+            },
+            sessionFactory = { _, tab, _, _, _, _, _, _, _, _ ->
+                createFakeEngineSession(tab.url, previewBitmap = bmp)
             }
         )
-        val forwardingCallbacks = object : WebViewCallbacks {
-            override fun onPageStarted(tabId: String, url: String) {}
-            override fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean) {}
-            override fun onProgressChanged(tabId: String, progress: Int) {}
-            override fun onTitleReceived(tabId: String, title: String) {}
-            override fun onTrackerBlocked(tabId: String) {}
-            override fun onDirectImageDetected(tabId: String, imageInfo: DirectImageInfo?) {}
-            override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) {}
-            override fun onFindMatchesUpdated(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int) {}
-        }
+        val forwardingCallbacks = emptyEngineCallbacks()
         val tab = BrowserTabModel(id = "pool-tab-1", url = "https://example.com/one")
-        val webView = pool.getOrCreate(
+        val session = pool.getOrCreate(
             context = activity,
             tab = tab,
             preferences = BrowserPreferences(tabPreviewEnabled = true),
             callbacks = forwardingCallbacks
         )
-        webView.visibility = View.VISIBLE
-        activity.setContentView(webView)
-        webView.measure(
-            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY)
-        )
-        webView.layout(0, 0, 480, 800)
-        webView.left = 0
-        webView.top = 0
-        webView.right = 480
-        webView.bottom = 800
 
-        // Store a preview at page-one
-        val bmp = Bitmap.createBitmap(120, 200, Bitmap.Config.RGB_565).apply {
-            Canvas(this).drawColor(Color.RED)
-        }
-        pool.previewStore.captureFromWebView(
+        pool.previewStore.captureFromSession(
             tabId = tab.id,
-            webView = object : WebView(activity) {
-                override fun isAttachedToWindow(): Boolean = true
-                override fun getUrl(): String = "https://example.com/one"
-                override fun draw(canvas: Canvas) {
-                    canvas.drawBitmap(bmp, 0f, 0f, null)
-                }
-            }.apply {
-                visibility = View.VISIBLE
-                layout(0, 0, 120, 200)
-                left = 0
-                top = 0
-                right = 120
-                bottom = 200
-            },
+            session = session,
             force = true
         )
         assertNotNull(pool.getPreviewBitmap(tab.id, "https://example.com/one"))
@@ -460,53 +422,35 @@ class BrowserReliabilityRobolectricTest {
     }
 
     @Test
-    fun webViewPool_concurrentShouldInterceptRequestAndTabMutationsAreThreadSafe() {
+    fun sessionPool_concurrentBlockerLookupsAndTabMutationsAreThreadSafe() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        val pool = OrbitWebViewPool(
-            contentBlocker = object : ContentBlockerEngine {
-                override fun evaluateRequest(
-                    requestUrl: String,
-                    documentHost: String?,
-                    category: WebResourceCategory
-                ): BlockDecision = BlockDecision(shouldBlock = false)
-
-                override fun cosmeticCssForHost(host: String?): String? = null
+        val filterEngine = com.example.feature.shield.engine.OrbitFilterEngine()
+        val pool = OrbitSessionPool(
+            contentBlocker = filterEngine,
+            sessionFactory = { _, tab, _, _, _, _, _, _, _, _ ->
+                createFakeEngineSession(tab.url)
             }
         )
-        val callbacks = object : WebViewCallbacks {
-            override fun onPageStarted(tabId: String, url: String) {}
-            override fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean) {}
-            override fun onProgressChanged(tabId: String, progress: Int) {}
-            override fun onTitleReceived(tabId: String, title: String) {}
-            override fun onTrackerBlocked(tabId: String) {}
-            override fun onDirectImageDetected(tabId: String, imageInfo: DirectImageInfo?) {}
-            override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) {}
-            override fun onFindMatchesUpdated(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int) {}
-        }
-
+        val callbacks = emptyEngineCallbacks()
         val tab0 = BrowserTabModel(id = "race-tab-0", url = "https://example.com")
-        val webView0 = pool.getOrCreate(
+        pool.getOrCreate(
             context = activity,
             tab = tab0,
             preferences = BrowserPreferences(blockTrackers = true),
             callbacks = callbacks
         )
-        val client = webView0.webViewClient
-        val request = object : android.webkit.WebResourceRequest {
-            override fun getUrl(): android.net.Uri = android.net.Uri.parse("https://cdn.example.com/script.js")
-            override fun isForMainFrame(): Boolean = false
-            override fun isRedirect(): Boolean = false
-            override fun hasGesture(): Boolean = false
-            override fun getMethod(): String = "GET"
-            override fun getRequestHeaders(): MutableMap<String, String> = mutableMapOf("Referer" to "https://example.com/")
-        }
 
         val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
         val readerThreads = List(3) {
             Thread {
                 runCatching {
                     repeat(150) {
-                        client.shouldInterceptRequest(webView0, request)
+                        filterEngine.evaluateRequest(
+                            requestUrl = "https://cdn.example.com/script.js",
+                            documentHost = "example.com",
+                            category = WebResourceCategory.SCRIPT
+                        )
+                        pool.findTabIdForUrl("https://example.com")
                     }
                 }.onFailure { failure.compareAndSet(null, it) }
             }.apply { start() }
@@ -532,5 +476,41 @@ class BrowserReliabilityRobolectricTest {
         readerThreads.forEach { it.join(5_000) }
         pool.destroyAll()
         assertNull("Expected zero exceptions under concurrent pool access", failure.get())
+    }
+
+    private fun emptyEngineCallbacks(): EngineSessionCallbacks = object : EngineSessionCallbacks {
+        override fun onPageStarted(tabId: String, url: String) {}
+        override fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean) {}
+        override fun onProgressChanged(tabId: String, progress: Int) {}
+        override fun onTitleReceived(tabId: String, title: String) {}
+        override fun onTrackerBlocked(tabId: String) {}
+        override fun onDirectImageDetected(tabId: String, imageInfo: DirectImageInfo?) {}
+        override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) {}
+        override fun onFindMatchesUpdated(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int) {}
+    }
+
+    private fun createFakeEngineSession(
+        initialUrl: String,
+        previewBitmap: Bitmap? = null
+    ): WebEngineSession = object : WebEngineSession {
+        override val backend = WebEngineBackend.MOZILLA_GECKOVIEW
+        override val currentUrl = initialUrl
+        override val currentTitle = initialUrl
+        override fun loadUrl(url: String) = Unit
+        override fun reload() = Unit
+        override fun stopLoading() = Unit
+        override fun goBack() = Unit
+        override fun goForward() = Unit
+        override fun findAllAsync(query: String) = Unit
+        override fun findNext(forward: Boolean) = Unit
+        override fun clearMatches() = Unit
+        override fun evaluateScript(script: String, onResult: ((String?) -> Unit)?) { onResult?.invoke(null) }
+        override fun clearHttpCache() = Unit
+        override fun pauseSession() = Unit
+        override fun resumeSession() = Unit
+        override fun saveSessionState(outState: Bundle): Boolean = false
+        override fun restoreSessionState(inState: Bundle): Boolean = false
+        override fun captureVisualPreview(onResult: (Bitmap?) -> Unit) { onResult(previewBitmap) }
+        override fun destroySession() = Unit
     }
 }

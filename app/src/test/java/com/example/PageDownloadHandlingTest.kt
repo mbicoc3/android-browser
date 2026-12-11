@@ -1,8 +1,8 @@
 package com.example
 
 import android.content.Context
+import android.os.Bundle
 import android.util.Base64
-import android.webkit.WebView
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,16 +16,23 @@ import com.example.core.network.NetworkClientFactory
 import com.example.core.ui.theme.OrbitBrowserTheme
 import com.example.core.webengine.BlockDecision
 import com.example.core.webengine.ContentBlockerEngine
+import com.example.core.webengine.EngineChromeUiHandlers
+import com.example.core.webengine.EngineDownloadRequest
+import com.example.core.webengine.EngineSessionCallbacks
+import com.example.core.webengine.GeckoBlobStagingHelper
+import com.example.core.webengine.GeckoSessionDelegates
+import com.example.core.webengine.OrbitCompanionBridge
+import com.example.core.webengine.OrbitSessionPool
+import com.example.core.webengine.WebEngineBackend
+import com.example.core.webengine.WebEngineSession
 import com.example.core.webengine.WebResourceCategory
 import com.example.core.worker.FileDownloadWorker
+import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.DirectImageInfo
-import com.example.feature.browser.webview.OrbitWebViewFactory
-import com.example.feature.browser.webview.WebDownloadBridge
-import com.example.feature.browser.webview.WebDownloadRequest
-import com.example.feature.browser.webview.WebViewCallbacks
 import com.example.feature.downloads.engine.ChunkedDownloadEngine
 import com.example.feature.downloads.engine.DownloadUriHelper
 import com.example.feature.downloads.ui.DownloadConfirmSheet
+import org.json.JSONObject
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -193,31 +200,47 @@ class PageDownloadHandlingTest {
     }
 
     @Test
-    fun webDownloadBridge_assemblesChunkedBlob_andDeduplicatesAnchorDownloads() {
-        val received = mutableListOf<WebDownloadRequest>()
-        val latch = CountDownLatch(2)
-        val bridge = WebDownloadBridge(
+    fun geckoBlobStagingHelper_assemblesChunkedBlob_andCompanionParsesAnchorDownloads() {
+        val received = mutableListOf<EngineDownloadRequest>()
+        val latch = CountDownLatch(1)
+        val errors = mutableListOf<String>()
+        val stagingHelper = GeckoBlobStagingHelper(
             appContext = context,
-            isIncognito = false,
-            sandboxProfileName = null,
-            onDownloadRequest = { req ->
+            onDownloadStaged = { req ->
                 received.add(req)
                 latch.countDown()
-            }
+            },
+            onError = { errors.add(it) }
         )
 
         try {
-            val fullPayload = "Hello from an in-page WebView Blob download!".toByteArray(StandardCharsets.UTF_8)
+            val fullPayload = "Hello from a GeckoView Companion Blob download!".toByteArray(StandardCharsets.UTF_8)
             val splitAt = fullPayload.size / 2
             val chunk0 = Base64.encodeToString(fullPayload.copyOfRange(0, splitAt), Base64.NO_WRAP)
             val chunk1 = Base64.encodeToString(fullPayload.copyOfRange(splitAt, fullPayload.size), Base64.NO_WRAP)
 
-            bridge.onBlobDownloadChunk("blob_42", "export.csv", "text/csv", 0, chunk0, false)
-            bridge.onBlobDownloadChunk("blob_42", "export.csv", "text/csv", 1, chunk1, true)
-
-            val dataUrl = "data:text/plain;base64,${Base64.encodeToString("abc".toByteArray(), Base64.NO_WRAP)}"
-            bridge.onAnchorDownload(dataUrl, "note.txt", "text/plain", "https://example.org", "UA")
-            bridge.onAnchorDownload(dataUrl, "note.txt", "text/plain", "https://example.org", "UA")
+            val parsed0 = OrbitCompanionBridge.parseBlobChunk(
+                JSONObject().apply {
+                    put("transferId", "blob_42")
+                    put("fileName", "export.csv")
+                    put("mimeType", "text/csv")
+                    put("chunkIndex", 0)
+                    put("base64Chunk", chunk0)
+                    put("isLastChunk", false)
+                }
+            )!!
+            val parsed1 = OrbitCompanionBridge.parseBlobChunk(
+                JSONObject().apply {
+                    put("transferId", "blob_42")
+                    put("fileName", "export.csv")
+                    put("mimeType", "text/csv")
+                    put("chunkIndex", 1)
+                    put("base64Chunk", chunk1)
+                    put("isLastChunk", true)
+                }
+            )!!
+            stagingHelper.handleChunk(parsed0)
+            stagingHelper.handleChunk(parsed1)
 
             val deadline = System.currentTimeMillis() + 3_000L
             while (latch.count > 0 && System.currentTimeMillis() < deadline) {
@@ -226,25 +249,30 @@ class PageDownloadHandlingTest {
             }
             Shadows.shadowOf(context.mainLooper).idle()
 
-            assertEquals(2, received.size)
-            val blobReq = received.first { it.stagedFilePath != null }
+            assertTrue("Expected zero staging errors: $errors", errors.isEmpty())
+            assertEquals(1, received.size)
+            val blobReq = received.first()
             val blobStagedPath = blobReq.stagedFilePath!!
             assertEquals("export.csv", blobReq.suggestedFileName)
             assertEquals("text/csv", blobReq.mimeType)
             assertArrayEquals(fullPayload, File(blobStagedPath).readBytes())
             File(blobStagedPath).delete()
 
-            val anchorReq = received.first { it.url == dataUrl }
-            assertEquals("note.txt", anchorReq.suggestedFileName)
+            val dataUrl = "data:text/plain;base64,${Base64.encodeToString("abc".toByteArray(), Base64.NO_WRAP)}"
+            val anchorReq = OrbitCompanionBridge.parseAnchorDownload(
+                JSONObject().apply {
+                    put("url", dataUrl)
+                    put("suggestedName", "note.txt")
+                    put("mimeType", "text/plain")
+                    put("refererUrl", "https://example.org")
+                    put("userAgent", "OrbitGecko")
+                }
+            )
+            assertNotNull(anchorReq)
+            assertEquals("note.txt", anchorReq?.suggestedName)
             assertTrue(DownloadUriHelper.STAGED_BLOB_URI_PREFIX.startsWith("orbit-staged://"))
-
-            val script = WebDownloadBridge.buildAnchorDownloadHelperScript()
-            assertTrue(script.contains("URL.createObjectURL"))
-            assertTrue(script.contains("URL.revokeObjectURL"))
-            assertTrue(script.contains("HTMLAnchorElement.prototype.click"))
-            assertTrue(script.contains("__orbitFetchBlob"))
         } finally {
-            bridge.release()
+            stagingHelper.release()
         }
     }
 
@@ -300,8 +328,9 @@ class PageDownloadHandlingTest {
     }
 
     @Test
-    fun orbitWebViewFactory_enablesMultiWindowPopupSupport_andAttachesDownloadBridge() {
+    fun sessionPool_forwardsExtensionAndPopupHandlers_andDetectsXpiResponses() {
         val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        var capturedHandlers: EngineChromeUiHandlers? = null
         val blocker = object : ContentBlockerEngine {
             override fun evaluateRequest(
                 requestUrl: String,
@@ -311,7 +340,7 @@ class PageDownloadHandlingTest {
 
             override fun cosmeticCssForHost(host: String?): String? = null
         }
-        val callbacks = object : WebViewCallbacks {
+        val callbacks = object : EngineSessionCallbacks {
             override fun onPageStarted(tabId: String, url: String) {}
             override fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean) {}
             override fun onProgressChanged(tabId: String, progress: Int) {}
@@ -321,23 +350,51 @@ class PageDownloadHandlingTest {
             override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) {}
             override fun onFindMatchesUpdated(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int) {}
         }
-
-        val webView: WebView = OrbitWebViewFactory.createWebView(
-            context = activity,
-            tabId = "tab-dl-test",
-            isIncognito = false,
-            isDesktopMode = false,
-            preferencesProvider = { BrowserPreferences() },
+        val pool = OrbitSessionPool(
             contentBlocker = blocker,
-            callbacks = callbacks
+            sessionFactory = { _, tab, _, _, _, _, _, chromeHandlersProvider, _, _ ->
+                capturedHandlers = chromeHandlersProvider()
+                object : WebEngineSession {
+                    override val backend = WebEngineBackend.MOZILLA_GECKOVIEW
+                    override val currentUrl = tab.url
+                    override val currentTitle = tab.title
+                    override fun loadUrl(url: String) = Unit
+                    override fun reload() = Unit
+                    override fun stopLoading() = Unit
+                    override fun goBack() = Unit
+                    override fun goForward() = Unit
+                    override fun findAllAsync(query: String) = Unit
+                    override fun findNext(forward: Boolean) = Unit
+                    override fun clearMatches() = Unit
+                    override fun evaluateScript(script: String, onResult: ((String?) -> Unit)?) = Unit
+                    override fun clearHttpCache() = Unit
+                    override fun pauseSession() = Unit
+                    override fun resumeSession() = Unit
+                    override fun saveSessionState(outState: Bundle): Boolean = false
+                    override fun restoreSessionState(inState: Bundle): Boolean = false
+                    override fun destroySession() = Unit
+                }
+            }
         )
+        var installedUrl = ""
         try {
-            assertTrue(webView.settings.javaScriptCanOpenWindowsAutomatically)
-            assertTrue(webView.settings.supportMultipleWindows())
-            assertNotNull(webView.webChromeClient)
+            val session = pool.getOrCreate(
+                context = activity,
+                tab = BrowserTabModel(id = "tab-dl-test", url = "https://addons.mozilla.org"),
+                preferences = BrowserPreferences(),
+                callbacks = callbacks,
+                chromeUiHandlers = EngineChromeUiHandlers(
+                    onInstallExtensionFromUrl = { installedUrl = it }
+                )
+            )
+            assertEquals(WebEngineBackend.MOZILLA_GECKOVIEW, session.backend)
+            capturedHandlers?.onInstallExtensionFromUrl?.invoke("https://addons.mozilla.org/ublock.xpi")
+            assertEquals("https://addons.mozilla.org/ublock.xpi", installedUrl)
+            assertTrue(GeckoSessionDelegates.isXpiExtensionResponse("https://addons.mozilla.org/ublock.xpi?src=dp", null))
+            assertTrue(GeckoSessionDelegates.isXpiExtensionResponse("https://cdn.example.org/file", "application/x-xpinstall"))
+            assertFalse(GeckoSessionDelegates.isXpiExtensionResponse("https://cdn.example.org/archive.zip", "application/zip"))
         } finally {
-            OrbitWebViewFactory.releaseDownloadBridge(webView)
-            webView.destroy()
+            pool.destroyAll()
         }
     }
 }

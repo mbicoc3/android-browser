@@ -10,6 +10,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
@@ -20,13 +21,17 @@ import com.example.feature.bookmarks.ui.BookmarksScreen
 import com.example.feature.bookmarks.viewmodel.BookmarksViewModel
 import com.example.feature.browser.ui.BrowserScreen
 import com.example.feature.browser.ui.HomeCustomizeScreen
+import com.example.core.webengine.OrbitSessionPool
 import com.example.feature.browser.viewmodel.BrowserViewModel
-import com.example.feature.browser.webview.OrbitWebViewPool
 import com.example.feature.collections.ui.ImageCollectionsScreen
 import com.example.feature.collections.viewmodel.ImageCollectionsViewModel
 import com.example.feature.downloads.engine.DownloadUriHelper
 import com.example.feature.downloads.ui.DownloadsScreen
 import com.example.feature.downloads.viewmodel.DownloadsViewModel
+import com.example.feature.extensions.ui.ExtensionPermissionDialog
+import com.example.feature.extensions.ui.ExtensionPopupSheet
+import com.example.feature.extensions.ui.ExtensionsScreen
+import com.example.feature.extensions.viewmodel.ExtensionsViewModel
 import com.example.feature.history.ui.HistoryScreen
 import com.example.feature.history.viewmodel.HistoryViewModel
 import com.example.feature.offline.ui.OfflinePagesScreen
@@ -55,13 +60,16 @@ fun OrbitNavHost(
     container: AppContainer,
     browserViewModel: BrowserViewModel,
     tabsStateProvider: () -> Pair<List<com.example.feature.browser.model.BrowserTabModel>, String>,
-    webViewPool: OrbitWebViewPool,
+    sessionPool: OrbitSessionPool,
     externalOpenRequestId: Int = 0,
     pendingNavigateRoute: String? = null,
     onConsumedNavigateRoute: () -> Unit = {}
 ) {
     val preferences by container.preferencesDataStore.preferencesFlow
         .collectAsStateWithLifecycle(initialValue = BrowserPreferences())
+    val extensionState by container.extensionManager.uiState.collectAsStateWithLifecycle()
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
+    val isBrowserRouteActive = currentBackStackEntry?.destination?.route == BrowserRoutes.BROWSER
     val coroutineScope = rememberCoroutineScope()
     val navigateSingleTop: (String) -> Unit = { route ->
         navController.navigate(route) {
@@ -90,7 +98,7 @@ fun OrbitNavHost(
         composable(BrowserRoutes.BROWSER) {
             BrowserScreen(
                 viewModel = browserViewModel,
-                webViewPool = webViewPool,
+                sessionPool = sessionPool,
                 passwordCoordinator = container.browserPasswordCoordinator,
                 localVaultRepository = container.localVaultRepository,
                 biometricHelper = container.vaultBiometricHelper,
@@ -119,8 +127,8 @@ fun OrbitNavHost(
                         )
                     }
                 },
-                onSaveOfflinePage = { webView, title, url ->
-                    container.offlinePagesRepository.saveCurrentWebPage(webView, title, url)
+                onSaveOfflinePage = { session, title, url ->
+                    container.offlinePagesRepository.saveCurrentWebPage(session, title, url)
                 },
                 onDownloadFolderPicked = { uri ->
                     coroutineScope.launch {
@@ -153,6 +161,11 @@ fun OrbitNavHost(
                 onScrapeImages = { targetUrl ->
                     navigateSingleTop(BrowserRoutes.imageCollectionsRoute(targetUrl))
                 },
+                onInstallExtensionFromUrl = container.extensionManager::installFromUrl,
+                activePopupExtensions = extensionState.activePopupCapableExtensions,
+                onOpenExtensionPopup = container.extensionManager::openExtensionAction,
+                extensionStatusMessage = if (isBrowserRouteActive) extensionState.statusMessage else null,
+                onClearExtensionStatusMessage = container.extensionManager::clearStatusMessage,
                 onNavigateToRoute = navigateSingleTop,
                 onOpenTabs = { navigateSingleTop(BrowserRoutes.TABS) }
             )
@@ -160,7 +173,7 @@ fun OrbitNavHost(
 
         composable(BrowserRoutes.TABS) {
             val browserState by browserViewModel.uiState.collectAsStateWithLifecycle()
-            val previewVersions by webViewPool.previewStore.tabVersions.collectAsStateWithLifecycle()
+            val previewVersions by sessionPool.previewStore.tabVersions.collectAsStateWithLifecycle()
             val tabs = browserState.tabs.ifEmpty { tabsStateProvider().first }
             val activeTabId = browserState.activeTabId.ifBlank { tabsStateProvider().second }
             TabsScreen(
@@ -172,7 +185,7 @@ fun OrbitNavHost(
                 startBackgroundMode = preferences.startBackgroundMode,
                 startWallpaperUri = preferences.startWallpaperUri,
                 previewProvider = { tabId, url ->
-                    previewVersions[tabId].let { webViewPool.getPreviewBitmap(tabId, url) }
+                    previewVersions[tabId].let { sessionPool.getPreviewBitmap(tabId, url) }
                 },
                 onChangeViewMode = { mode ->
                     coroutineScope.launch {
@@ -353,7 +366,7 @@ fun OrbitNavHost(
             val originArg = backStackEntry.arguments?.getString("origin")
             val vm: SiteDataViewModel = viewModel(
                 factory = container.siteDataViewModelFactory(
-                    webViewPool = webViewPool,
+                    sessionPool = sessionPool,
                     initialOrigin = originArg
                 )
             )
@@ -382,7 +395,7 @@ fun OrbitNavHost(
         composable(BrowserRoutes.SETTINGS) {
             val vm: SettingsViewModel = viewModel(factory = container.settingsViewModelFactory())
             val browserState by browserViewModel.uiState.collectAsStateWithLifecycle()
-            val memoryStats by webViewPool.memoryStats.collectAsStateWithLifecycle()
+            val memoryStats by sessionPool.memoryStats.collectAsStateWithLifecycle()
             val sleepingTabsCount = browserState.tabs.count { it.isSleeping }
             val liveTabsCount = (browserState.tabs.size - sleepingTabsCount).coerceAtLeast(0)
             val awakeBackgroundTabsCount = browserState.tabs.count {
@@ -394,6 +407,7 @@ fun OrbitNavHost(
                 onOpenShield = { navigateSingleTop(BrowserRoutes.SHIELD) },
                 onOpenDownloads = { navigateSingleTop(BrowserRoutes.DOWNLOADS) },
                 onOpenPasswords = { navigateSingleTop(BrowserRoutes.PASSWORDS) },
+                onOpenExtensions = { navigateSingleTop(BrowserRoutes.EXTENSIONS) },
                 memoryStats = memoryStats,
                 liveTabsCount = liveTabsCount,
                 sleepingTabsCount = sleepingTabsCount,
@@ -424,6 +438,18 @@ fun OrbitNavHost(
             )
         }
 
+        composable(BrowserRoutes.EXTENSIONS) {
+            val vm: ExtensionsViewModel = viewModel(factory = container.extensionsViewModelFactory())
+            ExtensionsScreen(
+                viewModel = vm,
+                onBrowseAmo = { amoUrl ->
+                    browserViewModel.openUrlInNewTab(amoUrl, isIncognito = false)
+                    navController.popBackStack(BrowserRoutes.BROWSER, inclusive = false)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
         composable(BrowserRoutes.TOOLS_HUB) {
             ToolsHubScreen(
                 onOpenRoute = navigateSingleTop,
@@ -444,5 +470,20 @@ fun OrbitNavHost(
                 onBack = { navController.popBackStack() }
             )
         }
+    }
+
+    extensionState.pendingPrompt?.let { prompt ->
+        ExtensionPermissionDialog(
+            prompt = prompt,
+            onAllow = { container.extensionManager.resolvePermissionPrompt(prompt.requestId, allow = true) },
+            onDeny = { container.extensionManager.resolvePermissionPrompt(prompt.requestId, allow = false) }
+        )
+    }
+
+    extensionState.activePopup?.let { popup ->
+        ExtensionPopupSheet(
+            popupState = popup,
+            onDismiss = container.extensionManager::closePopup
+        )
     }
 }

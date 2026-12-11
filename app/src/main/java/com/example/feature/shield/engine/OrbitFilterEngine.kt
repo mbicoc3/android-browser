@@ -126,6 +126,20 @@ class OrbitFilterEngine(
         )
     }
 
+    fun exportCompanionShieldConfig(
+        enabled: Boolean,
+        maxDomains: Int = 15_000,
+        maxPaths: Int = 250
+    ): com.example.core.webengine.OrbitCompanionBridge.CompanionShieldConfig {
+        val current = snapshot
+        return com.example.core.webengine.OrbitCompanionBridge.CompanionShieldConfig(
+            enabled = enabled,
+            blockDomains = current.blockDomains.keys.take(maxDomains),
+            exceptionDomains = current.exceptionDomains.keys.take(maxDomains),
+            pathPatterns = current.blockPathRules.take(maxPaths).map { it.patternLower }
+        )
+    }
+
     override fun evaluateRequest(
         requestUrl: String,
         documentHost: String?,

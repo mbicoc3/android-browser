@@ -16,10 +16,10 @@ import com.example.core.registry.BrowserFeatureModule
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.browser.viewmodel.BrowserViewModel
-import com.example.feature.browser.webview.OrbitWebViewPool
-import com.example.feature.browser.webview.WebHitTestHelper
+import com.example.core.webengine.OrbitSessionPool
 import com.example.feature.downloads.model.PendingDownloadRequest
 import com.example.feature.downloads.ui.DownloadConfirmSheet
+import com.example.feature.extensions.model.InstalledExtensionUi
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
 import com.example.feature.passwords.crypto.VaultBiometricKeystoreHelper
 import com.example.feature.passwords.provider.ProtonPassIntegration
@@ -41,7 +41,7 @@ internal fun BrowserOverlaysHost(
     isStartPage: Boolean,
     preferences: BrowserPreferences,
     viewModel: BrowserViewModel,
-    webViewPool: OrbitWebViewPool,
+    sessionPool: OrbitSessionPool,
     snackbarHostState: SnackbarHostState,
     coroutineScope: CoroutineScope,
     showToolsSheet: Boolean,
@@ -84,7 +84,9 @@ internal fun BrowserOverlaysHost(
     passwordCoordinator: BrowserPasswordCoordinator,
     localVaultRepository: LocalVaultRepository,
     biometricHelper: VaultBiometricKeystoreHelper,
-    protonPassIntegration: ProtonPassIntegration
+    protonPassIntegration: ProtonPassIntegration,
+    activePopupExtensions: List<InstalledExtensionUi> = emptyList(),
+    onOpenExtensionPopup: (String) -> Unit = {}
 ) {
     var pendingWallpaperAdjust by remember { mutableStateOf<WallpaperAdjustInput?>(null) }
     val autofillPrompt by passwordCoordinator.autofillPrompt.collectAsStateWithLifecycle()
@@ -104,7 +106,9 @@ internal fun BrowserOverlaysHost(
             onDismiss = onDismissToolsSheet,
             onModuleClick = onModuleAction,
             siteUnblockMode = preferences.siteUnblockMode,
-            onToggleSiteUnblock = viewModel::toggleSiteUnblockQuick
+            onToggleSiteUnblock = viewModel::toggleSiteUnblockQuick,
+            activePopupExtensions = activePopupExtensions,
+            onOpenExtensionPopup = onOpenExtensionPopup
         )
     }
 
@@ -117,8 +121,18 @@ internal fun BrowserOverlaysHost(
                 viewModel.openUrlInNewTab(url, isIncognito, groupId = inheritedGroupId)
             },
             onSelectText = {
-                webViewPool.getIfPresent(target.tabId)?.let { webView ->
-                    WebHitTestHelper.selectTextAtPoint(webView, target.touchX, target.touchY)
+                val clip = target.linkText?.takeIf { it.isNotBlank() }
+                    ?: target.imageAlt?.takeIf { it.isNotBlank() }
+                    ?: target.primaryUrl
+                if (!clip.isNullOrBlank()) {
+                    copyTextToClipboard(context, "Selection", clip)
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(context.getString(R.string.msg_selection_copied))
+                    }
+                } else {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(context.getString(R.string.msg_no_selection))
+                    }
                 }
             },
             onSearchText = { query ->
@@ -262,7 +276,7 @@ internal fun BrowserOverlaysHost(
         }
         BrowserAutofillPromptSheet(
             request = prompt,
-            webViewProvider = { webViewPool.getIfPresent(prompt.tabId) },
+            sessionProvider = { sessionPool.getSessionIfPresent(prompt.tabId) },
             coordinator = passwordCoordinator,
             localVaultRepository = localVaultRepository,
             biometricHelper = biometricHelper,

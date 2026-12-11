@@ -2,37 +2,27 @@ package com.example.feature.browser.ui
 
 import android.content.Context
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -45,41 +35,32 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.example.R
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
 import com.example.core.datastore.SiteUnblockMode
 import com.example.core.navigation.BrowserRoutes
-import com.example.core.ui.components.OrbitGhostButton
-import com.example.core.ui.components.OrbitPrimaryButton
-import com.example.core.ui.components.OrbitSurfaceCard
-import com.example.core.ui.theme.OrbitEmerald
+import com.example.core.ui.theme.OrbitIncognitoPurple
 import com.example.core.ui.theme.OrbitSpacing
+import com.example.core.webengine.EngineChromeUiHandlers
+import com.example.core.webengine.EngineDownloadRequest
+import com.example.core.webengine.GeckoWebEngineSession
+import com.example.core.webengine.OrbitGeckoContainer
+import com.example.core.webengine.OrbitSessionPool
 import com.example.feature.browser.model.BlockedSiteHint
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.BrowserUiState
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.browser.viewmodel.BrowserViewModel
-import com.example.feature.browser.webview.OrbitPullRefreshWebView
 import com.example.feature.browser.webview.OrbitWebPullRefreshOverlay
-import com.example.feature.browser.webview.OrbitWebViewPool
 import com.example.feature.browser.webview.PullRefreshCallbacks
 import com.example.feature.browser.webview.WebChromeScrollCoordinator
-import com.example.feature.browser.webview.WebChromeUiHandlers
-import com.example.feature.browser.webview.WebDownloadRequest
-import kotlin.math.roundToInt
 
 /**
- * Hosts active WebView content together with [WebChromeScrollCoordinator] so:
- * - At `scrollY == 0`, the top header collapses/reveals 1:1 with the user's finger before scrolling
- * - Mid-page (`scrollY > 0`), top & bottom chrome slide purely in GPU layers over a stationary WebView
- * - WebView dimensions never change during scrolling, preventing Chromium relayouts and scroll jumps
+ * Hosts active GeckoView content together with [WebChromeScrollCoordinator] and [OrbitGeckoContainer]
+ * so top & bottom chrome slide cleanly over the page while preserving layout stability.
  */
 @Composable
 internal fun BrowserWebStage(
@@ -87,11 +68,12 @@ internal fun BrowserWebStage(
     activeTab: BrowserTabModel,
     preferences: BrowserPreferences,
     viewModel: BrowserViewModel,
-    webViewPool: OrbitWebViewPool,
-    webChromeUiHandlers: WebChromeUiHandlers,
+    sessionPool: OrbitSessionPool,
+    chromeUiHandlers: EngineChromeUiHandlers,
     pullRefreshCallbacks: PullRefreshCallbacks,
     canAllowHideBars: Boolean,
     showBars: Boolean,
+    isFullscreenVideo: Boolean,
     isImeVisible: Boolean,
     imeBottomPx: Int,
     isOmniboxFocused: Boolean,
@@ -108,7 +90,7 @@ internal fun BrowserWebStage(
     onScrollBarsVisibilityChanged: (Boolean) -> Unit,
     topChrome: @Composable () -> Unit,
     bottomChrome: @Composable () -> Unit,
-    onDownloadRequestDetailed: ((WebDownloadRequest) -> Unit)? = null
+    onDownloadRequestDetailed: ((EngineDownloadRequest) -> Unit)? = null
 ) {
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
@@ -116,6 +98,7 @@ internal fun BrowserWebStage(
     val defaultBottomBarPx = with(density) { 52.dp.roundToPx() }
     var pinnedTopBarHeightPx by remember { mutableIntStateOf(defaultTopBarPx) }
     var bottomChromeHeightPx by remember { mutableIntStateOf(defaultBottomBarPx) }
+    var geckoContainer by remember { mutableStateOf<OrbitGeckoContainer?>(null) }
 
     val scrollCoordinator = remember {
         WebChromeScrollCoordinator(
@@ -129,16 +112,15 @@ internal fun BrowserWebStage(
         isImeVisible ||
         findInPageVisible ||
         !canAllowHideBars
-    val dockBarsInLayout = pinBarsInLayout || scrollCoordinator.barsDockedInLayout
+    val dockBarsInLayout = !isFullscreenVideo && (pinBarsInLayout || scrollCoordinator.barsDockedInLayout)
     val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val navBottomPx = with(density) { navBottomDp.toPx() }
     val imeBottomDp = with(density) { imeBottomPx.toDp() }
     val pinnedTopDp = with(density) { pinnedTopBarHeightPx.toDp() }
     val dockedBottomDp = with(density) { bottomChromeHeightPx.toDp() }
-    val topInsetPx = if (dockBarsInLayout) pinnedTopBarHeightPx else 0
     val topInsetDp = if (dockBarsInLayout) pinnedTopDp else 0.dp
-    val bottomChromeInsetPx = if (dockBarsInLayout) bottomChromeHeightPx else navBottomPx.roundToInt()
     val bottomInsetDp = when {
+        isFullscreenVideo -> 0.dp
         isImeVisible -> imeBottomDp
         dockBarsInLayout -> dockedBottomDp
         else -> navBottomDp
@@ -146,37 +128,34 @@ internal fun BrowserWebStage(
 
     LaunchedEffect(activeTab.id) {
         scrollCoordinator.resetShown(animate = false)
-        (webViewPool.getIfPresent(activeTab.id) as? OrbitPullRefreshWebView)
-            ?.syncBarsHiddenState(false)
+        geckoContainer?.syncBarsHiddenState(false)
         onScrollBarsVisibilityChanged(true)
     }
 
     LaunchedEffect(activeTab.url) {
         scrollCoordinator.resetShown(animate = true)
-        (webViewPool.getIfPresent(activeTab.id) as? OrbitPullRefreshWebView)
-            ?.syncBarsHiddenState(false)
+        geckoContainer?.syncBarsHiddenState(false)
         onScrollBarsVisibilityChanged(true)
     }
 
     LaunchedEffect(pinBarsInLayout) {
-        if (pinBarsInLayout) {
+        if (pinBarsInLayout && !isFullscreenVideo) {
             scrollCoordinator.resetShown(animate = false)
-            (webViewPool.getIfPresent(activeTab.id) as? OrbitPullRefreshWebView)
-                ?.syncBarsHiddenState(false)
+            geckoContainer?.syncBarsHiddenState(false)
             onScrollBarsVisibilityChanged(true)
         }
     }
 
-    LaunchedEffect(showBars, pinBarsInLayout) {
-        if (!pinBarsInLayout) {
-            val pullWebView = webViewPool.getIfPresent(activeTab.id) as? OrbitPullRefreshWebView
+    LaunchedEffect(showBars, pinBarsInLayout, isFullscreenVideo) {
+        if (!pinBarsInLayout && !isFullscreenVideo) {
             if (scrollCoordinator.overlayBarsVisible != showBars ||
                 scrollCoordinator.barsDockedInLayout != showBars
             ) {
                 scrollCoordinator.setOverlayBarsVisible(showBars)
             }
-            if (pullWebView != null && pullWebView.isBarsCurrentlyHidden != !showBars) {
-                pullWebView.syncBarsHiddenState(!showBars)
+            val container = geckoContainer
+            if (container != null && container.isBarsCurrentlyHidden != !showBars) {
+                container.syncBarsHiddenState(!showBars)
             }
         }
     }
@@ -191,12 +170,14 @@ internal fun BrowserWebStage(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsTopHeight(WindowInsets.statusBars),
-            color = MaterialTheme.colorScheme.surface
-        ) {}
+        if (!isFullscreenVideo) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars),
+                color = MaterialTheme.colorScheme.surface
+            ) {}
+        }
 
         Box(
             modifier = Modifier
@@ -208,10 +189,7 @@ internal fun BrowserWebStage(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(
-                        top = topInsetDp,
-                        bottom = bottomInsetDp
-                    )
+                    .padding(top = topInsetDp, bottom = bottomInsetDp)
             ) {
                 BrowserWebViewport(
                     context = context,
@@ -219,15 +197,15 @@ internal fun BrowserWebStage(
                     isStartPage = false,
                     preferences = preferences,
                     viewModel = viewModel,
-                    webViewPool = webViewPool,
-                    webChromeUiHandlers = webChromeUiHandlers,
+                    sessionPool = sessionPool,
+                    chromeUiHandlers = chromeUiHandlers,
                     pullRefreshCallbacks = pullRefreshCallbacks,
-                    scrollCoordinator = if (pinBarsInLayout) null else scrollCoordinator,
-                    canAllowHideBars = canAllowHideBars,
-                    dockedTopInsetPx = topInsetPx,
-                    dockedBottomInsetPx = bottomChromeInsetPx,
+                    scrollCoordinator = if (pinBarsInLayout || isFullscreenVideo) null else scrollCoordinator,
+                    canAllowHideBars = canAllowHideBars && !isFullscreenVideo,
+                    isFullscreenVideo = isFullscreenVideo,
                     pullRefreshFraction = pullRefreshFraction,
                     isPullRefreshing = isPullRefreshing,
+                    onContainerReady = { geckoContainer = it },
                     onContextMenuRequested = onContextMenuRequested,
                     onDownloadRequested = onDownloadRequested,
                     onScrollBarsVisibilityChanged = onScrollBarsVisibilityChanged,
@@ -235,185 +213,110 @@ internal fun BrowserWebStage(
                 )
             }
 
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .onSizeChanged { size ->
-                        if (size.height > 0 && !isOmniboxFocused && !isQuickPanelOpen) {
-                            pinnedTopBarHeightPx = size.height
-                            scrollCoordinator.updateMeasuredSizes(
-                                topPx = size.height,
-                                bottomPx = bottomChromeHeightPx
-                            )
-                        }
-                    }
-                    .graphicsLayer {
-                        val topPx = scrollCoordinator.topHeaderHeightPx
-                        val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
-                        translationY = -topPx * (1f - shownRatio)
-                    }
-            ) {
-                topChrome()
-            }
-
-            BrowserPageProgressBar(
-                tabId = activeTab.id,
-                isLoading = activeTab.isLoading,
-                progress = activeTab.progress,
-                accentColor = if (activeTab.isIncognito) {
-                    com.example.core.ui.theme.OrbitIncognitoPurple
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .graphicsLayer {
-                        val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
-                        translationY = (pinnedTopBarHeightPx * shownRatio - size.height).coerceAtLeast(0f)
-                        alpha = 1f
-                    }
-            )
-
-            if (!isImeVisible) {
+            if (!isFullscreenVideo) {
                 Column(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
+                        .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .onSizeChanged { size ->
-                            if (size.height > 0) {
-                                bottomChromeHeightPx = size.height
+                            if (size.height > 0 && !isOmniboxFocused && !isQuickPanelOpen) {
+                                pinnedTopBarHeightPx = size.height
                                 scrollCoordinator.updateMeasuredSizes(
-                                    topPx = 0,
-                                    bottomPx = size.height
+                                    topPx = size.height,
+                                    bottomPx = bottomChromeHeightPx
                                 )
                             }
                         }
                         .graphicsLayer {
-                            val bottomPx = scrollCoordinator.bottomChromeHeightPx
+                            val topPx = scrollCoordinator.topHeaderHeightPx
                             val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
-                            translationY = bottomPx * (1f - shownRatio)
+                            translationY = -topPx * (1f - shownRatio)
                         }
                 ) {
-                    bottomChrome()
+                    topChrome()
                 }
-            }
 
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = (if (isImeVisible) imeBottomDp else navBottomDp) + 8.dp)
-                    .graphicsLayer {
-                        translationY = if (isImeVisible) {
-                            0f
-                        } else {
+                BrowserPageProgressBar(
+                    tabId = activeTab.id,
+                    isLoading = activeTab.isLoading,
+                    progress = activeTab.progress,
+                    accentColor = if (activeTab.isIncognito) {
+                        OrbitIncognitoPurple
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .graphicsLayer {
                             val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
-                            val barExtraPx = (scrollCoordinator.bottomChromeHeightPx - navBottomPx)
-                                .coerceAtLeast(0f)
-                            -barExtraPx * shownRatio
+                            translationY = (pinnedTopBarHeightPx * shownRatio - size.height).coerceAtLeast(0f)
                         }
-                    }
-            )
+                )
 
-            if (blockedSiteHint != null) {
-                BlockedSiteRecoveryBanner(
-                    hint = blockedSiteHint,
-                    isFullUnblockActive = preferences.siteUnblockMode == SiteUnblockMode.DOH_AND_DPI,
-                    onRetryWithUnblock = onEnableUnblockAndRetry,
-                    onDismiss = onDismissBlockedSiteHint,
+                if (!isImeVisible) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .onSizeChanged { size ->
+                                if (size.height > 0) {
+                                    bottomChromeHeightPx = size.height
+                                    scrollCoordinator.updateMeasuredSizes(
+                                        topPx = 0,
+                                        bottomPx = size.height
+                                    )
+                                }
+                            }
+                            .graphicsLayer {
+                                val bottomPx = scrollCoordinator.bottomChromeHeightPx
+                                val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
+                                translationY = bottomPx * (1f - shownRatio)
+                            }
+                    ) {
+                        bottomChrome()
+                    }
+                }
+
+                SnackbarHost(
+                    hostState = snackbarHostState,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(
-                            start = OrbitSpacing.md,
-                            end = OrbitSpacing.md,
-                            bottom = (if (isImeVisible) imeBottomDp else navBottomDp) + 12.dp
-                        )
+                        .padding(bottom = (if (isImeVisible) imeBottomDp else navBottomDp) + 8.dp)
                         .graphicsLayer {
                             translationY = if (isImeVisible) {
                                 0f
                             } else {
                                 val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
-                                val barExtraPx = (scrollCoordinator.bottomChromeHeightPx - navBottomPx)
-                                    .coerceAtLeast(0f)
+                                val barExtraPx = (scrollCoordinator.bottomChromeHeightPx - navBottomPx).coerceAtLeast(0f)
                                 -barExtraPx * shownRatio
                             }
                         }
                 )
-            }
-        }
-    }
-}
 
-@Composable
-internal fun BlockedSiteRecoveryBanner(
-    hint: BlockedSiteHint,
-    isFullUnblockActive: Boolean,
-    onRetryWithUnblock: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val hostLabel = remember(hint.url) {
-        UrlUtils.extractHost(hint.url).ifBlank { hint.url }
-    }
-    OrbitSurfaceCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("blocked_site_recovery_banner")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(OrbitSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OrbitSpacing.xs)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Public,
-                    contentDescription = null,
-                    tint = OrbitEmerald,
-                    modifier = Modifier.size(20.dp)
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.unblock_banner_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = stringResource(R.string.unblock_banner_subtitle, hostLabel),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                if (blockedSiteHint != null) {
+                    BlockedSiteRecoveryBanner(
+                        hint = blockedSiteHint,
+                        isFullUnblockActive = preferences.siteUnblockMode == SiteUnblockMode.DOH_AND_DPI,
+                        onRetryWithUnblock = onEnableUnblockAndRetry,
+                        onDismiss = onDismissBlockedSiteHint,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = OrbitSpacing.md,
+                                end = OrbitSpacing.md,
+                                bottom = (if (isImeVisible) imeBottomDp else navBottomDp) + 12.dp
+                            )
+                            .graphicsLayer {
+                                translationY = if (isImeVisible) {
+                                    0f
+                                } else {
+                                    val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
+                                    val barExtraPx = (scrollCoordinator.bottomChromeHeightPx - navBottomPx).coerceAtLeast(0f)
+                                    -barExtraPx * shownRatio
+                                }
+                            }
                     )
                 }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OrbitGhostButton(
-                    text = stringResource(R.string.action_close),
-                    onClick = onDismiss,
-                    modifier = Modifier.testTag("blocked_site_dismiss_button")
-                )
-                Spacer(modifier = Modifier.width(OrbitSpacing.xs))
-                OrbitPrimaryButton(
-                    text = if (isFullUnblockActive) {
-                        stringResource(R.string.unblock_banner_action_rotate)
-                    } else {
-                        stringResource(R.string.unblock_banner_action_enable)
-                    },
-                    icon = Icons.Rounded.Refresh,
-                    onClick = onRetryWithUnblock,
-                    modifier = Modifier.testTag("blocked_site_unblock_retry_button")
-                )
             }
         }
     }
@@ -426,19 +329,19 @@ internal fun BrowserWebViewport(
     isStartPage: Boolean,
     preferences: BrowserPreferences,
     viewModel: BrowserViewModel,
-    webViewPool: OrbitWebViewPool,
-    webChromeUiHandlers: WebChromeUiHandlers,
+    sessionPool: OrbitSessionPool,
+    chromeUiHandlers: EngineChromeUiHandlers,
     pullRefreshCallbacks: PullRefreshCallbacks,
     scrollCoordinator: WebChromeScrollCoordinator? = null,
     canAllowHideBars: Boolean,
-    dockedTopInsetPx: Int = 0,
-    dockedBottomInsetPx: Int = 0,
+    isFullscreenVideo: Boolean = false,
     pullRefreshFraction: Float,
     isPullRefreshing: Boolean,
+    onContainerReady: (OrbitGeckoContainer) -> Unit = {},
     onContextMenuRequested: (WebContextMenuTarget) -> Unit,
     onDownloadRequested: (String, String?, String?) -> Unit,
     onScrollBarsVisibilityChanged: (Boolean) -> Unit,
-    onDownloadRequestDetailed: ((WebDownloadRequest) -> Unit)? = null
+    onDownloadRequestDetailed: ((EngineDownloadRequest) -> Unit)? = null
 ) {
     val latestContextMenu = rememberUpdatedState(onContextMenuRequested)
     val latestDownload = rememberUpdatedState(onDownloadRequested)
@@ -447,78 +350,75 @@ internal fun BrowserWebViewport(
     val stableContextMenu = remember { { target: WebContextMenuTarget -> latestContextMenu.value(target) } }
     val stableDownload = remember { { url: String, disp: String?, mime: String? -> latestDownload.value(url, disp, mime) } }
     val stableDetailedDownload = remember {
-        { req: WebDownloadRequest ->
+        { req: EngineDownloadRequest ->
             val handler = latestDetailedDownload.value
-            if (handler != null) {
-                handler(req)
-            } else {
-                latestDownload.value(req.url, req.contentDisposition, req.mimeType)
-            }
+            if (handler != null) handler(req) else latestDownload.value(req.url, req.contentDisposition, req.mimeType)
         }
     }
     val stableScrollBars = remember { { visible: Boolean -> latestScrollBars.value(visible) } }
+    var containerRef by remember { mutableStateOf<OrbitGeckoContainer?>(null) }
 
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { ctx ->
-            FrameLayout(ctx).apply {
+            OrbitGeckoContainer(ctx).apply {
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
+                containerRef = this
+                onContainerReady(this)
             }
         },
         update = { container ->
+            containerRef = container
+            onContainerReady(container)
             val restoreSavedState = !viewModel.consumeDiscardSavedState(activeTab.id)
-            val webView = webViewPool.getOrCreate(
+            val session = sessionPool.getOrCreate(
                 context = context,
                 tab = activeTab,
                 preferences = preferences,
                 callbacks = viewModel,
                 onContextMenuRequested = stableContextMenu,
                 onDownloadRequested = stableDownload,
-                webChromeUiHandlers = webChromeUiHandlers,
+                chromeUiHandlers = chromeUiHandlers,
                 restoreSavedState = restoreSavedState,
-                onDownloadRequestDetailed = stableDetailedDownload
-            )
-            (webView as? OrbitPullRefreshWebView)?.let { pullWebView ->
-                pullWebView.pullRefreshEnabled = !isStartPage
-                pullWebView.pullRefreshCallbacks = pullRefreshCallbacks
-                pullWebView.chromeScrollCoordinator = scrollCoordinator
-                pullWebView.scrollToHideEnabled = canAllowHideBars
-                pullWebView.onScrollBarsVisibilityChanged = stableScrollBars
-                pullWebView.updateDockedInsetsPx(
-                    nextTopPx = dockedTopInsetPx,
-                    nextBottomPx = dockedBottomInsetPx
-                )
-            }
-            if (webView.parent !== container) {
-                (webView.parent as? ViewGroup)?.removeView(webView)
-                container.removeAllViews()
-                container.addView(
-                    webView,
-                    FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                )
-            }
-            val pendingUrl = viewModel.consumePendingLoad(activeTab.id)
-            val justRestored = webViewPool.consumeJustRestoredFlag(activeTab.id)
-            if (pendingUrl != null && !UrlUtils.isStartPage(pendingUrl)) {
-                webView.loadUrl(pendingUrl)
-            } else if (!justRestored && webView.url.isNullOrBlank() && !UrlUtils.isStartPage(activeTab.url)) {
-                val hasBackForwardHistory = runCatching { webView.copyBackForwardList().size > 0 }.getOrDefault(false)
-                if (!hasBackForwardHistory) {
-                    webView.loadUrl(activeTab.url)
+                onDownloadRequestDetailed = stableDetailedDownload,
+                onScrollPositionChanged = { tabId, scrollY ->
+                    if (tabId == activeTab.id) {
+                        containerRef?.onGeckoScrollChanged(scrollY)
+                    }
                 }
+            )
+            container.pullRefreshEnabled = !isStartPage && !isFullscreenVideo
+            container.pullRefreshCallbacks = pullRefreshCallbacks
+            container.chromeScrollCoordinator = scrollCoordinator
+            container.scrollToHideEnabled = canAllowHideBars && !isFullscreenVideo
+            container.onScrollBarsVisibilityChanged = stableScrollBars
+            container.currentScrollYProvider = {
+                (session as? GeckoWebEngineSession)?.lastKnownScrollY ?: 0
+            }
+            container.bindSession(session)
+
+            val pendingUrl = viewModel.consumePendingLoad(activeTab.id)
+            val justRestored = sessionPool.consumeJustRestoredFlag(activeTab.id)
+            if (pendingUrl != null && !UrlUtils.isStartPage(pendingUrl)) {
+                session.loadUrl(pendingUrl)
+            } else if (!justRestored &&
+                session.currentUrl.isNullOrBlank() &&
+                !session.canGoBack &&
+                !UrlUtils.isStartPage(activeTab.url)
+            ) {
+                session.loadUrl(activeTab.url)
             }
         }
     )
-    OrbitWebPullRefreshOverlay(
-        pullFraction = pullRefreshFraction,
-        isRefreshing = isPullRefreshing
-    )
+    if (!isFullscreenVideo) {
+        OrbitWebPullRefreshOverlay(
+            pullFraction = pullRefreshFraction,
+            isRefreshing = isPullRefreshing
+        )
+    }
 }
 
 @Composable

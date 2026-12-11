@@ -105,7 +105,9 @@ internal object MobileWebCompatHelper {
             scheme == "data" || scheme == "blob" || scheme == "file"
         ) {
             if (keepInBrowser && (scheme == "http" || scheme == "https")) {
-                val targetHost = WebViewRequestHelper.extractHostLower(trimmed)
+                val targetHost = com.example.core.common.UrlUtils.extractHost(trimmed)
+                    .lowercase()
+                    .takeIf { it.isNotBlank() }
                 if (isForcedStoreUrl(trimmed, targetHost) &&
                     targetHost != currentDocHost &&
                     (isRedirect || isKnownAppNagHost(currentDocHost))
@@ -147,10 +149,14 @@ internal object MobileWebCompatHelper {
         return MobileNavigationAction.AllowExternalIntent
     }
 
-    fun buildMobileCompatScript(host: String?): String {
+    fun buildMobileCompatCss(host: String?): String {
         val normalizedHost = host?.lowercase().orEmpty()
         val extraCss = siteSpecificAppNagCss(normalizedHost)
-        val totalCss = BASE_APP_NAG_CSS + if (extraCss.isNotEmpty()) " $extraCss" else ""
+        return BASE_APP_NAG_CSS + if (extraCss.isNotEmpty()) " $extraCss" else ""
+    }
+
+    fun buildMobileCompatScript(host: String?): String {
+        val totalCss = buildMobileCompatCss(host)
         val escapedCss = escapeJsSingleQuoted(totalCss)
 
         return """

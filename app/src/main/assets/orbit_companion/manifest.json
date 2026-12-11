@@ -1,0 +1,31 @@
+{
+  "manifest_version": 2,
+  "name": "Orbit Companion Bridge",
+  "version": "1.0.0",
+  "description": "Internal Orbit Browser companion extension for autofill, cosmetic filtering, site data, media inspection, and downloads.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "companion@orbitbrowser.internal"
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons",
+    "<all_urls>",
+    "webRequest",
+    "webRequestBlocking",
+    "tabs"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ]
+}

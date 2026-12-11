@@ -122,6 +122,18 @@ fun DnsPrivacySection(
 
                 val statusLine = when {
                     !selectedUnblockMode.isEnabled -> stringResource(R.string.unblock_status_off)
+                    siteUnblockStatus.isGeckoProxyActive &&
+                        siteUnblockStatus.localPort > 0 &&
+                        siteUnblockStatus.bypassedRequestsCount > 0L -> stringResource(
+                        R.string.unblock_status_gecko_proxy_bypassed,
+                        siteUnblockStatus.localPort,
+                        siteUnblockStatus.bypassedRequestsCount,
+                        siteUnblockStatus.lastBypassedHost.orEmpty().ifBlank { "ready" }
+                    )
+                    siteUnblockStatus.isGeckoProxyActive && siteUnblockStatus.localPort > 0 -> stringResource(
+                        R.string.unblock_status_gecko_proxy_ready,
+                        siteUnblockStatus.localPort
+                    )
                     siteUnblockStatus.bypassedRequestsCount > 0L -> stringResource(
                         R.string.unblock_status_bypassed,
                         siteUnblockStatus.bypassedRequestsCount,
@@ -244,7 +256,7 @@ fun DnsPrivacySection(
                         )
                         Column {
                             Text(
-                                text = "Phone Private DNS (WebView)",
+                                text = "Phone Private DNS (System DoT)",
                                 style = MaterialTheme.typography.titleMedium
                             )
                             val statusText = when (privateDnsStatus.mode) {

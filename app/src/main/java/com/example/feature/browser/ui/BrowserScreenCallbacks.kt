@@ -1,7 +1,6 @@
 package com.example.feature.browser.ui
 
 import android.content.Context
-import android.webkit.WebView
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -18,10 +17,12 @@ import com.example.core.database.entity.OfflinePageEntity
 import com.example.core.navigation.BrowserRoutes
 import com.example.core.registry.BrowserFeatureModule
 import com.example.core.registry.BrowserToolRegistry
+import com.example.core.webengine.OrbitSessionPool
+import com.example.core.webengine.WebEngineSession
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.OmniboxCommandAction
+import com.example.feature.browser.model.WebCommand
 import com.example.feature.browser.viewmodel.BrowserViewModel
-import com.example.feature.browser.webview.OrbitWebViewPool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -189,11 +190,11 @@ internal fun rememberBrowserPageMenuCallbacks(
     activeTab: BrowserTabModel?,
     isStartPage: Boolean,
     lastShareComponent: String,
-    webViewPool: OrbitWebViewPool,
+    sessionPool: OrbitSessionPool,
     snackbarHostState: SnackbarHostState,
     coroutineScope: CoroutineScope,
     viewModel: BrowserViewModel,
-    onSaveOfflinePage: suspend (webView: WebView, title: String, url: String) -> Result<OfflinePageEntity>,
+    onSaveOfflinePage: suspend (session: WebEngineSession, title: String, url: String) -> Result<OfflinePageEntity>,
     onCollectImage: (title: String, imageUrl: String, sourcePageUrl: String) -> Unit = { _, _, _ -> },
     onScrapeImages: (String) -> Unit = {},
     onNavigateToRoute: (String) -> Unit,
@@ -255,10 +256,10 @@ internal fun rememberBrowserPageMenuCallbacks(
         onFindInPage = { viewModel.toggleFindInPage(true) },
         onSaveOffline = {
             val tab = activeTab ?: return@BrowserPageMenuCallbacks
-            val webView = webViewPool.getIfPresent(tab.id) ?: return@BrowserPageMenuCallbacks
+            val session = sessionPool.getSessionIfPresent(tab.id) ?: return@BrowserPageMenuCallbacks
             coroutineScope.launch {
                 snackbarHostState.showSnackbar(context.getString(R.string.msg_saving_offline))
-                onSaveOfflinePage(webView, tab.title, tab.url)
+                onSaveOfflinePage(session, tab.title, tab.url)
                     .onSuccess {
                         snackbarHostState.showSnackbar(context.getString(R.string.msg_saved_offline))
                     }
@@ -271,7 +272,8 @@ internal fun rememberBrowserPageMenuCallbacks(
             val activeOrigin = UrlUtils.extractOrigin(activeTab?.url)
             onNavigateToRoute(BrowserRoutes.siteDataRoute(activeOrigin))
         },
-        onOpenSandboxPicker = onOpenSandboxPicker
+        onOpenSandboxPicker = onOpenSandboxPicker,
+        onOpenExtensions = { onNavigateToRoute(BrowserRoutes.EXTENSIONS) }
     )
 }
 
@@ -280,7 +282,7 @@ internal fun BrowserPreviewSyncEffects(
     activeTab: BrowserTabModel?,
     isStartPage: Boolean,
     tabPreviewEnabled: Boolean,
-    webViewPool: OrbitWebViewPool,
+    sessionPool: OrbitSessionPool,
     onCaptureNow: () -> Unit
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -306,18 +308,53 @@ internal fun BrowserPreviewSyncEffects(
     ) {
         val tab = activeTab ?: return@LaunchedEffect
         if (isStartPage) {
-            webViewPool.previewStore.remove(tab.id)
+            sessionPool.previewStore.remove(tab.id)
         } else {
-            webViewPool.previewStore.invalidateIfUrlChanged(tab.id, tab.url)
+            sessionPool.previewStore.invalidateIfUrlChanged(tab.id, tab.url)
             if (tabPreviewEnabled && !tab.isLoading) {
                 delay(220)
-                webViewPool.capturePreviewIfEnabled(
+                sessionPool.capturePreviewIfEnabled(
                     tabId = tab.id,
                     enabled = true,
                     force = false,
                     minIntervalMs = 450L,
                     expectedUrl = tab.url
                 )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BrowserWebCommandsEffect(
+    viewModel: BrowserViewModel,
+    sessionPool: OrbitSessionPool
+) {
+    LaunchedEffect(viewModel, sessionPool) {
+        viewModel.webCommands.collect { command ->
+            when (command) {
+                is WebCommand.LoadUrl -> {
+                    sessionPool.getSessionIfPresent(command.tabId)?.let { session ->
+                        viewModel.clearPendingLoad(command.tabId, command.url)
+                        session.loadUrl(command.url)
+                    }
+                }
+                is WebCommand.Reload -> sessionPool.getSessionIfPresent(command.tabId)?.reload()
+                is WebCommand.StopLoading -> sessionPool.getSessionIfPresent(command.tabId)?.stopLoading()
+                is WebCommand.GoBack -> {
+                    val session = sessionPool.getSessionIfPresent(command.tabId)
+                    if (session != null && session.canGoBack) {
+                        session.goBack()
+                    } else {
+                        viewModel.handleWebViewCannotGoBack(command.tabId)
+                    }
+                }
+                is WebCommand.GoForward -> sessionPool.getSessionIfPresent(command.tabId)?.goForward()
+                is WebCommand.FindAll -> sessionPool.getSessionIfPresent(command.tabId)?.findAllAsync(command.query)
+                is WebCommand.FindNext -> sessionPool.getSessionIfPresent(command.tabId)?.findNext(command.forward)
+                is WebCommand.ClearMatches -> sessionPool.getSessionIfPresent(command.tabId)?.clearMatches()
+                is WebCommand.HibernateTab -> Unit // Handled globally in MainActivity
+                is WebCommand.DestroyTab -> sessionPool.destroyTab(command.tabId)
             }
         }
     }

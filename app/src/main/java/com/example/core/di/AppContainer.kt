@@ -15,13 +15,15 @@ import com.example.core.worker.MaintenanceWorker
 import com.example.feature.bookmarks.repository.BookmarkRepository
 import com.example.feature.bookmarks.viewmodel.BookmarksViewModel
 import com.example.feature.browser.repository.BrowserRepository
+import com.example.core.webengine.OrbitSessionPool
 import com.example.feature.browser.viewmodel.BrowserViewModel
-import com.example.feature.browser.webview.OrbitWebViewPool
 import com.example.feature.collections.repository.ImageCollectionRepository
 import com.example.feature.collections.scraper.DeepImageScraper
 import com.example.feature.collections.viewmodel.ImageCollectionsViewModel
 import com.example.feature.downloads.repository.DownloadRepository
 import com.example.feature.downloads.viewmodel.DownloadsViewModel
+import com.example.feature.extensions.engine.GeckoExtensionManager
+import com.example.feature.extensions.viewmodel.ExtensionsViewModel
 import com.example.feature.history.repository.HistoryRepository
 import com.example.feature.history.viewmodel.HistoryViewModel
 import com.example.feature.offline.repository.OfflinePagesRepository
@@ -40,7 +42,7 @@ import com.example.feature.shield.repository.ShieldRepository
 import com.example.feature.shield.viewmodel.ShieldViewModel
 import com.example.feature.snapshots.repository.SessionSnapshotRepository
 import com.example.feature.snapshots.viewmodel.SessionSnapshotsViewModel
-import com.example.feature.sitedata.engine.WebViewSiteDataExecutor
+import com.example.feature.sitedata.engine.GeckoSiteDataExecutor
 import com.example.feature.sitedata.repository.SiteDataRepository
 import com.example.feature.sitedata.viewmodel.SiteDataViewModel
 import com.example.feature.vault.repository.VaultRepository
@@ -141,8 +143,8 @@ class AppContainer(context: Context) {
             coordinator = credentialCoordinator
         )
     }
-    val siteDataExecutor: WebViewSiteDataExecutor by lazy {
-        WebViewSiteDataExecutor()
+    val siteDataExecutor: GeckoSiteDataExecutor by lazy {
+        GeckoSiteDataExecutor()
     }
     val siteDataRepository: SiteDataRepository by lazy {
         SiteDataRepository(
@@ -193,6 +195,10 @@ class AppContainer(context: Context) {
 
     val siteUnblockManager: com.example.core.network.OrbitSiteUnblockManager
         get() = NetworkClientFactory.siteUnblockManager
+
+    val extensionManager: GeckoExtensionManager by lazy {
+        GeckoExtensionManager(appContext)
+    }
 
     fun browserViewModelFactory(): ViewModelProvider.Factory = factory {
         BrowserViewModel(browserRepository, sandboxRepository, siteUnblockManager)
@@ -254,14 +260,18 @@ class AppContainer(context: Context) {
     }
 
     fun siteDataViewModelFactory(
-        webViewPool: OrbitWebViewPool,
+        sessionPool: OrbitSessionPool,
         initialOrigin: String?
     ): ViewModelProvider.Factory = factory {
         SiteDataViewModel(
             repository = siteDataRepository,
-            webViewPool = webViewPool,
+            sessionPool = sessionPool,
             initialOrigin = initialOrigin
         )
+    }
+
+    fun extensionsViewModelFactory(): ViewModelProvider.Factory = factory {
+        ExtensionsViewModel(extensionManager)
     }
 
     private inline fun <reified VM : ViewModel> factory(

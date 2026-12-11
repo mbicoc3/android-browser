@@ -126,7 +126,7 @@ fun StorageTelemetryCard(
                 horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
             ) {
                 MetricPillTile(
-                    label = "Total WebView",
+                    label = "Total Engine",
                     value = FormatUtils.formatByteSize(metrics.totalWebViewDirBytes),
                     modifier = Modifier.weight(1f)
                 )

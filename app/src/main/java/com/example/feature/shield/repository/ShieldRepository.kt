@@ -99,6 +99,9 @@ class ShieldRepository(
 
     suspend fun setTrackerShieldEnabled(enabled: Boolean) {
         preferencesDataStore.setBlockTrackers(enabled)
+        com.example.core.webengine.OrbitCompanionBridge.updateShieldConfig(
+            filterEngine.exportCompanionShieldConfig(enabled = enabled)
+        )
     }
 
     suspend fun setCosmeticFilteringEnabled(enabled: Boolean) {
@@ -348,6 +351,10 @@ class ShieldRepository(
             }
             if (!anyCached) {
                 _engineStats.value = filterEngine.getStats()
+                val trackerEnabled = preferencesDataStore.preferencesFlow.first().blockTrackers
+                com.example.core.webengine.OrbitCompanionBridge.updateShieldConfig(
+                    filterEngine.exportCompanionShieldConfig(enabled = trackerEnabled)
+                )
                 return
             }
         }
@@ -367,6 +374,10 @@ class ShieldRepository(
             preferNativeEngine = preferNative
         )
         _engineStats.value = filterEngine.getStats()
+        val trackerEnabled = preferencesDataStore.preferencesFlow.first().blockTrackers
+        com.example.core.webengine.OrbitCompanionBridge.updateShieldConfig(
+            filterEngine.exportCompanionShieldConfig(enabled = trackerEnabled)
+        )
     }
 
     companion object {

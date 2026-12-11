@@ -116,7 +116,7 @@ fun MemorySaverSettingsSection(
                 }
 
                 Text(
-                    text = "Live WebViews: ${memoryStats.liveWebViewCount} · " +
+                    text = "Live sessions: ${memoryStats.liveWebViewCount} · " +
                         "Frozen states: ${memoryStats.savedStateCount} (${memoryStats.savedStateApproxKb} KB) · " +
                         "Previews: ${memoryStats.previewCacheKb} KB",
                     style = MaterialTheme.typography.bodySmall,

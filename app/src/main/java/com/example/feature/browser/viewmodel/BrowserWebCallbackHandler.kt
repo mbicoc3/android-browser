@@ -8,8 +8,8 @@ import com.example.feature.browser.model.BrowserUiState
 import com.example.feature.browser.model.DirectImageInfo
 import com.example.feature.browser.model.WebCommand
 import com.example.feature.browser.repository.BrowserRepository
-import com.example.feature.browser.webview.WebDownloadRequest
-import com.example.feature.browser.webview.WebViewCallbacks
+import com.example.core.webengine.EngineDownloadRequest
+import com.example.core.webengine.EngineSessionCallbacks
 import com.example.feature.downloads.engine.DownloadUriHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Owns WebView callback events and syncs tab/progress/history/favicon state into [BrowserUiState].
+ * Owns browser engine callback events and syncs tab/progress/history/favicon state into [BrowserUiState].
  */
 internal class BrowserWebCallbackHandler(
     private val scope: CoroutineScope,
@@ -26,7 +26,7 @@ internal class BrowserWebCallbackHandler(
     private val repository: BrowserRepository,
     private val persistTabById: (String) -> Unit,
     private val onEmitWebCommand: (WebCommand) -> Unit = {}
-) : WebViewCallbacks {
+) : EngineSessionCallbacks {
 
     private val lastRecordedHistoryUrlByTab = ConcurrentHashMap<String, String>()
 
@@ -191,7 +191,7 @@ internal class BrowserWebCallbackHandler(
 
     override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) {
         onDownloadRequested(
-            WebDownloadRequest(
+            EngineDownloadRequest(
                 url = url,
                 contentDisposition = contentDisposition,
                 mimeType = mimeType,
@@ -200,7 +200,7 @@ internal class BrowserWebCallbackHandler(
         )
     }
 
-    override fun onDownloadRequested(request: WebDownloadRequest) {
+    override fun onDownloadRequested(request: EngineDownloadRequest) {
         val guessedName = DownloadUriHelper.safeGuessFileName(
             url = request.url,
             contentDisposition = request.contentDisposition,

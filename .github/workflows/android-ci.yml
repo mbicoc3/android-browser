@@ -89,7 +89,7 @@ jobs:
             gradle :app:lintDebug --no-daemon
           fi
 
-      - name: Build Debug APK
+      - name: Build Debug APKs
         run: |
           if [ -x ./gradlew ]; then
             ./gradlew :app:assembleDebug --no-daemon
@@ -97,10 +97,14 @@ jobs:
             gradle :app:assembleDebug --no-daemon
           fi
           mkdir -p dist-apks
-          DEBUG_APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-          cp "$DEBUG_APK" "dist-apks/orbit-browser-v${VERSION_NAME}-debug.apk"
+          for apk in $(find app/build/outputs/apk/debug -name "*.apk"); do
+            base=$(basename "$apk" .apk)
+            abi=$(echo "$base" | sed -E 's/^app-?(.*)-debug$/\1/')
+            if [ -z "$abi" ] || [ "$abi" = "$base" ]; then abi="universal"; fi
+            cp "$apk" "dist-apks/orbit-browser-v${VERSION_NAME}-${abi}-debug.apk"
+          done
 
-      - name: Build Signed Universal Release APK
+      - name: Build Signed ABI-Split Release APKs
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -114,12 +118,16 @@ jobs:
             else
               gradle :app:assembleRelease --no-daemon
             fi
-            RELEASE_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-            cp "$RELEASE_APK" "dist-apks/orbit-browser-v${VERSION_NAME}-universal-release.apk"
+            for apk in $(find app/build/outputs/apk/release -name "*.apk"); do
+              base=$(basename "$apk" .apk)
+              abi=$(echo "$base" | sed -E 's/^app-?(.*)-release$/\1/')
+              if [ -z "$abi" ] || [ "$abi" = "$base" ]; then abi="universal"; fi
+              cp "$apk" "dist-apks/orbit-browser-v${VERSION_NAME}-${abi}-release.apk"
+            done
           else
             echo "::warning::Release signing secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not configured; skipping signed release APK."
             if [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF}" = "refs/heads/main" ]; then
-              echo "::error::Cannot publish production universal release APK without KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD secrets."
+              echo "::error::Cannot publish production release APKs without KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD secrets."
               exit 1
             fi
           fi
