@@ -90,35 +90,30 @@ internal class BrowserWebCallbackHandler(
 
     override fun onPageStarted(tabId: String, url: String) {
         val matchedTab = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
-        if (UrlUtils.isStartPage(matchedTab.url)) return
-        val isRealWebPage = !UrlUtils.isStartPage(url)
+        if (UrlUtils.isStartPage(matchedTab.url) || UrlUtils.isStartPage(url)) return
         uiState.update { state ->
             state.copy(
-                blockedSiteHint = if (isRealWebPage && state.blockedSiteHint?.tabId == tabId) null else state.blockedSiteHint,
+                blockedSiteHint = if (state.blockedSiteHint?.tabId == tabId) null else state.blockedSiteHint,
                 omniboxText = if (state.activeTabId == tabId && !state.isOmniboxFocused) {
-                    if (isRealWebPage) url else ""
+                    url
                 } else state.omniboxText,
                 tabs = state.tabs.map { tab ->
                     if (tab.id == tabId && !UrlUtils.isStartPage(tab.url)) {
-                        val sameRestoredPage = isRealWebPage && tab.url == url
-                        val nextProgress = when {
-                            !isRealWebPage -> 0
-                            tab.url != url || !tab.isLoading -> 8
-                            else -> tab.progress.coerceAtLeast(8)
-                        }
+                        val sameRestoredPage = tab.url == url
+                        val nextProgress = if (tab.url != url || !tab.isLoading) 8 else tab.progress.coerceAtLeast(8)
                         tab.copy(
                             url = url,
-                            isLoading = isRealWebPage,
+                            isLoading = true,
                             progress = nextProgress,
                             blockedTrackersCount = 0,
                             directImage = null,
-                            backToWebUrl = if (isRealWebPage) null else tab.backToWebUrl,
-                            backToWebTitle = if (isRealWebPage) null else tab.backToWebTitle,
-                            backToWebCanGoBack = if (isRealWebPage) false else tab.backToWebCanGoBack,
-                            backToWebCanGoForward = if (isRealWebPage) false else tab.backToWebCanGoForward,
-                            forwardToWebUrl = if (isRealWebPage) null else tab.forwardToWebUrl,
-                            forwardToWebTitle = if (isRealWebPage) null else tab.forwardToWebTitle,
-                            forwardToWebCanGoForward = if (isRealWebPage) false else tab.forwardToWebCanGoForward,
+                            backToWebUrl = null,
+                            backToWebTitle = null,
+                            backToWebCanGoBack = false,
+                            backToWebCanGoForward = false,
+                            forwardToWebUrl = null,
+                            forwardToWebTitle = null,
+                            forwardToWebCanGoForward = false,
                             forwardToStartPage = if (sameRestoredPage) tab.forwardToStartPage else false,
                             isSleeping = false,
                             lastActiveAt = System.currentTimeMillis()
@@ -138,17 +133,22 @@ internal class BrowserWebCallbackHandler(
     ) {
         val matchedTab = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
         if (UrlUtils.isStartPage(matchedTab.url)) return
+        val isRealWebPage = !UrlUtils.isStartPage(url)
+        val effectiveUrl = if (isRealWebPage) url else matchedTab.url
+        val effectiveTitle = title.takeIf { it.isNotBlank() && !UrlUtils.isStartPage(it) }
+            ?: matchedTab.title.takeIf { it.isNotBlank() }
+            ?: UrlUtils.extractHost(effectiveUrl)
         uiState.update { state ->
             state.copy(
                 omniboxText = if (state.activeTabId == tabId && !state.isOmniboxFocused) {
-                    if (UrlUtils.isStartPage(url)) "" else url
+                    effectiveUrl
                 } else state.omniboxText,
                 tabs = state.tabs.map { tab ->
                     if (tab.id == tabId && !UrlUtils.isStartPage(tab.url)) {
-                        val keepForwardToStart = tab.forwardToStartPage && tab.url == url
+                        val keepForwardToStart = tab.forwardToStartPage && tab.url == effectiveUrl
                         tab.copy(
-                            url = url,
-                            title = title,
+                            url = effectiveUrl,
+                            title = effectiveTitle,
                             isLoading = false,
                             progress = 100,
                             canGoBack = canGoBack,
@@ -161,7 +161,9 @@ internal class BrowserWebCallbackHandler(
             )
         }
         persistTabById(tabId)
-        recordVisitIfNew(tabId, matchedTab.isIncognito, title, url)
+        if (isRealWebPage) {
+            recordVisitIfNew(tabId, matchedTab.isIncognito, effectiveTitle, effectiveUrl)
+        }
     }
 
     override fun onProgressChanged(tabId: String, progress: Int) =

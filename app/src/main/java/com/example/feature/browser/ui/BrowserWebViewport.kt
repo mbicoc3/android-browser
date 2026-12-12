@@ -2,7 +2,6 @@ package com.example.feature.browser.ui
 
 import android.content.Context
 import android.view.ViewGroup
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,21 +26,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
 import com.example.core.datastore.SiteUnblockMode
-import com.example.core.navigation.BrowserRoutes
 import com.example.core.ui.theme.OrbitIncognitoPurple
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.core.webengine.EngineChromeUiHandlers
@@ -51,7 +48,6 @@ import com.example.core.webengine.OrbitGeckoContainer
 import com.example.core.webengine.OrbitSessionPool
 import com.example.feature.browser.model.BlockedSiteHint
 import com.example.feature.browser.model.BrowserTabModel
-import com.example.feature.browser.model.BrowserUiState
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.browser.viewmodel.BrowserViewModel
 import com.example.feature.browser.webview.OrbitWebPullRefreshOverlay
@@ -60,7 +56,8 @@ import com.example.feature.browser.webview.WebChromeScrollCoordinator
 
 /**
  * Hosts active GeckoView content together with [WebChromeScrollCoordinator] and [OrbitGeckoContainer]
- * so top & bottom chrome slide cleanly over the page while preserving layout stability.
+ * so top & bottom chrome scrub and animate over the page on GPU layers with zero mid-scroll
+ * SurfaceView resizing.
  */
 @Composable
 internal fun BrowserWebStage(
@@ -72,7 +69,7 @@ internal fun BrowserWebStage(
     chromeUiHandlers: EngineChromeUiHandlers,
     pullRefreshCallbacks: PullRefreshCallbacks,
     canAllowHideBars: Boolean,
-    showBars: Boolean,
+    showBars: Boolean? = null,
     isFullscreenVideo: Boolean,
     isImeVisible: Boolean,
     imeBottomPx: Int,
@@ -87,7 +84,7 @@ internal fun BrowserWebStage(
     onDismissBlockedSiteHint: () -> Unit = {},
     onContextMenuRequested: (WebContextMenuTarget) -> Unit,
     onDownloadRequested: (String, String?, String?) -> Unit,
-    onScrollBarsVisibilityChanged: (Boolean) -> Unit,
+    onScrollBarsVisibilityChanged: (Boolean) -> Unit = {},
     topChrome: @Composable () -> Unit,
     bottomChrome: @Composable () -> Unit,
     onDownloadRequestDetailed: ((EngineDownloadRequest) -> Unit)? = null
@@ -112,7 +109,7 @@ internal fun BrowserWebStage(
         isImeVisible ||
         findInPageVisible ||
         !canAllowHideBars
-    val dockBarsInLayout = !isFullscreenVideo && (pinBarsInLayout || scrollCoordinator.barsDockedInLayout)
+    val dockBarsInLayout = !isFullscreenVideo && pinBarsInLayout
     val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val navBottomPx = with(density) { navBottomDp.toPx() }
     val imeBottomDp = with(density) { imeBottomPx.toDp() }
@@ -126,16 +123,22 @@ internal fun BrowserWebStage(
         else -> navBottomDp
     }
 
-    LaunchedEffect(activeTab.id) {
-        scrollCoordinator.resetShown(animate = false)
-        geckoContainer?.syncBarsHiddenState(false)
-        onScrollBarsVisibilityChanged(true)
-    }
-
-    LaunchedEffect(activeTab.url) {
-        scrollCoordinator.resetShown(animate = true)
-        geckoContainer?.syncBarsHiddenState(false)
-        onScrollBarsVisibilityChanged(true)
+    var lastNavigationTabId by remember { mutableStateOf<String?>(null) }
+    var lastNavigationHost by remember { mutableStateOf<String?>(null) }
+    var wasTabLoading by remember(activeTab.id) { mutableStateOf(activeTab.isLoading) }
+    LaunchedEffect(activeTab.id, activeTab.url, activeTab.isLoading) {
+        val currentHost = UrlUtils.extractHost(activeTab.url).lowercase()
+        val isTabSwitch = activeTab.id != lastNavigationTabId
+        val isNewHost = currentHost != lastNavigationHost
+        val isFreshLoad = !wasTabLoading && activeTab.isLoading
+        wasTabLoading = activeTab.isLoading
+        if (isTabSwitch || isNewHost || isFreshLoad || UrlUtils.isStartPage(activeTab.url)) {
+            scrollCoordinator.resetShown(animate = !isTabSwitch)
+            geckoContainer?.syncBarsHiddenState(false)
+            onScrollBarsVisibilityChanged(true)
+        }
+        lastNavigationTabId = activeTab.id
+        lastNavigationHost = currentHost
     }
 
     LaunchedEffect(pinBarsInLayout) {
@@ -146,16 +149,16 @@ internal fun BrowserWebStage(
         }
     }
 
-    LaunchedEffect(showBars, pinBarsInLayout, isFullscreenVideo) {
-        if (!pinBarsInLayout && !isFullscreenVideo) {
-            if (scrollCoordinator.overlayBarsVisible != showBars ||
-                scrollCoordinator.barsDockedInLayout != showBars
-            ) {
-                scrollCoordinator.setOverlayBarsVisible(showBars)
-            }
-            val container = geckoContainer
-            if (container != null && container.isBarsCurrentlyHidden != !showBars) {
-                container.syncBarsHiddenState(!showBars)
+    if (showBars != null) {
+        LaunchedEffect(showBars, pinBarsInLayout, isFullscreenVideo) {
+            if (!pinBarsInLayout && !isFullscreenVideo) {
+                if (scrollCoordinator.overlayBarsVisible != showBars) {
+                    scrollCoordinator.setOverlayBarsVisible(showBars)
+                }
+                val container = geckoContainer
+                if (container != null && container.isBarsCurrentlyHidden != !showBars) {
+                    container.syncBarsHiddenState(!showBars)
+                }
             }
         }
     }
@@ -166,6 +169,34 @@ internal fun BrowserWebStage(
                 topPx = pinnedTopBarHeightPx,
                 bottomPx = bottomChromeHeightPx
             )
+        }
+    }
+
+    val navBarExtraBottomPx = (bottomChromeHeightPx - navBottomPx).coerceAtLeast(0f)
+    LaunchedEffect(
+        geckoContainer,
+        pinBarsInLayout,
+        isFullscreenVideo,
+        pinnedTopBarHeightPx,
+        bottomChromeHeightPx,
+        navBottomPx
+    ) {
+        val container = geckoContainer ?: return@LaunchedEffect
+        if (pinBarsInLayout || isFullscreenVideo) {
+            container.updateDynamicToolbarInsets(maxToolbarHeightPx = 0, verticalClippingPx = 0)
+        } else {
+            val maxToolbarPx = (pinnedTopBarHeightPx + navBarExtraBottomPx).toInt().coerceAtLeast(0)
+            snapshotFlow {
+                val ratio = scrollCoordinator.overlayProgress.coerceIn(0f, 1f)
+                val topClip = scrollCoordinator.topHeaderHeightPx * ratio
+                val bottomClip = navBarExtraBottomPx * ratio
+                (topClip + bottomClip).toInt().coerceAtLeast(0)
+            }.collect { clippedPx ->
+                container.updateDynamicToolbarInsets(
+                    maxToolbarHeightPx = maxToolbarPx,
+                    verticalClippingPx = -clippedPx
+                )
+            }
         }
     }
 
@@ -190,6 +221,14 @@ internal fun BrowserWebStage(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = topInsetDp, bottom = bottomInsetDp)
+                    .graphicsLayer {
+                        translationY = if (!pinBarsInLayout && !isFullscreenVideo) {
+                            scrollCoordinator.topHeaderHeightPx * scrollCoordinator.overlayProgress
+                        } else {
+                            0f
+                        }
+                    }
+                    .testTag("browser_web_viewport_container")
             ) {
                 BrowserWebViewport(
                     context = context,
@@ -249,7 +288,7 @@ internal fun BrowserWebStage(
                         .align(Alignment.TopCenter)
                         .graphicsLayer {
                             val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
-                            translationY = (pinnedTopBarHeightPx * shownRatio - size.height).coerceAtLeast(0f)
+                            translationY = (pinnedTopBarHeightPx * shownRatio) - size.height
                         }
                 )
 
@@ -371,8 +410,10 @@ internal fun BrowserWebViewport(
             }
         },
         update = { container ->
-            containerRef = container
-            onContainerReady(container)
+            if (containerRef !== container) {
+                containerRef = container
+                onContainerReady(container)
+            }
             val restoreSavedState = !viewModel.consumeDiscardSavedState(activeTab.id)
             val session = sessionPool.getOrCreate(
                 context = context,
@@ -390,6 +431,9 @@ internal fun BrowserWebViewport(
                     }
                 }
             )
+            if (!isStartPage) {
+                session.resumeSession()
+            }
             container.pullRefreshEnabled = !isStartPage && !isFullscreenVideo
             container.pullRefreshCallbacks = pullRefreshCallbacks
             container.chromeScrollCoordinator = scrollCoordinator
@@ -407,10 +451,17 @@ internal fun BrowserWebViewport(
             } else if (!justRestored &&
                 session.currentUrl.isNullOrBlank() &&
                 !session.canGoBack &&
-                !UrlUtils.isStartPage(activeTab.url)
+                !UrlUtils.isStartPage(activeTab.url) &&
+                session.lastDispatchedUrl != activeTab.url
             ) {
                 session.loadUrl(activeTab.url)
             }
+        },
+        onRelease = { container ->
+            if (containerRef === container) {
+                containerRef = null
+            }
+            container.unbindSession()
         }
     )
     if (!isFullscreenVideo) {
@@ -418,97 +469,5 @@ internal fun BrowserWebViewport(
             pullFraction = pullRefreshFraction,
             isRefreshing = isPullRefreshing
         )
-    }
-}
-
-@Composable
-internal fun BrowserWebTopChrome(
-    activeTab: BrowserTabModel,
-    state: BrowserUiState,
-    omniboxPanelMaxHeight: Dp,
-    isQuickPanelOpen: Boolean,
-    omniboxFocusRequester: FocusRequester,
-    focusManager: FocusManager,
-    viewModel: BrowserViewModel,
-    multiPurposeCallbacks: OmniboxMultiPurposeCallbacks,
-    pageMenuCallbacks: BrowserPageMenuCallbacks,
-    onCloseQuickPanel: () -> Unit,
-    onToggleQuickPanel: () -> Unit,
-    onBeforeTabLeave: () -> Unit,
-    onOpenTabs: () -> Unit,
-    onNavigateToRoute: (String) -> Unit,
-    onDirectImageDownload: (url: String, mimeType: String?) -> Unit
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        BrowserOmniboxBar(
-            activeTab = activeTab,
-            omniboxText = state.omniboxText,
-            isOmniboxFocused = state.isOmniboxFocused,
-            cursorEndRequestId = state.omniboxCursorEndRequestId,
-            omniboxPanelMaxHeight = omniboxPanelMaxHeight,
-            isQuickPanelOpen = isQuickPanelOpen,
-            isBookmarked = state.isCurrentUrlBookmarked,
-            lastShareComponent = state.preferences.lastShareComponent,
-            lastShareAppLabel = state.preferences.lastShareAppLabel,
-            activeSearchEngine = state.preferences.searchEngine,
-            suggestions = state.suggestions,
-            localMatches = state.localMatches,
-            focusRequester = omniboxFocusRequester,
-            onTextChange = viewModel::onOmniboxTextChanged,
-            onFocusChange = { focused ->
-                if (focused) onCloseQuickPanel()
-                viewModel.onOmniboxFocusChanged(focused)
-            },
-            onToggleQuickPanel = onToggleQuickPanel,
-            onSubmit = {
-                onCloseQuickPanel()
-                viewModel.submitOmnibox()
-                focusManager.clearFocus()
-            },
-            onSubmitInput = { submittedInput ->
-                onCloseQuickPanel()
-                viewModel.submitOmnibox(submittedInput)
-                focusManager.clearFocus()
-            },
-            onReloadOrStop = viewModel::reloadOrStop,
-            onOpenTabs = {
-                onBeforeTabLeave()
-                onOpenTabs()
-            },
-            onSwitchTab = { offset ->
-                onBeforeTabLeave()
-                viewModel.switchTabByOffset(offset)
-            },
-            onInspectSiteData = {
-                onBeforeTabLeave()
-                onCloseQuickPanel()
-                val activeOrigin = UrlUtils.extractOrigin(activeTab.url)
-                onNavigateToRoute(BrowserRoutes.siteDataRoute(activeOrigin))
-            },
-            onDirectImageDownload = {
-                val img = activeTab.directImage
-                val url = img?.url ?: activeTab.url
-                if (url.isNotBlank()) {
-                    onCloseQuickPanel()
-                    focusManager.clearFocus()
-                    onDirectImageDownload(url, img?.mimeType)
-                }
-            },
-            multiPurposeCallbacks = multiPurposeCallbacks,
-            pageMenuCallbacks = pageMenuCallbacks,
-            applyStatusBarPadding = false,
-            showProgressBar = false
-        )
-        AnimatedVisibility(visible = state.findInPageVisible) {
-            FindInPageBar(
-                query = state.findInPageQuery,
-                matchIndex = state.findMatchIndex,
-                totalMatches = state.findTotalMatches,
-                onQueryChange = viewModel::updateFindQuery,
-                onPrevious = { viewModel.findNextMatch(forward = false) },
-                onNext = { viewModel.findNextMatch(forward = true) },
-                onClose = { viewModel.toggleFindInPage(false) }
-            )
-        }
     }
 }

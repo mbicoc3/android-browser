@@ -355,7 +355,13 @@ class WebScrollAndChromeStageTest {
         assertTrue("Expected positive container width, got $initialWidth", initialWidth > 0)
         assertTrue("Expected positive container height, got $initialHeight", initialHeight > 0)
 
-        // Hide chrome bars -> Gecko container expands cleanly to full unobstructed viewport height
+        val initialViewportTop = composeRule.onNodeWithTag("browser_web_viewport_container")
+            .fetchSemanticsNode().boundsInRoot.top
+        val initialTopChromeTop = composeRule.onNodeWithTag("stage_top_chrome")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Viewport should start below top chrome (got $initialViewportTop)", initialViewportTop > 10f)
+
+        // Hide chrome bars -> GeckoView size stays constant (no SurfaceView resize) while viewport slides up smoothly
         composeRule.runOnUiThread { showBarsState = false }
         composeRule.mainClock.advanceTimeBy(250)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
@@ -363,20 +369,35 @@ class WebScrollAndChromeStageTest {
 
         assertSame(initialSession, pool.getSessionIfPresent(tab.id))
         assertEquals(initialWidth, geckoHostView.width)
+        assertEquals(
+            "Viewport container must NOT resize mid-scroll when hiding chrome bars",
+            initialHeight,
+            geckoHostView.height
+        )
+        val hiddenViewportTop = composeRule.onNodeWithTag("browser_web_viewport_container")
+            .fetchSemanticsNode().boundsInRoot.top
+        val hiddenTopChromeBounds = composeRule.onNodeWithTag("stage_top_chrome")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(0f, hiddenViewportTop, 2f)
         assertTrue(
-            "Container should expand when chrome bars hide (was $initialHeight, now ${geckoHostView.height})",
-            geckoHostView.height > initialHeight
+            "Top chrome should slide offscreen when hidden (got $hiddenTopChromeBounds)",
+            hiddenTopChromeBounds.bottom <= 1f || hiddenTopChromeBounds.top < initialTopChromeTop
         )
 
-        // Reveal chrome bars again -> Container docks cleanly back between top and bottom bars
+        // Reveal chrome bars again -> Container translates cleanly back below top chrome without resizing
         composeRule.runOnUiThread { showBarsState = true }
         composeRule.mainClock.advanceTimeBy(250)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("stage_top_chrome").assertIsDisplayed()
+
         assertSame(initialSession, pool.getSessionIfPresent(tab.id))
         assertEquals(initialWidth, geckoHostView.width)
         assertEquals(initialHeight, geckoHostView.height)
+        val restoredViewportTop = composeRule.onNodeWithTag("browser_web_viewport_container")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertEquals(initialViewportTop, restoredViewportTop, 2f)
 
         pool.destroyAll()
         viewModel.closeAllTabs()

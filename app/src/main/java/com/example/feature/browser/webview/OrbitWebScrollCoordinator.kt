@@ -153,12 +153,50 @@ object OrbitScrollBarMath {
         }
         return null
     }
+
+    /**
+     * Computes updated bar visibility progress in [0f..1f] for continuous finger-linked scrubbing.
+     */
+    fun computeScrubbedProgress(
+        currentProgress: Float,
+        stepDyPx: Float,
+        scrubDistancePx: Float
+    ): Float {
+        val range = scrubDistancePx.coerceAtLeast(1f)
+        return (currentProgress + (stepDyPx / range)).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Resolves target visibility when finger lifts based on fling velocity and scrubbed progress.
+     */
+    fun resolveReleaseVisibility(
+        currentProgress: Float,
+        netDyPx: Float,
+        velocityYPxPerSec: Float,
+        scrollY: Int,
+        topSafePx: Float,
+        flingVelocityThresholdPx: Float
+    ): Boolean {
+        if (scrollY <= topSafePx && netDyPx >= 0f) {
+            return true
+        }
+        if (velocityYPxPerSec <= -flingVelocityThresholdPx) {
+            return false
+        }
+        if (velocityYPxPerSec >= flingVelocityThresholdPx) {
+            return true
+        }
+        return when {
+            netDyPx < 0f -> currentProgress >= 0.72f
+            netDyPx > 0f -> currentProgress >= 0.28f
+            else -> currentProgress >= 0.5f
+        }
+    }
 }
 
 /**
- * Coordinates smooth chrome slide transitions on scroll while cleanly docking WebView bounds
- * between the top and bottom chrome whenever bars are visible so page headers/footers never
- * get trapped underneath either bar.
+ * Coordinates finger-scrubbed and compositor-driven chrome bar transitions while keeping viewport
+ * surface dimensions stable during active scrolling.
  */
 @Stable
 class WebChromeScrollCoordinator(
@@ -175,6 +213,9 @@ class WebChromeScrollCoordinator(
     var overlayProgress by mutableFloatStateOf(1f)
         private set
 
+    var isScrubbing by mutableStateOf(false)
+        private set
+
     private var _overlayBarsVisible by mutableStateOf(true)
     val overlayBarsVisible: Boolean
         get() = _overlayBarsVisible
@@ -185,7 +226,7 @@ class WebChromeScrollCoordinator(
     private var overlayAnimJob: Job? = null
     private var overlayTarget = 1f
 
-    private val animSpec = tween<Float>(durationMillis = 150, easing = FastOutSlowInEasing)
+    private val animSpec = tween<Float>(durationMillis = 160, easing = FastOutSlowInEasing)
 
     fun updateMeasuredSizes(topPx: Int, bottomPx: Int) {
         if (topPx > 0) {
@@ -196,17 +237,64 @@ class WebChromeScrollCoordinator(
         }
     }
 
+    fun beginScrub() {
+        overlayAnimJob?.cancel()
+        isScrubbing = true
+    }
+
+    fun scrubBy(stepDyPx: Float, scrubDistancePx: Float): Float {
+        overlayAnimJob?.cancel()
+        isScrubbing = true
+        val next = OrbitScrollBarMath.computeScrubbedProgress(
+            currentProgress = overlayProgress,
+            stepDyPx = stepDyPx,
+            scrubDistancePx = scrubDistancePx
+        )
+        overlayProgress = next
+        if (next <= 0.001f) {
+            overlayProgress = 0f
+            _overlayBarsVisible = false
+            overlayTarget = 0f
+            barsDockedInLayout = false
+        } else if (next >= 0.999f) {
+            overlayProgress = 1f
+            _overlayBarsVisible = true
+            overlayTarget = 1f
+            barsDockedInLayout = true
+        }
+        return overlayProgress
+    }
+
+    fun finishScrub(visible: Boolean) {
+        isScrubbing = false
+        setOverlayBarsVisible(visible = visible, dockImmediatelyIfShown = visible)
+    }
+
+    fun settleIfInterrupted() {
+        if (!isScrubbing && overlayAnimJob?.isActive != true) {
+            val target = if (_overlayBarsVisible) 1f else 0f
+            if (kotlin.math.abs(overlayProgress - target) > 0.001f) {
+                setOverlayBarsVisible(_overlayBarsVisible, dockImmediatelyIfShown = _overlayBarsVisible)
+            }
+        }
+    }
+
     fun setOverlayBarsVisible(visible: Boolean, dockImmediatelyIfShown: Boolean = true) {
+        isScrubbing = false
         val target = if (visible) 1f else 0f
         if (!visible) {
             barsDockedInLayout = false
         } else if (dockImmediatelyIfShown) {
             barsDockedInLayout = true
         }
+        val settledAtTarget = kotlin.math.abs(overlayProgress - target) <= 0.001f
         if (_overlayBarsVisible == visible &&
             overlayTarget == target &&
-            (overlayAnimJob?.isActive == true || overlayProgress == target)
+            (overlayAnimJob?.isActive == true || settledAtTarget)
         ) {
+            if (settledAtTarget && overlayProgress != target) {
+                overlayProgress = target
+            }
             if (visible && !barsDockedInLayout && (dockImmediatelyIfShown || overlayProgress >= 0.99f)) {
                 barsDockedInLayout = true
             }
@@ -216,7 +304,8 @@ class WebChromeScrollCoordinator(
         overlayTarget = target
         overlayAnimJob?.cancel()
         val start = overlayProgress
-        if (start == target) {
+        if (kotlin.math.abs(start - target) <= 0.001f) {
+            overlayProgress = target
             barsDockedInLayout = visible
             return
         }
@@ -224,9 +313,9 @@ class WebChromeScrollCoordinator(
             Animatable(start).animateTo(target, animSpec) {
                 overlayProgress = value
             }
-            if (visible && overlayTarget == 1f) {
-                overlayProgress = 1f
-                barsDockedInLayout = true
+            if (overlayTarget == target) {
+                overlayProgress = target
+                barsDockedInLayout = visible
             }
         }
     }
@@ -236,6 +325,7 @@ class WebChromeScrollCoordinator(
     }
 
     fun resetShown(animate: Boolean = false) {
+        isScrubbing = false
         _overlayBarsVisible = true
         overlayTarget = 1f
         barsDockedInLayout = true

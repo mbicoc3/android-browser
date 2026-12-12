@@ -76,10 +76,15 @@ fun OrbitNavHost(
             launchSingleTop = true
         }
     }
+    val navigateBackToBrowser: () -> Unit = {
+        if (!navController.popBackStack(BrowserRoutes.BROWSER, inclusive = false)) {
+            navigateSingleTop(BrowserRoutes.BROWSER)
+        }
+    }
 
     LaunchedEffect(externalOpenRequestId) {
         if (externalOpenRequestId > 0) {
-            navController.popBackStack(BrowserRoutes.BROWSER, inclusive = false)
+            navigateBackToBrowser()
         }
     }
 
@@ -443,8 +448,10 @@ fun OrbitNavHost(
             ExtensionsScreen(
                 viewModel = vm,
                 onBrowseAmo = { amoUrl ->
-                    browserViewModel.openUrlInNewTab(amoUrl, isIncognito = false)
-                    navController.popBackStack(BrowserRoutes.BROWSER, inclusive = false)
+                    if (navController.currentBackStackEntry?.destination?.route == BrowserRoutes.EXTENSIONS) {
+                        browserViewModel.openUrlInNewTab(amoUrl, isIncognito = false)
+                        navigateBackToBrowser()
+                    }
                 },
                 onBack = { navController.popBackStack() }
             )
@@ -465,7 +472,7 @@ fun OrbitNavHost(
                             browserViewModel.toggleDesktopModeForActiveTab()
                         }
                     }
-                    navController.popBackStack(BrowserRoutes.BROWSER, inclusive = false)
+                    navigateBackToBrowser()
                 },
                 onBack = { navController.popBackStack() }
             )

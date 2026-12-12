@@ -131,6 +131,66 @@ internal object GeckoSessionDelegates {
         }
     }
 
+    internal const val ERROR_PAGE_MARKER = "orbit-load-error-page"
+
+    fun shouldIgnoreSpuriousBlankNavigation(
+        incomingUrl: String?,
+        currentOrPendingUrl: String?
+    ): Boolean = UrlUtils.isStartPage(incomingUrl) && !UrlUtils.isStartPage(currentOrPendingUrl)
+
+    fun buildLoadErrorHtmlDataUri(uri: String?, error: WebRequestError): String {
+        val safeUrl = uri?.trim().orEmpty()
+        val displayUrl = safeUrl.ifBlank { "This page" }
+        val categoryLabel = when (error.category) {
+            WebRequestError.ERROR_CATEGORY_NETWORK -> "Network connection could not be reached."
+            WebRequestError.ERROR_CATEGORY_PROXY -> "Local unblock proxy could not reach this site."
+            WebRequestError.ERROR_CATEGORY_SECURITY -> "Secure connection (TLS/HTTPS) could not be verified."
+            WebRequestError.ERROR_CATEGORY_CONTENT -> "The page content could not be loaded."
+            else -> "The page could not be loaded right now."
+        }
+        val canRetry = safeUrl.startsWith("http://", ignoreCase = true) ||
+            safeUrl.startsWith("https://", ignoreCase = true)
+        val retryButton = if (canRetry) {
+            "<a class=\"btn\" href=\"${escapeHtml(safeUrl)}\">Try Again</a>"
+        } else {
+            ""
+        }
+        val html = buildString {
+            append("<!doctype html><html><head><meta charset=\"utf-8\">")
+            append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
+            append("<!-- $ERROR_PAGE_MARKER -->")
+            append("<style>")
+            append(":root{color-scheme:light dark;}")
+            append("body{margin:0;padding:24px;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;display:flex;align-items:center;justify-content:center;min-height:85vh;}")
+            append("@media(prefers-color-scheme:dark){body{background:#0b1220;color:#e2e8f0;}.card{background:#111c33;border-color:#23314d;}.muted{color:#94a3b8;}}")
+            append(".card{max-width:440px;width:100%;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:24px;box-sizing:border-box;}")
+            append("h1{margin:0 0 8px 0;font-size:20px;line-height:1.3;}p{margin:0 0 14px 0;font-size:14px;line-height:1.5;}")
+            append(".muted{color:#475569;word-break:break-word;font-size:13px;}.code{font-family:monospace;font-size:12px;margin-bottom:18px;}")
+            append(".btn{display:inline-block;padding:10px 18px;border-radius:10px;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;}")
+            append("</style></head><body><div class=\"card\">")
+            append("<h1>Unable to open page</h1>")
+            append("<p>${escapeHtml(categoryLabel)}</p>")
+            append("<p class=\"muted\">${escapeHtml(displayUrl)}</p>")
+            append("<p class=\"muted code\">Error code: ${error.code}</p>")
+            append(retryButton)
+            append("</div></body></html>")
+        }
+        return "data:text/html;charset=utf-8,${Uri.encode(html)}"
+    }
+
+    private fun escapeHtml(raw: String): String = buildString(raw.length) {
+        raw.forEach { ch ->
+            when (ch) {
+                '&' -> append("&amp;")
+                '<' -> append("&lt;")
+                '>' -> append("&gt;")
+                '"' -> append("&quot;")
+                '\'' -> append("&#39;")
+                else -> append(ch)
+            }
+        }
+    }
+
     fun buildPromptDelegate(
         tabId: String,
         urlProvider: () -> String,
@@ -296,6 +356,56 @@ internal object GeckoSessionDelegates {
         }
     }
 
+    fun handleExternalResponse(
+        appContext: Context,
+        response: WebResponse,
+        refererUrl: String?,
+        executeIo: (() -> Unit) -> Unit,
+        onInstallExtension: (String) -> Unit,
+        onDownloadRequest: (EngineDownloadRequest) -> Unit
+    ) {
+        val uri = response.uri
+        val disp = extractHeaderCaseInsensitive(response.headers, "Content-Disposition")
+        val mime = extractHeaderCaseInsensitive(response.headers, "Content-Type")
+            ?.substringBefore(';')?.trim()
+        if (isXpiExtensionResponse(uri, mime, disp)) {
+            runCatching { response.body?.close() }
+            onInstallExtension(uri)
+            return
+        }
+        val contentLength = extractHeaderCaseInsensitive(response.headers, "Content-Length")
+            ?.toLongOrNull() ?: -1L
+        val guessed = DownloadUriHelper.safeGuessFileName(uri, disp, mime)
+        if (DownloadUriHelper.isBlobUrl(uri) || DownloadUriHelper.isDataUrl(uri)) {
+            executeIo {
+                val staged = stageExternalResponseBodyIfNeeded(appContext, response)
+                onDownloadRequest(
+                    EngineDownloadRequest(
+                        url = uri,
+                        contentDisposition = disp,
+                        mimeType = mime,
+                        suggestedFileName = guessed,
+                        stagedFilePath = staged?.absolutePath,
+                        contentLength = staged?.length() ?: contentLength,
+                        refererUrl = refererUrl
+                    )
+                )
+            }
+        } else {
+            runCatching { response.body?.close() }
+            onDownloadRequest(
+                EngineDownloadRequest(
+                    url = uri,
+                    contentDisposition = disp,
+                    mimeType = mime,
+                    suggestedFileName = guessed,
+                    contentLength = contentLength,
+                    refererUrl = refererUrl
+                )
+            )
+        }
+    }
+
     fun notifyPasswordCoordinatorFocus(
         coordinator: BrowserPasswordCoordinator?,
         tabId: String,
@@ -310,5 +420,31 @@ internal object GeckoSessionDelegates {
             hasPasswordField = parsed.hasPass,
             isIncognito = isIncognito
         )
+    }
+
+    fun attachScrollTracking(
+        session: GeckoSession,
+        mainHandler: android.os.Handler,
+        onScrollChangedPx: (Int) -> Unit
+    ) {
+        session.scrollDelegate = object : GeckoSession.ScrollDelegate {
+            override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
+                onScrollChangedPx(scrollY.coerceAtLeast(0))
+            }
+        }
+        session.compositorScrollDelegate = object : GeckoSession.CompositorScrollDelegate {
+            override fun onScrollChanged(
+                session: GeckoSession,
+                update: GeckoSession.ScrollPositionUpdate
+            ) {
+                val zoom = if (update.zoom.isFinite() && update.zoom > 0.05f) update.zoom else 1f
+                val computedScrollY = (update.scrollY * zoom).toInt().coerceAtLeast(0)
+                if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                    onScrollChangedPx(computedScrollY)
+                } else {
+                    mainHandler.post { onScrollChangedPx(computedScrollY) }
+                }
+            }
+        }
     }
 }

@@ -22,7 +22,8 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class OrbitDohDns(
     initialProvider: DohProvider = DohProvider.CLOUDFLARE,
-    private val systemFallback: Dns = Dns.SYSTEM
+    private val systemFallback: Dns = Dns.SYSTEM,
+    private val customDohHttpClient: OkHttpClient? = null
 ) : Dns {
 
     private data class CachedResolution(
@@ -35,6 +36,7 @@ class OrbitDohDns(
         private set
 
     private val cache = ConcurrentHashMap<String, CachedResolution>()
+    private val failedUnblockProvidersUntilMs = ConcurrentHashMap<DohProvider, Long>()
     private val txIdCounter = AtomicInteger(1)
 
     private val bootstrapDns = object : Dns {
@@ -52,7 +54,7 @@ class OrbitDohDns(
     }
 
     private val dohHttpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        customDohHttpClient ?: OkHttpClient.Builder()
             .proxy(Proxy.NO_PROXY)
             .dns(bootstrapDns)
             .connectTimeout(3_500L, TimeUnit.MILLISECONDS)
@@ -62,10 +64,22 @@ class OrbitDohDns(
             .build()
     }
 
+    private val unblockDohHttpClient: OkHttpClient by lazy {
+        customDohHttpClient ?: OkHttpClient.Builder()
+            .proxy(Proxy.NO_PROXY)
+            .dns(bootstrapDns)
+            .connectTimeout(1_500L, TimeUnit.MILLISECONDS)
+            .readTimeout(1_800L, TimeUnit.MILLISECONDS)
+            .writeTimeout(1_500L, TimeUnit.MILLISECONDS)
+            .callTimeout(2_200L, TimeUnit.MILLISECONDS)
+            .build()
+    }
+
     fun setProvider(provider: DohProvider) {
         if (currentProvider != provider) {
             currentProvider = provider
             cache.clear()
+            failedUnblockProvidersUntilMs.clear()
         }
     }
 
@@ -121,17 +135,25 @@ class OrbitDohDns(
         }
 
         val candidates = buildUnblockProviderOrder(currentProvider)
-        for (provider in candidates) {
+        val now = System.currentTimeMillis()
+        val healthy = candidates.filter { (failedUnblockProvidersUntilMs[it] ?: 0L) <= now }
+        val orderedCandidates = healthy.ifEmpty { candidates.take(1) }
+        for (provider in orderedCandidates) {
             val cacheKey = "unblock:${provider.id}:${clean.lowercase()}"
-            val now = System.currentTimeMillis()
             val cached = cache[cacheKey]?.takeIf { it.expiresAtMs > now && it.addresses.isNotEmpty() }
             if (cached != null) {
                 return cached.addresses
             }
 
-            val dohResult = runCatching { queryDohForUnblock(provider, clean) }.getOrNull()
+            val dohAttempt = runCatching { queryDohForUnblock(provider, clean) }
+            if (dohAttempt.isFailure) {
+                failedUnblockProvidersUntilMs[provider] = System.currentTimeMillis() + UNBLOCK_PROVIDER_COOLDOWN_MS
+                continue
+            }
+            val dohResult = dohAttempt.getOrNull()
             val usable = dohResult?.first.orEmpty()
             if (usable.isNotEmpty()) {
+                failedUnblockProvidersUntilMs.remove(provider)
                 val ttlSec = dohResult?.second ?: DEFAULT_TTL_SEC
                 if (cache.size >= MAX_CACHE_ENTRIES) {
                     pruneCache(now)
@@ -164,13 +186,15 @@ class OrbitDohDns(
     }
 
     private fun queryDohForUnblock(provider: DohProvider, hostname: String): Pair<List<InetAddress>, Long> {
-        val v4Result = runCatching { querySingleType(provider.dohUrl, hostname, TYPE_A) }.getOrNull()
-        val usableV4 = v4Result?.first?.filter { isPublicRoutableAddress(it) }.orEmpty()
+        val v4Result = querySingleType(provider.dohUrl, hostname, TYPE_A, unblockDohHttpClient)
+        val usableV4 = v4Result.first.filter { isPublicRoutableAddress(it) }
         if (usableV4.isNotEmpty()) {
-            return orderIpv4First(usableV4) to (v4Result?.second ?: DEFAULT_TTL_SEC)
+            return orderIpv4First(usableV4) to v4Result.second
         }
 
-        val v6Result = runCatching { querySingleType(provider.dohUrl, hostname, TYPE_AAAA) }.getOrNull()
+        val v6Result = runCatching {
+            querySingleType(provider.dohUrl, hostname, TYPE_AAAA, unblockDohHttpClient)
+        }.getOrNull()
         val usableV6 = v6Result?.first?.filter { isPublicRoutableAddress(it) }.orEmpty()
         return usableV6 to (v6Result?.second ?: DEFAULT_TTL_SEC)
     }
@@ -187,7 +211,12 @@ class OrbitDohDns(
         return combined.toList() to minTtl
     }
 
-    private fun querySingleType(dohUrl: String, hostname: String, qType: Int): Pair<List<InetAddress>, Long> {
+    private fun querySingleType(
+        dohUrl: String,
+        hostname: String,
+        qType: Int,
+        client: OkHttpClient = dohHttpClient
+    ): Pair<List<InetAddress>, Long> {
         val wireQuery = buildDnsQueryPacket(
             transactionId = txIdCounter.incrementAndGet() and 0xFFFF,
             hostname = hostname,
@@ -199,7 +228,7 @@ class OrbitDohDns(
             .post(wireQuery.toRequestBody(DOH_MEDIA_TYPE))
             .build()
 
-        dohHttpClient.newCall(request).execute().use { response ->
+        client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 error("DoH HTTP ${response.code}")
             }
@@ -236,6 +265,7 @@ class OrbitDohDns(
         private const val MIN_TTL_SEC = 60L
         private const val DEFAULT_TTL_SEC = 300L
         private const val MAX_TTL_SEC = 3600L
+        private const val UNBLOCK_PROVIDER_COOLDOWN_MS = 30_000L
         private val IPV4_REGEX = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
         private val BOOTSTRAP_HOSTS: Map<String, DohProvider> = buildMap {
             DohProvider.entries.forEach { provider ->

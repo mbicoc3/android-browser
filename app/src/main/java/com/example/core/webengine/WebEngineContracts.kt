@@ -87,6 +87,8 @@ interface WebEngineSession {
         get() = false
     val canGoForward: Boolean
         get() = false
+    val lastDispatchedUrl: String?
+        get() = null
 
     fun loadUrl(url: String)
     fun reload()

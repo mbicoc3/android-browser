@@ -127,10 +127,6 @@ fun BrowserScreen(
         !state.findInPageVisible &&
         !isImeVisible &&
         !webChromeState.isFullscreenVideo
-    var scrollBarsVisible by remember(activeTab?.id) { mutableStateOf(true) }
-
-    LaunchedEffect(activeTab?.id, activeTab?.url) { scrollBarsVisible = true }
-    LaunchedEffect(canAllowHideBars) { if (!canAllowHideBars) scrollBarsVisible = true }
 
     val latestIsStartPage = rememberUpdatedState(isStartPage)
     val latestActiveTabId = rememberUpdatedState(activeTab?.id)
@@ -351,7 +347,7 @@ fun BrowserScreen(
                 context = context, activeTab = activeTab, preferences = state.preferences, viewModel = viewModel,
                 sessionPool = sessionPool, chromeUiHandlers = webChromeState.handlers,
                 pullRefreshCallbacks = pullRefreshCallbacks, canAllowHideBars = canAllowHideBars,
-                showBars = scrollBarsVisible, isFullscreenVideo = webChromeState.isFullscreenVideo,
+                showBars = null, isFullscreenVideo = webChromeState.isFullscreenVideo,
                 isImeVisible = isImeVisible, imeBottomPx = imeBottomPx,
                 isOmniboxFocused = state.isOmniboxFocused, isQuickPanelOpen = isQuickPanelOpen,
                 findInPageVisible = state.findInPageVisible, pullRefreshFraction = pullRefreshFraction,
@@ -362,7 +358,7 @@ fun BrowserScreen(
                 onContextMenuRequested = { target -> contextMenuTarget = target },
                 onDownloadRequested = handleDownloadRequest,
                 onDownloadRequestDetailed = handleDetailedDownload,
-                onScrollBarsVisibilityChanged = { visible -> scrollBarsVisible = visible },
+                onScrollBarsVisibilityChanged = {},
                 topChrome = {
                     BrowserWebTopChrome(
                         activeTab = activeTab, state = state, omniboxPanelMaxHeight = omniboxPanelMaxHeight,

@@ -9,7 +9,6 @@ import androidx.core.os.BundleCompat
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
 import com.example.feature.browser.model.WebContextMenuTarget
-import com.example.feature.downloads.engine.DownloadUriHelper
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
 import com.example.feature.passwords.domain.DomainMatcher
 import org.json.JSONObject
@@ -81,6 +80,13 @@ class GeckoWebEngineSession(
     @Volatile private var _canGoForward: Boolean = false
     override val canGoForward: Boolean get() = _canGoForward
 
+    @Volatile private var _lastDispatchedUrl: String? = null
+    override val lastDispatchedUrl: String? get() = _lastDispatchedUrl
+
+    @Volatile private var _pendingTargetUrl: String? = null
+    @Volatile private var _errorTargetUrl: String? = null
+    @Volatile private var _errorDataUri: String? = null
+
     @Volatile private var currentDocHost: String? = null
     @Volatile private var desktopMode: Boolean = initialDesktopMode
     @Volatile private var latestSessionState: GeckoSession.SessionState? = null
@@ -127,6 +133,12 @@ class GeckoWebEngineSession(
         attachedGeckoViewRef = view?.let { WeakReference(it) }
     }
 
+    fun detachGeckoView(view: GeckoView) {
+        if (attachedGeckoViewRef?.get() === view) {
+            attachedGeckoViewRef = null
+        }
+    }
+
     fun applyRuntimeSettings(isDesktopMode: Boolean, preferences: BrowserPreferences) {
         val desktopChanged = desktopMode != isDesktopMode
         desktopMode = isDesktopMode
@@ -147,6 +159,10 @@ class GeckoWebEngineSession(
 
     override fun loadUrl(url: String) {
         if (isDestroyed || url.isBlank()) return
+        _lastDispatchedUrl = url
+        _pendingTargetUrl = url
+        _errorTargetUrl = null
+        _errorDataUri = null
         ensureOpen()
         geckoSession.loadUri(url)
     }
@@ -217,6 +233,7 @@ class GeckoWebEngineSession(
     override fun resumeSession() {
         if (!isDestroyed) {
             ensureOpen()
+            if (isSessionActive) return
             isSessionActive = true
             geckoSession.setActive(true)
             runCatching {
@@ -349,6 +366,16 @@ class GeckoWebEngineSession(
         }
     }
 
+    private fun resolveErrorMaskUrl(rawUrl: String): String {
+        val masked = _errorTargetUrl
+        if (!masked.isNullOrBlank() &&
+            (rawUrl == _errorDataUri || rawUrl.contains(GeckoSessionDelegates.ERROR_PAGE_MARKER))
+        ) {
+            return masked
+        }
+        return rawUrl
+    }
+
     private fun attachDelegates() {
         geckoSession.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onLocationChange(
@@ -358,11 +385,19 @@ class GeckoWebEngineSession(
                 hasUserGesture: Boolean
             ) {
                 if (url.isNullOrBlank()) return
-                _currentUrl = url
-                currentDocHost = UrlUtils.extractHost(url).lowercase().takeIf { it.isNotBlank() }
-                passwordCoordinator?.onPageNavigated(tabId, url)
-                companionHost.pushSessionConfig(url)
-                callbacks.onUrlHistoryUpdated(tabId, url, _canGoBack, _canGoForward, pageTitle = _currentTitle)
+                val resolvedUrl = resolveErrorMaskUrl(url)
+                if (GeckoSessionDelegates.shouldIgnoreSpuriousBlankNavigation(resolvedUrl, _pendingTargetUrl ?: _currentUrl)) {
+                    return
+                }
+                _currentUrl = resolvedUrl
+                _lastDispatchedUrl = resolvedUrl
+                if (!UrlUtils.isStartPage(resolvedUrl) && resolvedUrl != _pendingTargetUrl) {
+                    _pendingTargetUrl = null
+                }
+                currentDocHost = UrlUtils.extractHost(resolvedUrl).lowercase().takeIf { it.isNotBlank() }
+                passwordCoordinator?.onPageNavigated(tabId, resolvedUrl)
+                companionHost.pushSessionConfig(resolvedUrl)
+                callbacks.onUrlHistoryUpdated(tabId, resolvedUrl, _canGoBack, _canGoForward, pageTitle = _currentTitle)
             }
 
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
@@ -396,19 +431,30 @@ class GeckoWebEngineSession(
             }
 
             override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String>? {
-                if (!uri.isNullOrBlank() && GeckoSessionDelegates.isLikelyBlockedNetworkError(error)) {
-                    callbacks.onMainFrameNetworkError(tabId, uri, error.code, "Network error (${error.code})")
+                val failedUri = uri?.takeIf { it.isNotBlank() } ?: _pendingTargetUrl ?: _currentUrl
+                if (!failedUri.isNullOrBlank() && GeckoSessionDelegates.isLikelyBlockedNetworkError(error)) {
+                    callbacks.onMainFrameNetworkError(tabId, failedUri, error.code, "Network error (${error.code})")
                 }
-                return null
+                val dataUri = GeckoSessionDelegates.buildLoadErrorHtmlDataUri(failedUri, error)
+                _errorTargetUrl = failedUri
+                _errorDataUri = dataUri
+                return GeckoResult.fromValue(dataUri)
             }
         }
 
         geckoSession.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
-                _currentUrl = url
-                currentDocHost = UrlUtils.extractHost(url).lowercase().takeIf { it.isNotBlank() }
-                passwordCoordinator?.onPageNavigated(tabId, url)
-                callbacks.onPageStarted(tabId, url)
+                val resolvedUrl = resolveErrorMaskUrl(url)
+                if (GeckoSessionDelegates.shouldIgnoreSpuriousBlankNavigation(resolvedUrl, _pendingTargetUrl ?: _currentUrl)) {
+                    return
+                }
+                _currentUrl = resolvedUrl
+                if (!UrlUtils.isStartPage(resolvedUrl)) {
+                    _pendingTargetUrl = null
+                }
+                currentDocHost = UrlUtils.extractHost(resolvedUrl).lowercase().takeIf { it.isNotBlank() }
+                passwordCoordinator?.onPageNavigated(tabId, resolvedUrl)
+                callbacks.onPageStarted(tabId, resolvedUrl)
             }
 
             override fun onProgressChange(session: GeckoSession, progress: Int) {
@@ -416,7 +462,11 @@ class GeckoWebEngineSession(
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
-                val url = _currentUrl.orEmpty()
+                val url = (_currentUrl?.takeIf { !UrlUtils.isStartPage(it) }
+                    ?: _pendingTargetUrl?.takeIf { !UrlUtils.isStartPage(it) }
+                    ?: _lastDispatchedUrl?.takeIf { !UrlUtils.isStartPage(it) })
+                    .orEmpty()
+                if (url.isBlank()) return
                 val title = _currentTitle?.takeIf { it.isNotBlank() } ?: url
                 companionHost.pushSessionConfig(url)
                 if (!UrlUtils.isStartPage(url)) {
@@ -456,46 +506,16 @@ class GeckoWebEngineSession(
             }
 
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
-                val uri = response.uri
-                val disp = GeckoSessionDelegates.extractHeaderCaseInsensitive(response.headers, "Content-Disposition")
-                val mime = GeckoSessionDelegates.extractHeaderCaseInsensitive(response.headers, "Content-Type")
-                    ?.substringBefore(';')?.trim()
-                if (GeckoSessionDelegates.isXpiExtensionResponse(uri, mime, disp)) {
-                    runCatching { response.body?.close() }
-                    mainHandler.post { chromeHandlersProvider()?.onInstallExtensionFromUrl?.invoke(uri) }
-                    return
-                }
-                val contentLength = GeckoSessionDelegates.extractHeaderCaseInsensitive(response.headers, "Content-Length")
-                    ?.toLongOrNull() ?: -1L
-                val guessed = DownloadUriHelper.safeGuessFileName(uri, disp, mime)
-                if (DownloadUriHelper.isBlobUrl(uri) || DownloadUriHelper.isDataUrl(uri)) {
-                    blobStaging.executeIo {
-                        val staged = GeckoSessionDelegates.stageExternalResponseBodyIfNeeded(appContext, response)
-                        dispatchDownloadRequest(
-                            EngineDownloadRequest(
-                                url = uri,
-                                contentDisposition = disp,
-                                mimeType = mime,
-                                suggestedFileName = guessed,
-                                stagedFilePath = staged?.absolutePath,
-                                contentLength = staged?.length() ?: contentLength,
-                                refererUrl = _currentUrl
-                            )
-                        )
-                    }
-                } else {
-                    runCatching { response.body?.close() }
-                    dispatchDownloadRequest(
-                        EngineDownloadRequest(
-                            url = uri,
-                            contentDisposition = disp,
-                            mimeType = mime,
-                            suggestedFileName = guessed,
-                            contentLength = contentLength,
-                            refererUrl = _currentUrl
-                        )
-                    )
-                }
+                GeckoSessionDelegates.handleExternalResponse(
+                    appContext = appContext,
+                    response = response,
+                    refererUrl = _currentUrl,
+                    executeIo = { task -> blobStaging.executeIo(task) },
+                    onInstallExtension = { uri ->
+                        mainHandler.post { chromeHandlersProvider()?.onInstallExtensionFromUrl?.invoke(uri) }
+                    },
+                    onDownloadRequest = ::dispatchDownloadRequest
+                )
             }
         }
 
@@ -511,11 +531,9 @@ class GeckoWebEngineSession(
             chromeHandlersProvider = chromeHandlersProvider
         )
 
-        geckoSession.scrollDelegate = object : GeckoSession.ScrollDelegate {
-            override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
-                lastKnownScrollY = scrollY
-                onScrollPositionChanged(scrollY)
-            }
+        GeckoSessionDelegates.attachScrollTracking(geckoSession, mainHandler) { scrollY ->
+            lastKnownScrollY = scrollY
+            onScrollPositionChanged(scrollY)
         }
     }
 
