@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.database.OrbitDatabase
@@ -296,7 +298,13 @@ class DeepImageScraperAndCollectionsTest {
             val savedCount = runBlocking { repo.observeAll().first().size }
             assertTrue("Expected scraped images persisted in Room, got $savedCount", savedCount >= 5)
         } finally {
+            val vmJob = viewModel.viewModelScope.coroutineContext[Job]
             viewModelStore.clear()
+            val deadline = System.currentTimeMillis() + 3_000L
+            while (vmJob != null && !vmJob.isCompleted && System.currentTimeMillis() < deadline) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(5)
+            }
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             db.close()
         }

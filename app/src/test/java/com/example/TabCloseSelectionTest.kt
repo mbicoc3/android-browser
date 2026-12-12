@@ -13,6 +13,9 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import java.util.concurrent.Executor
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
@@ -50,8 +53,11 @@ class TabCloseSelectionTest {
     val composeRule = createComposeRule()
 
     private fun createInMemoryBrowserDeps(context: Context): Pair<OrbitDatabase, BrowserRepository> {
+        val inlineExecutor = Executor { runnable -> runnable.run() }
         val db = Room.inMemoryDatabaseBuilder(context, OrbitDatabase::class.java)
             .allowMainThreadQueries()
+            .setQueryExecutor(inlineExecutor)
+            .setTransactionExecutor(inlineExecutor)
             .build()
         val okHttp = NetworkClientFactory.createOkHttpClient()
         val moshi = NetworkClientFactory.createMoshi()
@@ -95,6 +101,22 @@ class TabCloseSelectionTest {
         return store to vm
     }
 
+    private fun closeViewModelAndDb(
+        store: ViewModelStore,
+        vm: BrowserViewModel,
+        db: OrbitDatabase
+    ) {
+        val vmJob = vm.viewModelScope.coroutineContext[Job]
+        store.clear()
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (vmJob != null && !vmJob.isCompleted && System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        db.close()
+    }
+
     @Test
     fun closeTab_returnsToPreviousActiveTabInsteadOfTrailingNewTab() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -127,9 +149,7 @@ class TabCloseSelectionTest {
             assertEquals(trailingNewTab, vm.uiState.value.activeTabId)
             assertTrue(vm.uiState.value.tabs.any { it.id == initialTabId })
         } finally {
-            store.clear()
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            db.close()
+            closeViewModelAndDb(store, vm, db)
         }
     }
 
@@ -169,9 +189,7 @@ class TabCloseSelectionTest {
             assertEquals(s2, vm.uiState.value.activeTabId)
             assertTrue(vm.uiState.value.tabs.any { it.id == s1 })
         } finally {
-            store.clear()
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            db.close()
+            closeViewModelAndDb(store, vm, db)
         }
     }
 
@@ -213,9 +231,7 @@ class TabCloseSelectionTest {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             assertEquals(keepId, vm.uiState.value.activeTabId)
         } finally {
-            store.clear()
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            db.close()
+            closeViewModelAndDb(store, vm, db)
         }
     }
 
