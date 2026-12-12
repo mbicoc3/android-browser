@@ -73,6 +73,65 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Cache Robolectric SDK Jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: ${{ runner.os }}-robolectric-4.16.1-sdk26-sdk33
+
+      - name: Prefetch Robolectric SDK Jars
+        run: |
+          M2_BASE="${HOME}/.m2/repository/org/robolectric/android-all-instrumented"
+          MIRRORS=(
+            "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented"
+            "https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all-instrumented"
+            "https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented"
+          )
+          download_artifact_file() {
+            local ver="$1"
+            local filename="$2"
+            local dest_dir="$3"
+            local tmp_file
+            tmp_file=$(mktemp)
+            for base_url in "${MIRRORS[@]}"; do
+              if curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
+                --connect-timeout 15 --max-time 180 \
+                -A "orbit-browser-ci/1.0" \
+                "${base_url}/${ver}/${filename}" -o "${tmp_file}"; then
+                mv "${tmp_file}" "${dest_dir}/${filename}"
+                return 0
+              fi
+            done
+            rm -f "${tmp_file}"
+            return 1
+          }
+          for ver in "13-robolectric-9030017-i7" "8.0.0_r4-robolectric-r1-i7"; do
+            dest_dir="${M2_BASE}/${ver}"
+            jar_name="android-all-instrumented-${ver}.jar"
+            pom_name="android-all-instrumented-${ver}.pom"
+            if [ -s "${dest_dir}/${jar_name}" ]; then
+              echo "Cached Robolectric SDK jar present: ${dest_dir}/${jar_name}"
+              continue
+            fi
+            stage_dir=$(mktemp -d)
+            download_artifact_file "${ver}" "${pom_name}" "${stage_dir}"
+            download_artifact_file "${ver}" "${pom_name}.sha512" "${stage_dir}" || true
+            download_artifact_file "${ver}" "${jar_name}" "${stage_dir}"
+            download_artifact_file "${ver}" "${jar_name}.sha512" "${stage_dir}" || true
+            if [ -s "${stage_dir}/${jar_name}.sha512" ]; then
+              expected=$(tr -d '[:space:]' < "${stage_dir}/${jar_name}.sha512" | cut -c1-128)
+              actual=$(sha512sum "${stage_dir}/${jar_name}" | awk '{print $1}')
+              if [ -n "${expected}" ] && [ "${expected}" != "${actual}" ]; then
+                echo "::error::SHA-512 mismatch for ${jar_name} (expected ${expected}, got ${actual})"
+                exit 1
+              fi
+            fi
+            mkdir -p "${dest_dir}"
+            mv "${stage_dir}"/* "${dest_dir}/"
+            rmdir "${stage_dir}"
+            echo "Prefetched Robolectric SDK jar: ${dest_dir}/${jar_name}"
+          done
+
       - name: Run Unit Tests
         run: |
           if [ -x ./gradlew ]; then

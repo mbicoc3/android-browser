@@ -85,7 +85,10 @@ android {
   testOptions {
     unitTests {
       isIncludeAndroidResources = true
-      all { it.forkEvery = 5 }
+      all {
+        it.forkEvery = 5
+        it.systemProperty("java.net.preferIPv4Stack", "true")
+      }
     }
   }
   dependenciesInfo {
