@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,7 +28,6 @@ import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSettingSwitchRow
 import com.example.core.ui.components.OrbitSurfaceCard
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.browser.webview.PoolMemoryStats
 
@@ -48,7 +47,7 @@ fun MemorySaverSettingsSection(
         OrbitSettingSwitchRow(
             title = stringResource(R.string.settings_ram_saver_toggle),
             subtitle = stringResource(R.string.settings_ram_saver_subtitle),
-            icon = Icons.Rounded.Bedtime,
+            icon = Icons.Outlined.Bedtime,
             checked = preferences.ramSaverEnabled,
             onCheckedChange = onRamSaverEnabledChange,
             testTag = "setting_ram_saver_enabled"
@@ -72,9 +71,9 @@ fun MemorySaverSettingsSection(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Speed,
+                            imageVector = Icons.Outlined.Speed,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Column {
                             Text(
@@ -94,8 +93,7 @@ fun MemorySaverSettingsSection(
                     }
                     OrbitBadgeChip(
                         text = stringResource(R.string.tabs_memory_status, liveTabsCount, sleepingTabsCount),
-                        leadingIcon = Icons.Rounded.Memory,
-                        accentColor = if (sleepingTabsCount > 0) OrbitEmerald else MaterialTheme.colorScheme.primary,
+                        leadingIcon = Icons.Outlined.Memory,
                         modifier = Modifier.testTag("settings_memory_live_stats_chip")
                     )
                 }
@@ -130,7 +128,7 @@ fun MemorySaverSettingsSection(
                     } else {
                         stringResource(R.string.settings_ram_saver_sleep_now)
                     },
-                    icon = Icons.Rounded.Bedtime,
+                    icon = Icons.Outlined.Bedtime,
                     enabled = awakeBackgroundTabsCount > 0,
                     onClick = onSleepBackgroundTabsNow,
                     modifier = Modifier

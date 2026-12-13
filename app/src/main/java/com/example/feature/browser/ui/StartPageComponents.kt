@@ -23,16 +23,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentPasteGo
-import androidx.compose.material.icons.rounded.NightsStay
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentPasteGo
+import androidx.compose.material.icons.outlined.NightsStay
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,20 +75,15 @@ import com.example.core.network.FaviconHtmlParser
 import com.example.core.ui.components.OrbitControlTokens
 import com.example.core.ui.components.OrbitSearchPillSurface
 import com.example.core.ui.components.rememberSynchronizedTextFieldState
-import com.example.core.ui.theme.OrbitCyan
 import com.example.core.ui.theme.OrbitDarkOnSurface
 import com.example.core.ui.theme.OrbitDarkOnSurfaceVariant
 import com.example.core.ui.theme.OrbitDarkOutline
 import com.example.core.ui.theme.OrbitDarkSurface
-import com.example.core.ui.theme.OrbitEmerald
-import com.example.core.ui.theme.OrbitGradientIndigo
 import com.example.core.ui.theme.OrbitIncognitoPurple
 import com.example.core.ui.theme.OrbitIncognitoSurface
-import com.example.core.ui.theme.OrbitLightEmerald
 import com.example.core.ui.theme.OrbitLightOnSurface
 import com.example.core.ui.theme.OrbitLightOnSurfaceVariant
 import com.example.core.ui.theme.OrbitLightOutline
-import com.example.core.ui.theme.OrbitLightPrimary
 import com.example.core.ui.theme.OrbitLightSurfaceVariant
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.core.ui.theme.OrbitSpeedDialDarkInk
@@ -141,7 +136,7 @@ internal fun StartPageHeaderRow(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = if (isIncognito) Icons.Rounded.Security else Icons.Rounded.Person,
+                        imageVector = if (isIncognito) Icons.Outlined.Security else Icons.Outlined.Person,
                         contentDescription = stringResource(R.string.vault_title),
                         tint = if (isIncognito) OrbitIncognitoPurple else pillForeground,
                         modifier = Modifier.size(20.dp)
@@ -162,16 +157,12 @@ internal fun StartPageHeaderRow(
                 ) {
                     Icon(
                         imageVector = when {
-                            isIncognito -> Icons.Rounded.NightsStay
-                            blockTrackers -> Icons.Rounded.Shield
-                            else -> Icons.Rounded.Public
+                            isIncognito -> Icons.Outlined.NightsStay
+                            blockTrackers -> Icons.Outlined.Shield
+                            else -> Icons.Outlined.Public
                         },
                         contentDescription = null,
-                        tint = when {
-                            isIncognito -> OrbitIncognitoPurple
-                            blockTrackers -> if (isDarkTheme) OrbitEmerald else OrbitLightEmerald
-                            else -> if (isDarkTheme) OrbitCyan else OrbitLightPrimary
-                        },
+                        tint = if (isIncognito) OrbitIncognitoPurple else pillForeground,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -189,7 +180,7 @@ internal fun StartPageHeaderRow(
             modifier = Modifier.testTag("start_customize_button")
         ) {
             Icon(
-                imageVector = Icons.Rounded.Tune,
+                imageVector = Icons.Outlined.Tune,
                 contentDescription = "Customize Home Page",
                 tint = customizeColor
             )
@@ -227,8 +218,8 @@ internal fun FloatingStartSearchPill(
     }
     val activeAccent = when {
         isIncognito -> OrbitIncognitoPurple
-        isDarkTheme -> OrbitCyan
-        else -> OrbitLightPrimary
+        isDarkTheme -> OrbitDarkOnSurface
+        else -> OrbitLightOnSurface
     }
 
     val textSync = rememberSynchronizedTextFieldState(
@@ -264,20 +255,20 @@ internal fun FloatingStartSearchPill(
                         .size(28.dp)
                         .clip(CircleShape)
                         .background(
-                            Brush.linearGradient(
-                                colors = if (isIncognito) {
-                                    listOf(OrbitIncognitoPurple, OrbitGradientIndigo)
-                                } else {
-                                    listOf(OrbitCyan, OrbitGradientIndigo, OrbitEmerald)
-                                }
-                            )
+                            if (isIncognito) {
+                                Brush.linearGradient(
+                                    colors = listOf(OrbitIncognitoPurple, OrbitIncognitoPurple.copy(alpha = 0.72f))
+                                )
+                            } else {
+                                SolidColor(if (useDarkPill) OrbitDarkOutline else OrbitLightOutline)
+                            }
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (isIncognito) Icons.Rounded.Security else Icons.Rounded.Public,
+                        imageVector = if (isIncognito) Icons.Outlined.Security else Icons.Outlined.Public,
                         contentDescription = searchEngine.displayName,
-                        tint = Color.White,
+                        tint = if (isIncognito) Color.White else textColor,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -327,7 +318,7 @@ internal fun FloatingStartSearchPill(
                         .testTag("start_search_clear_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = Icons.Outlined.Close,
                         contentDescription = stringResource(R.string.action_clear),
                         tint = hintColor,
                         modifier = Modifier.size(18.dp)
@@ -340,9 +331,9 @@ internal fun FloatingStartSearchPill(
                         .testTag("start_search_go_button")
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
                         contentDescription = stringResource(R.string.omnibox_action_go),
-                        tint = activeAccent,
+                        tint = textColor,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -354,7 +345,7 @@ internal fun FloatingStartSearchPill(
                         .testTag("start_paste_and_go")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.ContentPasteGo,
+                        imageVector = Icons.Outlined.ContentPasteGo,
                         contentDescription = stringResource(R.string.omnibox_action_paste_go),
                         tint = textColor,
                         modifier = Modifier.size(20.dp)
@@ -504,7 +495,7 @@ internal fun AddShortcutTile(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Rounded.Add,
+                    imageVector = Icons.Outlined.Add,
                     contentDescription = stringResource(R.string.action_add),
                     tint = iconColor,
                     modifier = Modifier.size(26.dp)

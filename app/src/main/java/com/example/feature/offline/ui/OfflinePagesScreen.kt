@@ -16,9 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.OfflinePin
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.OfflinePin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,7 +72,7 @@ fun OfflinePagesScreen(
                             modifier = Modifier.testTag("offline_pages_clear_all")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.DeleteSweep,
+                                imageVector = Icons.Outlined.DeleteSweep,
                                 contentDescription = stringResource(R.string.offline_pages_clear_all)
                             )
                         }
@@ -163,9 +163,9 @@ private fun OfflinePageRowCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Rounded.OfflinePin,
+                imageVector = Icons.Outlined.OfflinePin,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -197,7 +197,7 @@ private fun OfflinePageRowCard(
                 modifier = Modifier.testTag("offline_page_delete_${page.id}")
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
+                    imageVector = Icons.Outlined.DeleteOutline,
                     contentDescription = stringResource(R.string.action_delete)
                 )
             }

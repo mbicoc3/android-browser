@@ -22,11 +22,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -107,7 +107,7 @@ fun SandboxesScreen(
         floatingActionButton = {
             OrbitExtendedFloatingActionButton(
                 text = stringResource(R.string.sandboxes_new),
-                icon = Icons.Rounded.Add,
+                icon = Icons.Outlined.Add,
                 onClick = { showCreateDialog = true },
                 modifier = Modifier.testTag("sandboxes_add_fab")
             )
@@ -303,25 +303,25 @@ private fun SandboxProfileCard(
             ) {
                 OrbitActionPill(
                     label = "Open",
-                    leadingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    leadingIcon = Icons.AutoMirrored.Outlined.OpenInNew,
                     onClick = onOpenTab,
                     modifier = Modifier.testTag("sandbox_open_${sandbox.id}")
                 )
                 OrbitActionPill(
                     label = "Clear",
-                    leadingIcon = Icons.Rounded.CleaningServices,
+                    leadingIcon = Icons.Outlined.CleaningServices,
                     onClick = onClearData,
                     modifier = Modifier.testTag("sandbox_clear_${sandbox.id}")
                 )
                 OrbitActionPill(
                     label = "Edit",
-                    leadingIcon = Icons.Rounded.Edit,
+                    leadingIcon = Icons.Outlined.Edit,
                     onClick = onEdit,
                     modifier = Modifier.testTag("sandbox_edit_${sandbox.id}")
                 )
                 OrbitActionPill(
                     label = "Delete",
-                    leadingIcon = Icons.Rounded.DeleteOutline,
+                    leadingIcon = Icons.Outlined.DeleteOutline,
                     onClick = onDelete,
                     modifier = Modifier.testTag("sandbox_delete_${sandbox.id}")
                 )

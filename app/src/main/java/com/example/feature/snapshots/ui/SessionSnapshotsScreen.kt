@@ -21,12 +21,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AddToQueue
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.RestorePage
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AddToQueue
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.RestorePage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -106,7 +106,7 @@ fun SessionSnapshotsScreen(
                             modifier = Modifier.testTag("snapshots_clear_all_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.DeleteSweep,
+                                imageVector = Icons.Outlined.DeleteSweep,
                                 contentDescription = stringResource(R.string.snapshots_clear_all)
                             )
                         }
@@ -118,7 +118,7 @@ fun SessionSnapshotsScreen(
             if (standardLiveTabsCount > 0) {
                 OrbitExtendedFloatingActionButton(
                     text = stringResource(R.string.snapshots_save_current),
-                    icon = Icons.Rounded.Add,
+                    icon = Icons.Outlined.Add,
                     onClick = { showCreateDialog = true },
                     modifier = Modifier.testTag("save_snapshot_fab")
                 )
@@ -335,7 +335,7 @@ private fun SessionSnapshotCard(
                         .testTag("snapshot_rename_${snapshot.id}")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Edit,
+                        imageVector = Icons.Outlined.Edit,
                         contentDescription = stringResource(R.string.action_rename),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
@@ -348,7 +348,7 @@ private fun SessionSnapshotCard(
                         .testTag("snapshot_delete_${snapshot.id}")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
+                        imageVector = Icons.Outlined.DeleteOutline,
                         contentDescription = stringResource(R.string.action_delete),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
@@ -396,13 +396,13 @@ private fun SessionSnapshotCard(
             ) {
                 OrbitActionPill(
                     label = stringResource(R.string.snapshots_restore_replace),
-                    leadingIcon = Icons.Rounded.RestorePage,
+                    leadingIcon = Icons.Outlined.RestorePage,
                     onClick = onReplace,
                     modifier = Modifier.testTag("snapshot_replace_${snapshot.id}")
                 )
                 OrbitActionPill(
                     label = stringResource(R.string.snapshots_restore_merge),
-                    leadingIcon = Icons.Rounded.AddToQueue,
+                    leadingIcon = Icons.Outlined.AddToQueue,
                     onClick = onMerge,
                     modifier = Modifier.testTag("snapshot_merge_${snapshot.id}")
                 )

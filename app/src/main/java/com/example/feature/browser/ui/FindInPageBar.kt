@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -89,7 +89,7 @@ fun FindInPageBar(
                                     .testTag("find_in_page_clear")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Close,
+                                    imageVector = Icons.Outlined.Close,
                                     contentDescription = stringResource(R.string.action_clear),
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -118,20 +118,20 @@ fun FindInPageBar(
                 enabled = hasMatches,
                 modifier = Modifier.testTag("find_in_page_prev")
             ) {
-                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Previous match")
+                Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "Previous match")
             }
             IconButton(
                 onClick = onNext,
                 enabled = hasMatches,
                 modifier = Modifier.testTag("find_in_page_next")
             ) {
-                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Next match")
+                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Next match")
             }
             IconButton(
                 onClick = onClose,
                 modifier = Modifier.testTag("find_in_page_close")
             ) {
-                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close))
+                Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.action_close))
             }
         }
     }

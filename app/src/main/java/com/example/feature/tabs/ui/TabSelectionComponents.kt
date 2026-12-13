@@ -21,23 +21,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.LinkOff
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material.icons.rounded.RestorePage
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.RestorePage
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.ui.draw.clip
 import com.example.core.datastore.TabViewMode
 import com.example.core.ui.components.OrbitActionPill
@@ -77,9 +77,9 @@ internal fun TabSelectionIndicator(
     ) {
         Icon(
             imageVector = if (selected) {
-                Icons.Rounded.CheckCircle
+                Icons.Outlined.CheckCircle
             } else {
-                Icons.Rounded.RadioButtonUnchecked
+                Icons.Outlined.RadioButtonUnchecked
             },
             contentDescription = if (selected) "Selected" else "Not selected",
             tint = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -109,7 +109,7 @@ internal fun TabSelectionTopBar(
             modifier = Modifier.testTag("tabs_selection_close")
         ) {
             Icon(
-                imageVector = Icons.Rounded.Close,
+                imageVector = Icons.Outlined.Close,
                 contentDescription = stringResource(R.string.action_close),
                 tint = MaterialTheme.colorScheme.onSurface
             )
@@ -170,7 +170,7 @@ internal fun TabSelectionActionDock(
         ) {
             OrbitPrimaryButton(
                 text = stringResource(R.string.tabs_move_group),
-                icon = Icons.Rounded.Folder,
+                icon = Icons.Outlined.Folder,
                 enabled = hasSelection,
                 onClick = onMoveToGroup,
                 modifier = Modifier
@@ -190,9 +190,9 @@ internal fun TabSelectionActionDock(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Rounded.Bedtime,
+                            imageVector = Icons.Outlined.Bedtime,
                             contentDescription = stringResource(R.string.tabs_sleep_selected),
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -211,7 +211,7 @@ internal fun TabSelectionActionDock(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Rounded.LinkOff,
+                            imageVector = Icons.Outlined.LinkOff,
                             contentDescription = stringResource(R.string.tabs_ungroup),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(18.dp)
@@ -221,7 +221,7 @@ internal fun TabSelectionActionDock(
             }
             OrbitSecondaryButton(
                 text = if (hasSelection) "${stringResource(R.string.action_close)} ($selectedCount)" else stringResource(R.string.action_close),
-                icon = Icons.Rounded.DeleteOutline,
+                icon = Icons.Outlined.DeleteOutline,
                 enabled = hasSelection,
                 isDestructive = true,
                 onClick = onCloseSelected,
@@ -263,7 +263,7 @@ internal fun TabsMainTopBar(
                 modifier = Modifier.testTag("tabs_back_button")
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                     contentDescription = stringResource(R.string.action_back),
                     tint = MaterialTheme.colorScheme.onSurface
                 )
@@ -278,7 +278,7 @@ internal fun TabsMainTopBar(
                     label = stringResource(R.string.tabs_title),
                     count = standardCount,
                     selected = !showPrivateSection,
-                    accentColor = MaterialTheme.colorScheme.primary,
+                    accentColor = MaterialTheme.colorScheme.onSurface,
                     onClick = { onSelectMode(false) },
                     modifier = Modifier.testTag("tabs_mode_standard")
                 )
@@ -302,9 +302,9 @@ internal fun TabsMainTopBar(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                        imageVector = if (searchExpanded) Icons.Outlined.Close else Icons.Outlined.Search,
                         contentDescription = stringResource(R.string.tabs_search_placeholder),
-                        tint = if (searchExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -314,7 +314,7 @@ internal fun TabsMainTopBar(
 
             OrbitGhostButton(
                 text = stringResource(R.string.tabs_close_all),
-                icon = Icons.Rounded.DeleteSweep,
+                icon = Icons.Outlined.DeleteSweep,
                 isDestructive = true,
                 onClick = onCloseAll,
                 modifier = Modifier.testTag("tabs_close_all_button")
@@ -328,7 +328,7 @@ internal fun TabsMainTopBar(
                 placeholder = stringResource(R.string.tabs_search_placeholder),
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Rounded.Search,
+                        imageVector = Icons.Outlined.Search,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
@@ -337,7 +337,7 @@ internal fun TabsMainTopBar(
                     {
                         IconButton(onClick = { onSearchQueryChange("") }) {
                             Icon(
-                                imageVector = Icons.Rounded.Close,
+                                imageVector = Icons.Outlined.Close,
                                 contentDescription = stringResource(R.string.action_clear),
                                 modifier = Modifier.size(16.dp)
                             )
@@ -426,14 +426,14 @@ internal fun TabViewModeSwitcherBar(
             label = stringResource(R.string.tabs_view_card),
             selected = selectedMode == TabViewMode.CARD,
             onClick = { onSelectMode(TabViewMode.CARD) },
-            leadingIcon = Icons.Rounded.GridView,
+            leadingIcon = Icons.Outlined.GridView,
             modifier = Modifier.testTag("tabs_view_mode_card")
         )
         OrbitSegmentPill(
             label = stringResource(R.string.tabs_view_list),
             selected = selectedMode == TabViewMode.LIST,
             onClick = { onSelectMode(TabViewMode.LIST) },
-            leadingIcon = Icons.Rounded.ViewAgenda,
+            leadingIcon = Icons.Outlined.ViewAgenda,
             modifier = Modifier.testTag("tabs_view_mode_list")
         )
         if (hasTabs) {
@@ -441,31 +441,31 @@ internal fun TabViewModeSwitcherBar(
                 label = stringResource(R.string.tabs_select),
                 selected = selectionMode,
                 onClick = onToggleSelectionMode,
-                leadingIcon = Icons.Rounded.Checklist,
+                leadingIcon = Icons.Outlined.Checklist,
                 modifier = Modifier.testTag("tabs_select_mode_button")
             )
         }
         OrbitActionPill(
             label = "Auto-Group",
-            leadingIcon = Icons.Rounded.AutoAwesome,
+            leadingIcon = Icons.Outlined.AutoAwesome,
             onClick = onAutoGroup,
             modifier = Modifier.testTag("tabs_auto_group_button")
         )
         OrbitActionPill(
             label = "+ Group",
-            leadingIcon = Icons.Rounded.CreateNewFolder,
+            leadingIcon = Icons.Outlined.CreateNewFolder,
             onClick = onNewGroup,
             modifier = Modifier.testTag("tabs_new_group_button")
         )
         OrbitActionPill(
             label = stringResource(R.string.snapshots_title),
-            leadingIcon = Icons.Rounded.RestorePage,
+            leadingIcon = Icons.Outlined.RestorePage,
             onClick = onOpenSnapshots,
             modifier = Modifier.testTag("tabs_snapshots_button")
         )
         OrbitActionPill(
             label = "Sandboxes",
-            leadingIcon = Icons.Rounded.Layers,
+            leadingIcon = Icons.Outlined.Layers,
             onClick = onOpenSandboxes,
             modifier = Modifier.testTag("tabs_sandboxes_button")
         )

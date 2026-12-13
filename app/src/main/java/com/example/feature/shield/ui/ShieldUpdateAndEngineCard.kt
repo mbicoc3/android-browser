@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,7 +28,6 @@ import com.example.core.ui.components.OrbitNoticeBanner
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSettingSwitchRow
 import com.example.core.ui.components.OrbitSurfaceCard
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.shield.model.ShieldEngineStats
 
@@ -63,9 +62,9 @@ fun ShieldAutoUpdateSection(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Schedule,
+                            imageVector = Icons.Outlined.Schedule,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Column {
                             Text(
@@ -102,7 +101,7 @@ fun ShieldAutoUpdateSection(
                         accentColor = if (updateInterval == ShieldUpdateInterval.MANUAL_ONLY) {
                             null
                         } else {
-                            MaterialTheme.colorScheme.primary
+                            MaterialTheme.colorScheme.onSurface
                         },
                         isSubtle = updateInterval == ShieldUpdateInterval.MANUAL_ONLY,
                         modifier = Modifier.testTag("shield_schedule_badge")
@@ -132,7 +131,7 @@ fun ShieldAutoUpdateSection(
             } else {
                 stringResource(R.string.shield_sync_wifi_only_subtitle)
             },
-            icon = Icons.Rounded.Wifi,
+            icon = Icons.Outlined.Wifi,
             checked = syncWifiOnly,
             enabled = updateInterval != ShieldUpdateInterval.MANUAL_ONLY,
             onCheckedChange = onSyncWifiOnlyChange,
@@ -147,7 +146,7 @@ fun ShieldAutoUpdateSection(
                 } else {
                     stringResource(R.string.shield_native_rust_inactive_subtitle)
                 },
-                icon = Icons.Rounded.Memory,
+                icon = Icons.Outlined.Memory,
                 checked = useNativeRust,
                 onCheckedChange = onUseNativeRustChange,
                 testTag = "shield_native_rust_switch"
@@ -156,8 +155,8 @@ fun ShieldAutoUpdateSection(
             OrbitNoticeBanner(
                 text = stringResource(R.string.shield_native_rust_not_bundled_title),
                 subtitle = stringResource(R.string.shield_native_rust_not_bundled_subtitle),
-                icon = Icons.Rounded.Memory,
-                accentColor = OrbitEmerald,
+                icon = Icons.Outlined.Memory,
+                accentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 trailing = {
                     OrbitBadgeChip(
                         text = stringResource(R.string.shield_engine_kotlin_badge),

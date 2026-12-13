@@ -281,7 +281,7 @@ fun OrbitGhostButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
 ) {
     val palette = rememberOrbitSurfacePalette()
-    val tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         TextButton(
@@ -414,17 +414,17 @@ fun OrbitTextField(
         unfocusedContainerColor = unfocusedContainer,
         disabledContainerColor = unfocusedContainer.copy(alpha = 0.5f),
         errorContainerColor = unfocusedContainer,
-        focusedBorderColor = primary.copy(alpha = 0.9f),
+        focusedBorderColor = MaterialTheme.colorScheme.outline,
         unfocusedBorderColor = palette.hairline,
         disabledBorderColor = palette.hairline.copy(alpha = 0.45f),
         errorBorderColor = MaterialTheme.colorScheme.error,
-        focusedLabelColor = primary,
+        focusedLabelColor = MaterialTheme.colorScheme.onSurface,
         unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        focusedLeadingIconColor = primary,
+        focusedLeadingIconColor = MaterialTheme.colorScheme.onSurface,
         unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        focusedTrailingIconColor = primary,
+        focusedTrailingIconColor = MaterialTheme.colorScheme.onSurface,
         unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        cursorColor = primary
+        cursorColor = MaterialTheme.colorScheme.onSurface
     )
 
     if (visualTransformation == VisualTransformation.None) {

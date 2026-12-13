@@ -15,12 +15,12 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,7 +49,6 @@ import com.example.core.ui.components.OrbitSheetHeader
 import com.example.core.ui.components.OrbitSheetPagerTabs
 import com.example.core.ui.components.OrbitSheetPanel
 import com.example.core.ui.components.OrbitSheetStatusPill
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.feature.extensions.model.InstalledExtensionUi
 import kotlinx.coroutines.launch
 
@@ -108,19 +107,19 @@ fun ToolsMenuSheet(
         OrbitSheetHeader(
             title = "Orbit",
             subtitle = "v${BuildConfig.VERSION_NAME}",
-            icon = Icons.Rounded.Tune,
-            iconTint = if (blockTrackers) OrbitEmerald else MaterialTheme.colorScheme.onSurface,
+            icon = Icons.Outlined.Tune,
+            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
             trailing = {
                 if (isPageActive && blockTrackers) {
                     OrbitSheetStatusPill(
                         text = "$blockedTrackersCount blocked",
-                        color = OrbitEmerald
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 if (isPageActive) {
                     OrbitActionPill(
                         label = stringResource(R.string.menu_reload_page),
-                        leadingIcon = Icons.Rounded.Refresh,
+                        leadingIcon = Icons.Outlined.Refresh,
                         onClick = {
                             onDismiss()
                             onReloadActivePage()
@@ -137,20 +136,18 @@ fun ToolsMenuSheet(
         ) {
             OrbitCompactSwitchTile(
                 label = "Ad Block",
-                icon = Icons.Rounded.Shield,
+                icon = Icons.Outlined.Shield,
                 checked = blockTrackers,
                 enabled = true,
-                activeTint = OrbitEmerald,
                 testTag = "menu_toggle_track_ad_blocker",
                 onCheckedChange = onToggleBlockTrackers,
                 modifier = Modifier.weight(1f)
             )
             OrbitCompactSwitchTile(
                 label = "Cosmetic",
-                icon = Icons.Rounded.AutoFixHigh,
+                icon = Icons.Outlined.AutoFixHigh,
                 checked = cosmeticFilteringEnabled,
                 enabled = blockTrackers,
-                activeTint = OrbitEmerald,
                 testTag = "menu_toggle_cosmetic_filtering",
                 onCheckedChange = onToggleCosmeticFiltering,
                 modifier = Modifier.weight(1f)
@@ -168,10 +165,9 @@ fun ToolsMenuSheet(
                 } else {
                     stringResource(R.string.menu_site_unblock_label)
                 },
-                icon = Icons.Rounded.Public,
+                icon = Icons.Outlined.Public,
                 checked = siteUnblockMode.isEnabled,
                 enabled = true,
-                activeTint = OrbitEmerald,
                 testTag = "menu_toggle_site_unblock",
                 onCheckedChange = onToggleSiteUnblock,
                 modifier = Modifier.weight(1.48f)
@@ -195,9 +191,9 @@ fun ToolsMenuSheet(
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Extension,
+                            imageVector = Icons.Outlined.Extension,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
@@ -223,7 +219,7 @@ fun ToolsMenuSheet(
                 activePopupExtensions.forEach { ext ->
                     OrbitActionPill(
                         label = ext.toolbarPillLabel(),
-                        leadingIcon = Icons.Rounded.Extension,
+                        leadingIcon = Icons.Outlined.Extension,
                         leadingBitmap = ext.iconBitmap,
                         onClick = {
                             onDismiss()
@@ -299,11 +295,7 @@ private fun ToolGridSlide(
                         icon = module.icon,
                         enabled = enabled,
                         selected = isHighlighted,
-                        accentColor = if (module.id == "shield" && blockTrackers) {
-                            OrbitEmerald
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
+                        accentColor = MaterialTheme.colorScheme.onSurface,
                         onClick = {
                             if (enabled) {
                                 onDismiss()
@@ -376,7 +368,7 @@ private fun GesturesGuideSlide() {
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1
                     )
                 }

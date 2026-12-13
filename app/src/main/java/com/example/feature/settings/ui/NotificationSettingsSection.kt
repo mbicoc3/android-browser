@@ -11,12 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.NotificationsPaused
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsPaused
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,7 +37,6 @@ import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSettingSwitchRow
 import com.example.core.ui.components.OrbitSurfaceCard
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitSpacing
 
 @Composable
@@ -81,13 +80,13 @@ fun NotificationSettingsSection(
                     ) {
                         Icon(
                             imageVector = if (permissionSnapshot.isReadyToPost) {
-                                Icons.Rounded.NotificationsActive
+                                Icons.Outlined.NotificationsActive
                             } else {
-                                Icons.Rounded.NotificationsPaused
+                                Icons.Outlined.NotificationsPaused
                             },
                             contentDescription = null,
                             tint = if (permissionSnapshot.isReadyToPost) {
-                                OrbitEmerald
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             } else {
                                 MaterialTheme.colorScheme.error
                             }
@@ -106,7 +105,7 @@ fun NotificationSettingsSection(
                             }
                         ),
                         accentColor = if (permissionSnapshot.isReadyToPost) {
-                            OrbitEmerald
+                            MaterialTheme.colorScheme.onSurface
                         } else {
                             MaterialTheme.colorScheme.error
                         },
@@ -122,7 +121,7 @@ fun NotificationSettingsSection(
                     if (permissionSnapshot.runtimePermissionRequired && !permissionSnapshot.runtimePermissionGranted) {
                         OrbitPrimaryButton(
                             text = stringResource(R.string.notifications_allow_action),
-                            icon = Icons.Rounded.NotificationsActive,
+                            icon = Icons.Outlined.NotificationsActive,
                             contentPadding = PaddingValues(horizontal = 12.dp),
                             onClick = {
                                 runtimePermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -134,7 +133,7 @@ fun NotificationSettingsSection(
                     }
                     OrbitSecondaryButton(
                         text = stringResource(R.string.notifications_system_settings),
-                        icon = Icons.Rounded.Settings,
+                        icon = Icons.Outlined.Settings,
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         onClick = onOpenSystemSettings,
                         modifier = Modifier
@@ -144,7 +143,7 @@ fun NotificationSettingsSection(
                     if (permissionSnapshot.isReadyToPost && preferences.notificationsEnabled) {
                         OrbitActionPill(
                             label = stringResource(R.string.notifications_test_action),
-                            leadingIcon = Icons.Rounded.Notifications,
+                            leadingIcon = Icons.Outlined.Notifications,
                             onClick = onSendTestNotification,
                             modifier = Modifier.testTag("settings_notifications_test_button")
                         )
@@ -155,7 +154,7 @@ fun NotificationSettingsSection(
 
         OrbitSettingSwitchRow(
             title = stringResource(R.string.notifications_master_toggle),
-            icon = Icons.Rounded.Notifications,
+            icon = Icons.Outlined.Notifications,
             checked = preferences.notificationsEnabled,
             onCheckedChange = { checked ->
                 onNotificationsEnabledChange(checked)
@@ -168,7 +167,7 @@ fun NotificationSettingsSection(
 
         OrbitSettingSwitchRow(
             title = stringResource(R.string.notifications_downloads_toggle),
-            icon = Icons.Rounded.DownloadDone,
+            icon = Icons.Outlined.DownloadDone,
             checked = preferences.downloadNotificationsEnabled,
             enabled = preferences.notificationsEnabled,
             onCheckedChange = onDownloadNotificationsEnabledChange,
@@ -177,7 +176,7 @@ fun NotificationSettingsSection(
 
         OrbitSettingSwitchRow(
             title = stringResource(R.string.notifications_private_downloads_toggle),
-            icon = Icons.Rounded.Security,
+            icon = Icons.Outlined.Security,
             checked = preferences.privateDownloadNotificationsEnabled,
             enabled = preferences.notificationsEnabled && preferences.downloadNotificationsEnabled,
             onCheckedChange = onPrivateDownloadNotificationsEnabledChange,

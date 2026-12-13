@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -186,7 +186,7 @@ fun DownloadConfirmSheet(
         OrbitSheetHeader(
             title = stringResource(R.string.downloads_confirm_title),
             subtitle = if (isValidUrl) buildProbeSummary(isProbing, probeResult).takeIf { it.isNotBlank() } else null,
-            icon = Icons.Rounded.Download,
+            icon = Icons.Outlined.Download,
             trailing = {
                 OrbitSheetStatusPill(text = "${selectedChunks}x")
             }
@@ -218,7 +218,7 @@ fun DownloadConfirmSheet(
                     Text(
                         text = buildProbeSummary(isProbing, probeResult),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -248,9 +248,9 @@ fun DownloadConfirmSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.FolderOpen,
+                        imageVector = Icons.Outlined.FolderOpen,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -289,9 +289,9 @@ fun DownloadConfirmSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Bolt,
+                        imageVector = Icons.Outlined.Bolt,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
@@ -320,7 +320,7 @@ fun DownloadConfirmSheet(
         OrbitSheetPanel {
             OrbitSheetSwitchRow(
                 title = stringResource(R.string.downloads_wifi_only),
-                icon = Icons.Rounded.Wifi,
+                icon = Icons.Outlined.Wifi,
                 checked = wifiOnly,
                 onCheckedChange = { wifiOnly = it },
                 testTag = "download_confirm_wifi_switch"
@@ -328,7 +328,7 @@ fun DownloadConfirmSheet(
             OrbitSheetHairlineDivider()
             OrbitSheetSwitchRow(
                 title = stringResource(R.string.downloads_confirm_toggle),
-                icon = Icons.Rounded.Download,
+                icon = Icons.Outlined.Download,
                 checked = askBeforeDownload,
                 onCheckedChange = {
                     askBeforeDownload = it
@@ -352,7 +352,7 @@ fun DownloadConfirmSheet(
             )
             OrbitSheetPrimaryButton(
                 text = stringResource(R.string.downloads_confirm_start),
-                icon = Icons.Rounded.Download,
+                icon = Icons.Outlined.Download,
                 enabled = isValidUrl,
                 onClick = {
                     val finalUrl = urlText.trim()

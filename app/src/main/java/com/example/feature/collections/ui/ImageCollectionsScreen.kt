@@ -25,14 +25,14 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -106,14 +106,14 @@ fun ImageCollectionsScreen(
                     title = "${state.selectedIds.size}",
                     subtitle = null,
                     onBackClick = viewModel::clearSelection,
-                    backIcon = Icons.Rounded.Close,
+                    backIcon = Icons.Outlined.Close,
                     actions = {
                         IconButton(
                             onClick = viewModel::selectAllVisible,
                             modifier = Modifier.testTag("collections_bulk_select_all")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.SelectAll,
+                                imageVector = Icons.Outlined.SelectAll,
                                 contentDescription = stringResource(R.string.collections_select_all)
                             )
                         }
@@ -122,7 +122,7 @@ fun ImageCollectionsScreen(
                             modifier = Modifier.testTag("collections_bulk_move")
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
+                                imageVector = Icons.AutoMirrored.Outlined.DriveFileMove,
                                 contentDescription = stringResource(R.string.collections_move_to)
                             )
                         }
@@ -131,7 +131,7 @@ fun ImageCollectionsScreen(
                             modifier = Modifier.testTag("collections_bulk_delete")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.DeleteOutline,
+                                imageVector = Icons.Outlined.DeleteOutline,
                                 contentDescription = stringResource(R.string.action_delete)
                             )
                         }
@@ -148,7 +148,7 @@ fun ImageCollectionsScreen(
                             modifier = Modifier.testTag("collections_scrape_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
+                                imageVector = Icons.Outlined.AutoAwesome,
                                 contentDescription = stringResource(R.string.collections_deep_scrape)
                             )
                         }
@@ -158,7 +158,7 @@ fun ImageCollectionsScreen(
                                 modifier = Modifier.testTag("collections_clear_all_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.DeleteSweep,
+                                    imageVector = Icons.Outlined.DeleteSweep,
                                     contentDescription = stringResource(R.string.collections_clear_all)
                                 )
                             }
@@ -171,7 +171,7 @@ fun ImageCollectionsScreen(
             if (!selectionActive) {
                 OrbitFloatingActionButton(
                     onClick = { showAddDialog = true },
-                    icon = Icons.Rounded.Add,
+                    icon = Icons.Outlined.Add,
                     contentDescription = stringResource(R.string.collections_add),
                     modifier = Modifier.testTag("add_collection_image_fab")
                 )
@@ -416,16 +416,16 @@ private fun CollectedImageCard(
                             .size(22.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isSelected) MaterialTheme.colorScheme.primary
+                                if (isSelected) MaterialTheme.colorScheme.onSurface
                                 else palette.canvas.copy(alpha = 0.8f)
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         if (isSelected) {
                             Icon(
-                                imageVector = Icons.Rounded.Check,
+                                imageVector = Icons.Outlined.Check,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
+                                tint = MaterialTheme.colorScheme.surface,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -463,7 +463,7 @@ private fun CollectedImageCard(
                         .testTag("delete_collection_item_${item.id}")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
+                        imageVector = Icons.Outlined.DeleteOutline,
                         contentDescription = stringResource(R.string.action_delete),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)

@@ -75,7 +75,7 @@ fun OrbitSegmentPill(
     }
     val iconColor = when {
         !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-        selected -> primary
+        selected -> MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
@@ -188,7 +188,7 @@ fun OrbitBadgeChip(
                     modifier = Modifier
                         .size(5.dp)
                         .clip(CircleShape)
-                        .background(accentColor ?: MaterialTheme.colorScheme.primary)
+                        .background(accentColor ?: MaterialTheme.colorScheme.onSurfaceVariant)
                 )
             } else if (leadingIcon != null) {
                 Icon(
@@ -238,20 +238,24 @@ fun OrbitBadgeChip(
 fun OrbitSheetStatusPill(
     text: String,
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.primary
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     val palette = rememberOrbitSurfacePalette()
+    val isNeutral = color == MaterialTheme.colorScheme.onSurfaceVariant || color == MaterialTheme.colorScheme.onSurface
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = color.copy(alpha = if (palette.isDark) 0.16f else 0.10f),
-        border = BorderStroke(0.8.dp, color.copy(alpha = 0.32f))
+        color = if (isNeutral) palette.panel else color.copy(alpha = if (palette.isDark) 0.16f else 0.10f),
+        border = BorderStroke(
+            0.8.dp,
+            if (isNeutral) palette.hairline else color.copy(alpha = 0.32f)
+        )
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Medium
             ),
             color = color,
             maxLines = 1,

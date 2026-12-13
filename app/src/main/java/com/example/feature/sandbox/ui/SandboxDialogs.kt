@@ -10,10 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -30,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -43,6 +42,7 @@ import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSelectableOptionCard
 import com.example.core.ui.components.OrbitSheetPanel
 import com.example.core.ui.components.OrbitTextField
+import com.example.core.ui.theme.OrbitLightOnSurface
 import com.example.feature.sandbox.model.SandboxModel
 import com.example.feature.sandbox.model.SandboxPresets
 
@@ -149,9 +149,9 @@ fun CreateEditSandboxDialog(
                             ) {
                                 if (selected) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Check,
+                                        imageVector = Icons.Outlined.Check,
                                         contentDescription = preset.label,
-                                        tint = Color.Black,
+                                        tint = OrbitLightOnSurface,
                                         modifier = Modifier.size(11.dp)
                                     )
                                 }
@@ -202,7 +202,7 @@ fun SandboxPickerDialog(
         actions = {
             OrbitSecondaryButton(
                 text = "Manage",
-                icon = Icons.Rounded.Settings,
+                icon = Icons.Outlined.Settings,
                 onClick = {
                     onDismiss()
                     onManageSandboxes()
@@ -213,7 +213,7 @@ fun SandboxPickerDialog(
             )
             OrbitPrimaryButton(
                 text = "New",
-                icon = Icons.Rounded.Add,
+                icon = Icons.Outlined.Add,
                 onClick = {
                     onDismiss()
                     onCreateNewSandbox()
@@ -235,7 +235,7 @@ fun SandboxPickerDialog(
         if (activeSandboxId != null) {
             OrbitSelectableOptionCard(
                 title = "Default Profile",
-                icon = Icons.Rounded.Public,
+                icon = Icons.Outlined.Public,
                 selected = false,
                 onClick = {
                     onDismiss()

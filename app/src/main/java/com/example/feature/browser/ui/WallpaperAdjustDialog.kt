@@ -23,11 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Crop
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -150,7 +148,7 @@ fun WallpaperAdjustDialog(
     OrbitDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
         title = stringResource(R.string.wallpaper_adjust_title),
-        icon = Icons.Rounded.Crop,
+        icon = Icons.Outlined.Crop,
         showCloseButton = true,
         scrollable = false,
         maxWidth = 440.dp,
@@ -212,7 +210,7 @@ fun WallpaperAdjustDialog(
                     .background(palette.panel)
                     .border(
                         width = 1.4.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
+                        color = palette.hairline,
                         shape = RoundedCornerShape(16.dp)
                     )
                     .onSizeChanged { frameSizePx = it }
@@ -294,7 +292,7 @@ fun WallpaperAdjustDialog(
             OrbitSegmentPill(
                 label = stringResource(R.string.wallpaper_adjust_dummy_ui),
                 selected = showDummyUiOverlay,
-                leadingIcon = Icons.Rounded.Visibility,
+                leadingIcon = Icons.Outlined.Visibility,
                 onClick = { showDummyUiOverlay = !showDummyUiOverlay },
                 modifier = Modifier.testTag("wallpaper_adjust_chip_ui_overlay")
             )
@@ -309,7 +307,7 @@ fun WallpaperAdjustDialog(
             )
             OrbitGhostButton(
                 text = stringResource(R.string.wallpaper_adjust_reset),
-                icon = Icons.Rounded.Refresh,
+                icon = Icons.Outlined.Refresh,
                 enabled = activeBitmap != null && !isSaving,
                 onClick = {
                     zoom = 1f

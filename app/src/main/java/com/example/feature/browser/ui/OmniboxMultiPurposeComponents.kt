@@ -12,19 +12,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.ContentPasteGo
-import androidx.compose.material.icons.rounded.DesktopWindows
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.FindInPage
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentPasteGo
+import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FindInPage
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +45,6 @@ import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitGhostButton
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSurfaceCard
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitMonoStyle
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.browser.model.DirectImageInfo
@@ -72,9 +71,9 @@ internal fun DirectImageDetailCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Rounded.Image,
+                imageVector = Icons.Outlined.Image,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
@@ -138,9 +137,9 @@ internal fun CurrentPageQuickRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = Icons.Rounded.Public,
+            imageVector = Icons.Outlined.Public,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(10.dp))
@@ -167,7 +166,7 @@ internal fun CurrentPageQuickRow(
                 .testTag("omnibox_current_page_edit")
         ) {
             Icon(
-                imageVector = Icons.Rounded.Edit,
+                imageVector = Icons.Outlined.Edit,
                 contentDescription = stringResource(R.string.omnibox_action_edit_url),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
@@ -180,7 +179,7 @@ internal fun CurrentPageQuickRow(
                 .testTag("omnibox_current_page_copy")
         ) {
             Icon(
-                imageVector = Icons.Rounded.ContentCopy,
+                imageVector = Icons.Outlined.ContentCopy,
                 contentDescription = stringResource(R.string.omnibox_action_copy_url),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
@@ -193,7 +192,7 @@ internal fun CurrentPageQuickRow(
                 .testTag("omnibox_current_page_share")
         ) {
             Icon(
-                imageVector = Icons.Rounded.Share,
+                imageVector = Icons.Outlined.Share,
                 contentDescription = stringResource(R.string.omnibox_action_share),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
@@ -222,7 +221,7 @@ internal fun QuickActionChipStrip(
             item {
                 QuickChip(
                     label = stringResource(R.string.omnibox_action_paste_go),
-                    icon = Icons.Rounded.ContentPasteGo,
+                    icon = Icons.Outlined.ContentPasteGo,
                     onClick = onPasteAndGo,
                     testTag = "omnibox_action_paste_go"
                 )
@@ -232,7 +231,7 @@ internal fun QuickActionChipStrip(
             item {
                 QuickChip(
                     label = stringResource(R.string.omnibox_action_copy_url),
-                    icon = Icons.Rounded.ContentCopy,
+                    icon = Icons.Outlined.ContentCopy,
                     onClick = callbacks.onCopyCurrentUrl,
                     testTag = "omnibox_action_copy_url"
                 )
@@ -240,7 +239,7 @@ internal fun QuickActionChipStrip(
             item {
                 QuickChip(
                     label = stringResource(R.string.omnibox_action_download),
-                    icon = Icons.Rounded.Download,
+                    icon = Icons.Outlined.Download,
                     onClick = callbacks.onDownloadCurrentUrl,
                     testTag = "omnibox_action_download"
                 )
@@ -248,7 +247,7 @@ internal fun QuickActionChipStrip(
             item {
                 QuickChip(
                     label = stringResource(R.string.omnibox_action_share),
-                    icon = Icons.Rounded.Share,
+                    icon = Icons.Outlined.Share,
                     onClick = callbacks.onShareCurrentUrl,
                     testTag = "omnibox_action_share"
                 )
@@ -256,7 +255,7 @@ internal fun QuickActionChipStrip(
             item {
                 QuickChip(
                     label = stringResource(R.string.omnibox_action_site_data),
-                    icon = Icons.Rounded.Storage,
+                    icon = Icons.Outlined.Storage,
                     onClick = callbacks.onInspectSiteData,
                     testTag = "omnibox_action_site_data"
                 )
@@ -264,7 +263,7 @@ internal fun QuickActionChipStrip(
             item {
                 QuickChip(
                     label = stringResource(R.string.omnibox_action_find),
-                    icon = Icons.Rounded.FindInPage,
+                    icon = Icons.Outlined.FindInPage,
                     onClick = { callbacks.onFindInPage("") },
                     testTag = "omnibox_action_find"
                 )
@@ -273,7 +272,7 @@ internal fun QuickActionChipStrip(
                 OrbitSegmentPill(
                     label = stringResource(R.string.omnibox_action_desktop),
                     selected = isDesktopMode,
-                    leadingIcon = Icons.Rounded.DesktopWindows,
+                    leadingIcon = Icons.Outlined.DesktopWindows,
                     onClick = callbacks.onToggleDesktopMode,
                     modifier = Modifier.testTag("omnibox_action_desktop")
                 )
@@ -281,7 +280,7 @@ internal fun QuickActionChipStrip(
             item {
                 QuickChip(
                     label = stringResource(R.string.omnibox_action_pin),
-                    icon = Icons.Rounded.PushPin,
+                    icon = Icons.Outlined.PushPin,
                     onClick = callbacks.onPinToHome,
                     testTag = "omnibox_action_pin"
                 )
@@ -289,7 +288,7 @@ internal fun QuickActionChipStrip(
             item {
                 QuickChip(
                     label = stringResource(R.string.omnibox_action_private),
-                    icon = Icons.Rounded.Security,
+                    icon = Icons.Outlined.Security,
                     onClick = callbacks.onOpenInPrivateTab,
                     testTag = "omnibox_action_private"
                 )
@@ -298,7 +297,7 @@ internal fun QuickActionChipStrip(
         item {
             QuickChip(
                 label = "/ Commands",
-                icon = Icons.Rounded.Terminal,
+                icon = Icons.Outlined.Terminal,
                 onClick = onShowCommands,
                 testTag = "omnibox_action_commands"
             )
@@ -341,7 +340,7 @@ internal fun OmniboxActionRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (tintPrimary) OrbitEmerald else MaterialTheme.colorScheme.primary,
+            tint = if (tintPrimary) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(12.dp))

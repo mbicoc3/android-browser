@@ -19,10 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -111,7 +111,7 @@ fun DownloadsScreen(
                             modifier = Modifier.testTag("downloads_clear_finished_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.CleaningServices,
+                                imageVector = Icons.Outlined.CleaningServices,
                                 contentDescription = stringResource(R.string.downloads_clear_finished)
                             )
                         }
@@ -121,7 +121,7 @@ fun DownloadsScreen(
                         modifier = Modifier.testTag("downloads_settings_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Tune,
+                            imageVector = Icons.Outlined.Tune,
                             contentDescription = stringResource(R.string.downloads_settings_title)
                         )
                     }
@@ -131,7 +131,7 @@ fun DownloadsScreen(
         floatingActionButton = {
             OrbitFloatingActionButton(
                 onClick = { showNewDownloadSheet = true },
-                icon = Icons.Rounded.Add,
+                icon = Icons.Outlined.Add,
                 contentDescription = stringResource(R.string.downloads_new),
                 modifier = Modifier.testTag("add_download_fab")
             )
@@ -157,9 +157,9 @@ fun DownloadsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.FolderOpen,
+                            imageVector = Icons.Outlined.FolderOpen,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(OrbitSpacing.sm))

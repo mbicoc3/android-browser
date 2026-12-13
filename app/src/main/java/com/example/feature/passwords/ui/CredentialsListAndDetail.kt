@@ -17,9 +17,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -87,7 +87,7 @@ fun CredentialsListTab(
                         label = "Favorites",
                         selected = uiState.favoritesOnly,
                         onClick = viewModel::toggleFavoritesOnly,
-                        leadingIcon = Icons.Rounded.Star
+                        leadingIcon = Icons.Outlined.StarOutline
                     )
                 }
                 items(uiState.folders, key = { it.id }) { folder ->
@@ -101,7 +101,7 @@ fun CredentialsListTab(
                 }
                 item {
                     IconButton(onClick = onManageFolders) {
-                        Icon(Icons.Rounded.CreateNewFolder, contentDescription = "Manage folders")
+                        Icon(Icons.Outlined.CreateNewFolder, contentDescription = "Manage folders")
                     }
                 }
             }
@@ -187,14 +187,14 @@ private fun CredentialRowCard(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = initial,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -221,9 +221,9 @@ private fun CredentialRowCard(
             OrbitBadgeChip(text = credential.source.label)
             IconButton(onClick = onToggleFavorite) {
                 Icon(
-                    imageVector = if (credential.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    imageVector = if (credential.isFavorite) Icons.Outlined.StarOutline else Icons.Outlined.StarBorder,
                     contentDescription = "Toggle favorite",
-                    tint = if (credential.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = if (credential.isFavorite) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

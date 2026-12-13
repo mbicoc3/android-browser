@@ -17,8 +17,8 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -298,7 +298,7 @@ fun TabsScreen(
                 ) {
                     OrbitFloatingActionButton(
                         onClick = { onNewTab(true) },
-                        icon = Icons.Rounded.Security,
+                        icon = Icons.Outlined.Security,
                         contentDescription = stringResource(R.string.tabs_new_incognito),
                         containerColor = palette.panel,
                         contentColor = OrbitIncognitoPurple,
@@ -310,7 +310,7 @@ fun TabsScreen(
                         } else {
                             stringResource(R.string.tabs_new)
                         },
-                        icon = Icons.Rounded.Add,
+                        icon = Icons.Outlined.Add,
                         onClick = { onNewTab(showPrivateSection) },
                         containerColor = if (showPrivateSection) OrbitIncognitoPurple else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.testTag("new_tab_fab")

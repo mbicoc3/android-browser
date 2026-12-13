@@ -12,11 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,7 +35,6 @@ import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSectionHeader
 import com.example.core.ui.components.OrbitSurfaceCard
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.passwords.model.Credential
 import com.example.feature.passwords.viewmodel.PasswordsUiState
@@ -109,7 +108,7 @@ fun SecurityDashboardTab(
                     LinearProgressIndicator(
                         progress = { report.overallScore / 100f },
                         modifier = Modifier.fillMaxWidth(),
-                        color = if (report.overallScore >= 80) OrbitEmerald else MaterialTheme.colorScheme.error
+                        color = if (report.overallScore >= 80) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
                     )
                     Text(
                         text = "${report.totalCount} saved · ${report.weakCredentialIds.size} weak · ${report.reusedCount} reused",
@@ -150,7 +149,7 @@ fun SecurityDashboardTab(
                 ) {
                     OrbitPrimaryButton(
                         text = "Check Known Breaches",
-                        icon = Icons.Rounded.Security,
+                        icon = Icons.Outlined.Security,
                         isLoading = uiState.isCheckingBreaches,
                         enabled = !uiState.isCheckingBreaches && uiState.credentials.isNotEmpty(),
                         onClick = viewModel::runBreachCheck,
@@ -158,7 +157,7 @@ fun SecurityDashboardTab(
                     )
                     if (uiState.hasCompletedBreachCheck) {
                         if (uiState.breachCountsById.isEmpty()) {
-                            Text("No breaches found", color = OrbitEmerald, style = MaterialTheme.typography.bodySmall)
+                            Text("No breaches found", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         } else {
                             uiState.breachCountsById.forEach { (credId, hits) ->
                                 val cred = uiState.credentials.firstOrNull { it.id == credId }
@@ -186,7 +185,7 @@ fun SecurityDashboardTab(
                     Row(horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)) {
                         OrbitPrimaryButton(
                             text = "Export",
-                            icon = Icons.Rounded.Backup,
+                            icon = Icons.Outlined.Backup,
                             onClick = {
                                 runCatching {
                                     exportBackupLauncher.launch("orbit-vault-${System.currentTimeMillis()}.orbitvault")
@@ -198,7 +197,7 @@ fun SecurityDashboardTab(
                         )
                         OrbitSecondaryButton(
                             text = "Restore",
-                            icon = Icons.Rounded.Restore,
+                            icon = Icons.Outlined.Restore,
                             onClick = {
                                 runCatching {
                                     restoreBackupLauncher.launch(arrayOf("*/*"))
@@ -231,7 +230,7 @@ fun SecurityDashboardTab(
                 ) {
                     OrbitSecondaryButton(
                         text = "Import CSV",
-                        icon = Icons.Rounded.UploadFile,
+                        icon = Icons.Outlined.UploadFile,
                         onClick = {
                             runCatching {
                                 importCsvLauncher.launch(arrayOf("text/*", "*/*"))
@@ -243,7 +242,7 @@ fun SecurityDashboardTab(
                     )
                     OrbitSecondaryButton(
                         text = "Export CSV",
-                        icon = Icons.Rounded.Warning,
+                        icon = Icons.Outlined.WarningAmber,
                         isDestructive = true,
                         onClick = { confirmPlainCsvExport = true },
                         modifier = Modifier.weight(1f)

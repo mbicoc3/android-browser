@@ -13,12 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Password
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Password
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +51,6 @@ import com.example.core.ui.components.OrbitSettingSwitchRow
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitSwitch
 import com.example.core.ui.components.OrbitTextField
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.passwords.autofill.SystemAutofillHelper
 import com.example.feature.passwords.crypto.VaultBiometricKeystoreHelper
@@ -119,7 +118,11 @@ fun VaultSettingsTab(
                                 systemAutofillStatus.isOrbitEnabled -> stringResource(R.string.autofill_status_active)
                                 else -> stringResource(R.string.autofill_status_off)
                             },
-                            accentColor = if (systemAutofillStatus.isOrbitEnabled) OrbitEmerald else MaterialTheme.colorScheme.primary,
+                            accentColor = if (systemAutofillStatus.isOrbitEnabled) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             leadingDot = systemAutofillStatus.isOrbitEnabled
                         )
                     }
@@ -131,7 +134,7 @@ fun VaultSettingsTab(
                         }
                         OrbitSecondaryButton(
                             text = buttonText,
-                            icon = Icons.Rounded.Key,
+                            icon = Icons.Outlined.Key,
                             onClick = {
                                 runCatching {
                                     context.startActivity(SystemAutofillHelper.buildRequestSetAutofillIntent(context))
@@ -158,7 +161,7 @@ fun VaultSettingsTab(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Outlined.Fingerprint, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text("Phone Lock & Biometrics", style = MaterialTheme.typography.titleMedium)
@@ -199,7 +202,7 @@ fun VaultSettingsTab(
         item {
             OrbitSettingSwitchRow(
                 title = "Lock on App Background",
-                icon = Icons.Rounded.Lock,
+                icon = Icons.Outlined.Lock,
                 checked = settings.lockOnBackground,
                 onCheckedChange = { checked -> viewModel.updateSecurityPolicies(lockOnBackground = checked) },
                 testTag = "vault_setting_bg_lock"
@@ -209,7 +212,7 @@ fun VaultSettingsTab(
         item {
             OrbitSettingSwitchRow(
                 title = "Require Auth for Browser Autofill",
-                icon = Icons.Rounded.Key,
+                icon = Icons.Outlined.Key,
                 checked = settings.requireAuthForBrowserAutofill,
                 onCheckedChange = { checked -> viewModel.setRequireAuthForBrowserAutofill(checked) },
                 testTag = "vault_setting_require_auth_autofill"
@@ -219,7 +222,7 @@ fun VaultSettingsTab(
         item {
             OrbitSettingSwitchRow(
                 title = "Allow Autofill on HTTP Sites",
-                icon = Icons.Rounded.Warning,
+                icon = Icons.Outlined.WarningAmber,
                 checked = settings.allowHttpAutofill,
                 onCheckedChange = { checked -> viewModel.updateSecurityPolicies(allowHttpAutofill = checked) },
                 testTag = "vault_setting_http_autofill"
@@ -283,7 +286,7 @@ fun VaultSettingsTab(
                             ) {
                                 Text(domain, style = MaterialTheme.typography.bodyMedium)
                                 IconButton(onClick = { viewModel.removeNeverSaveDomain(domain) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove domain")
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove domain")
                                 }
                             }
                         }
@@ -300,13 +303,13 @@ fun VaultSettingsTab(
                 ) {
                     OrbitSecondaryButton(
                         text = if (settings.autoVaultWithoutMaster) "Set Master Password" else "Change Master Password",
-                        icon = Icons.Rounded.Password,
+                        icon = Icons.Outlined.Password,
                         onClick = { showChangeMaster = true },
                         modifier = Modifier.fillMaxWidth()
                     )
                     OrbitSecondaryButton(
                         text = "Wipe & Reset Local Vault",
-                        icon = Icons.Rounded.DeleteOutline,
+                        icon = Icons.Outlined.DeleteOutline,
                         isDestructive = true,
                         onClick = {
                             resetAcknowledge = false
@@ -363,7 +366,7 @@ internal fun BackupPassphraseDialog(
         onDismissRequest = onDismiss,
         title = title,
         subtitle = null,
-        icon = Icons.Rounded.Key,
+        icon = Icons.Outlined.Key,
         actions = {
             OrbitSecondaryButton(
                 text = "Cancel",
@@ -402,7 +405,7 @@ private fun ChangeMasterPasswordDialog(
         onDismissRequest = onDismiss,
         title = if (requiresCurrentPassword) "Change Master Password" else "Set Master Password",
         subtitle = null,
-        icon = Icons.Rounded.Password,
+        icon = Icons.Outlined.Password,
         actions = {
             OrbitSecondaryButton(
                 text = "Cancel",

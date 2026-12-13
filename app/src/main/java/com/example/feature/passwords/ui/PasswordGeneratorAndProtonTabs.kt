@@ -9,11 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -31,7 +31,6 @@ import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSlider
 import com.example.core.ui.components.OrbitSurfaceCard
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitMonoStyle
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.passwords.domain.PasswordStrength
@@ -80,15 +79,15 @@ fun PasswordGeneratorTab(
                         modifier = Modifier.fillMaxWidth(),
                         color = when (strength.strength) {
                             PasswordStrength.WEAK -> MaterialTheme.colorScheme.error
-                            PasswordStrength.FAIR -> MaterialTheme.colorScheme.tertiary
-                            PasswordStrength.GOOD -> MaterialTheme.colorScheme.primary
-                            PasswordStrength.STRONG -> OrbitEmerald
+                            PasswordStrength.FAIR -> MaterialTheme.colorScheme.onSurfaceVariant
+                            PasswordStrength.GOOD,
+                            PasswordStrength.STRONG -> MaterialTheme.colorScheme.onSurface
                         }
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)) {
                         OrbitPrimaryButton(
                             text = "Copy",
-                            icon = Icons.Rounded.ContentCopy,
+                            icon = Icons.Outlined.ContentCopy,
                             onClick = {
                                 viewModel.copySensitiveSecret("Generated password", uiState.generatedPassword)
                             },
@@ -98,7 +97,7 @@ fun PasswordGeneratorTab(
                         )
                         OrbitSecondaryButton(
                             text = "Regenerate",
-                            icon = Icons.Rounded.Refresh,
+                            icon = Icons.Outlined.Refresh,
                             onClick = viewModel::regeneratePassword,
                             modifier = Modifier
                                 .weight(1f)
@@ -200,11 +199,11 @@ fun ProtonPassTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Rounded.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Outlined.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("Proton Pass Integration", style = MaterialTheme.typography.titleMedium)
                         }
                         IconButton(onClick = onRefreshStatus) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh status")
+                            Icon(Icons.Outlined.Refresh, contentDescription = "Refresh status")
                         }
                     }
 
@@ -221,7 +220,7 @@ fun ProtonPassTab(
                         if (status?.isInstalled == true) {
                             OrbitPrimaryButton(
                                 text = "Open Proton Pass",
-                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                icon = Icons.AutoMirrored.Outlined.OpenInNew,
                                 onClick = {
                                     val intent = protonPassIntegration.buildOpenProtonPassIntent()
                                     if (intent != null) {
@@ -236,7 +235,7 @@ fun ProtonPassTab(
                         } else {
                             OrbitPrimaryButton(
                                 text = "Get Proton Pass",
-                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                icon = Icons.AutoMirrored.Outlined.OpenInNew,
                                 onClick = {
                                     runCatching {
                                         context.startActivity(protonPassIntegration.buildInstallProtonPassIntent())
@@ -250,7 +249,7 @@ fun ProtonPassTab(
 
                         OrbitSecondaryButton(
                             text = "Autofill Settings",
-                            icon = Icons.Rounded.Settings,
+                            icon = Icons.Outlined.Settings,
                             onClick = {
                                 runCatching {
                                     context.startActivity(protonPassIntegration.buildAutofillSettingsIntent())

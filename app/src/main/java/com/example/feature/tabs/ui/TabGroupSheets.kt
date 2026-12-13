@@ -15,15 +15,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.LinkOff
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,7 +67,7 @@ import com.example.feature.browser.model.TabGroupModel
 import com.example.feature.browser.viewmodel.BrowserTabGroupHandler
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.ui.res.stringResource
 import com.example.R
 
@@ -147,7 +147,7 @@ internal fun TabGroupDetailSheet(
                 modifier = Modifier.testTag("tabs_sheet_select_${group.id}")
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Checklist,
+                    imageVector = Icons.Outlined.Checklist,
                     contentDescription = stringResource(R.string.tabs_select),
                     tint = if (sheetSelectionMode) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -161,7 +161,7 @@ internal fun TabGroupDetailSheet(
                     modifier = Modifier.testTag("tab_group_add_${group.id}")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Add,
+                        imageVector = Icons.Outlined.Add,
                         contentDescription = "New tab in group",
                         tint = accentColor
                     )
@@ -172,7 +172,7 @@ internal fun TabGroupDetailSheet(
                         modifier = Modifier.testTag("tab_group_menu_${group.id}")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.MoreVert,
+                            imageVector = Icons.Outlined.MoreVert,
                             contentDescription = "Group options",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -183,7 +183,7 @@ internal fun TabGroupDetailSheet(
                     ) {
                         OrbitPopupMenuItem(
                             text = "Rename & Color",
-                            icon = Icons.Rounded.Palette,
+                            icon = Icons.Outlined.Palette,
                             onClick = {
                                 menuExpanded = false
                                 onEditGroup()
@@ -192,7 +192,7 @@ internal fun TabGroupDetailSheet(
                         )
                         OrbitPopupMenuItem(
                             text = "Ungroup",
-                            icon = Icons.Rounded.LinkOff,
+                            icon = Icons.Outlined.LinkOff,
                             onClick = {
                                 menuExpanded = false
                                 onUngroup()
@@ -203,7 +203,7 @@ internal fun TabGroupDetailSheet(
                         OrbitPopupMenuDivider()
                         OrbitPopupMenuItem(
                             text = "Close Group",
-                            icon = Icons.Rounded.Close,
+                            icon = Icons.Outlined.Close,
                             iconTint = MaterialTheme.colorScheme.error,
                             onClick = {
                                 menuExpanded = false
@@ -321,7 +321,7 @@ internal fun TabGroupColorPickerRow(
                 if (isSelected) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Rounded.Check,
+                            imageVector = Icons.Outlined.Check,
                             contentDescription = label,
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(18.dp)
@@ -363,7 +363,7 @@ internal fun TabGroupPickerSheet(
     OrbitModalBottomSheet(onDismissRequest = onDismiss) {
         OrbitSheetHeader(
             title = sheetTitle,
-            icon = Icons.Rounded.Folder
+            icon = Icons.Outlined.Folder
         )
 
         if (sameModeGroups.isNotEmpty()) {
@@ -404,7 +404,7 @@ internal fun TabGroupPickerSheet(
                             if (isMember) {
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Icon(
-                                    imageVector = Icons.Rounded.Check,
+                                    imageVector = Icons.Outlined.Check,
                                     contentDescription = "Selected",
                                     tint = Color(group.colorHex),
                                     modifier = Modifier.size(18.dp)
@@ -419,7 +419,7 @@ internal fun TabGroupPickerSheet(
         if (targetTabs.any { it.groupId != null }) {
             OrbitSecondaryButton(
                 text = "Remove from Group",
-                icon = Icons.Rounded.LinkOff,
+                icon = Icons.Outlined.LinkOff,
                 onClick = {
                     onRemoveFromGroup(targetIds)
                     onDismiss()
@@ -454,7 +454,7 @@ internal fun TabGroupPickerSheet(
                 )
                 OrbitPrimaryButton(
                     text = "Create Group",
-                    icon = Icons.Rounded.CreateNewFolder,
+                    icon = Icons.Outlined.CreateNewFolder,
                     enabled = newTitle.isNotBlank(),
                     onClick = {
                         onCreateNewGroup(targetIds, newTitle, selectedColorHex)
@@ -481,7 +481,7 @@ internal fun TabGroupEditorDialog(
     OrbitDialog(
         onDismissRequest = onDismiss,
         title = "Edit Group",
-        icon = Icons.Rounded.Edit,
+        icon = Icons.Outlined.Edit,
         iconTint = Color(colorHex),
         actions = {
             OrbitSecondaryButton(

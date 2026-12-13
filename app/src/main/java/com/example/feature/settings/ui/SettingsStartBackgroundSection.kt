@@ -10,10 +10,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FormatColorFill
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.outlined.FormatColorFill
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -92,7 +92,7 @@ internal fun SettingsStartBackgroundSection(
             ) {
                 OrbitSecondaryButton(
                     text = "Solid",
-                    icon = Icons.Rounded.FormatColorFill,
+                    icon = Icons.Outlined.FormatColorFill,
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     onClick = { onSetStartBackgroundMode(StartBackgroundMode.SOLID) },
                     modifier = Modifier
@@ -101,7 +101,7 @@ internal fun SettingsStartBackgroundSection(
                 )
                 OrbitSecondaryButton(
                     text = stringResource(R.string.customize_pick_local_image),
-                    icon = Icons.Rounded.Image,
+                    icon = Icons.Outlined.Image,
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     onClick = {
                         wallpaperPicker.launch(
@@ -114,7 +114,7 @@ internal fun SettingsStartBackgroundSection(
                 )
                 OrbitSecondaryButton(
                     text = stringResource(R.string.customize_url_label),
-                    icon = Icons.Rounded.Link,
+                    icon = Icons.Outlined.Link,
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     onClick = { showImageUrlDialog = true },
                     modifier = Modifier
@@ -137,7 +137,7 @@ internal fun SettingsStartBackgroundSection(
             if (hasCustomBackground) {
                 OrbitSecondaryButton(
                     text = "Reset Default",
-                    icon = Icons.Rounded.Refresh,
+                    icon = Icons.Outlined.Refresh,
                     onClick = onResetWallpaperToDefault,
                     modifier = Modifier
                         .fillMaxWidth()

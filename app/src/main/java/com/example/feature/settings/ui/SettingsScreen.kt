@@ -10,21 +10,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.DesktopWindows
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.UnfoldLess
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.UnfoldLess
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -172,7 +172,7 @@ fun SettingsScreen(
                         SearchEngine.entries.forEach { engine ->
                             OrbitRadioOptionRow(
                                 title = engine.displayName,
-                                leadingIcon = Icons.Rounded.Search,
+                                leadingIcon = Icons.Outlined.Search,
                                 selected = prefs.searchEngine == engine,
                                 onClick = { viewModel.setSearchEngine(engine) },
                                 radioTestTag = "search_engine_${engine.id}"
@@ -188,7 +188,7 @@ fun SettingsScreen(
             item {
                 OrbitSettingSwitchRow(
                     title = "Tracker & Ad Shield",
-                    icon = Icons.Rounded.Shield,
+                    icon = Icons.Outlined.Shield,
                     checked = prefs.blockTrackers,
                     onCheckedChange = viewModel::setBlockTrackers,
                     testTag = "setting_block_trackers"
@@ -197,7 +197,7 @@ fun SettingsScreen(
             item {
                 OrbitSettingSwitchRow(
                     title = "Cosmetic Element Filtering",
-                    icon = Icons.Rounded.AutoFixHigh,
+                    icon = Icons.Outlined.AutoFixHigh,
                     checked = prefs.cosmeticFilteringEnabled,
                     onCheckedChange = viewModel::setCosmeticFilteringEnabled,
                     testTag = "setting_cosmetic_filtering"
@@ -213,13 +213,13 @@ fun SettingsScreen(
                     ) {
                         OrbitSecondaryButton(
                             text = "Manage Filter Lists (${prefs.shieldUpdateInterval.shortLabel} · ${if (prefs.shieldSyncWifiOnly) "Wi-Fi" else "Any"})",
-                            icon = Icons.Rounded.Shield,
+                            icon = Icons.Outlined.Shield,
                             onClick = onOpenShield,
                             modifier = Modifier.fillMaxWidth().testTag("settings_open_shield_button")
                         )
                         OrbitSecondaryButton(
                             text = "Password Manager & Autofill Vault",
-                            icon = Icons.Rounded.Key,
+                            icon = Icons.Outlined.Key,
                             onClick = onOpenPasswords,
                             modifier = Modifier.fillMaxWidth().testTag("settings_open_passwords_button")
                         )
@@ -230,7 +230,7 @@ fun SettingsScreen(
                                 } else {
                                     stringResource(R.string.autofill_action_enable)
                                 },
-                                icon = Icons.Rounded.Key,
+                                icon = Icons.Outlined.Key,
                                 onClick = {
                                     runCatching { context.startActivity(SystemAutofillHelper.buildRequestSetAutofillIntent(context)) }
                                         .onFailure { viewModel.reportStatusMessage("System Autofill settings unavailable on this device") }
@@ -263,7 +263,7 @@ fun SettingsScreen(
             item {
                 OrbitSettingSwitchRow(
                     title = "Enable JavaScript",
-                    icon = Icons.Rounded.Code,
+                    icon = Icons.Outlined.Code,
                     checked = prefs.javaScriptEnabled,
                     onCheckedChange = viewModel::setJavaScriptEnabled,
                     testTag = "setting_javascript"
@@ -272,7 +272,7 @@ fun SettingsScreen(
             item {
                 OrbitSettingSwitchRow(
                     title = "Clear History on Exit",
-                    icon = Icons.Rounded.DeleteSweep,
+                    icon = Icons.Outlined.DeleteSweep,
                     checked = prefs.clearHistoryOnExit,
                     onCheckedChange = viewModel::setClearHistoryOnExit,
                     testTag = "setting_clear_on_exit"
@@ -288,7 +288,7 @@ fun SettingsScreen(
             item {
                 OrbitSettingSwitchRow(
                     title = "Force Dark Web Pages",
-                    icon = Icons.Rounded.DarkMode,
+                    icon = Icons.Outlined.DarkMode,
                     checked = prefs.forceDarkWeb,
                     onCheckedChange = viewModel::setForceDarkWeb,
                     testTag = "setting_force_dark_web"
@@ -297,7 +297,7 @@ fun SettingsScreen(
             item {
                 OrbitSettingSwitchRow(
                     title = "Desktop Mode by Default",
-                    icon = Icons.Rounded.DesktopWindows,
+                    icon = Icons.Outlined.DesktopWindows,
                     checked = prefs.desktopModeDefault,
                     onCheckedChange = viewModel::setDesktopModeDefault,
                     testTag = "setting_desktop_default"
@@ -307,7 +307,7 @@ fun SettingsScreen(
                 OrbitSettingSwitchRow(
                     title = stringResource(R.string.settings_keep_mobile_in_browser),
                     subtitle = stringResource(R.string.settings_keep_mobile_in_browser_subtitle),
-                    icon = Icons.Rounded.PhoneAndroid,
+                    icon = Icons.Outlined.PhoneAndroid,
                     checked = prefs.keepMobileSitesInBrowser,
                     onCheckedChange = viewModel::setKeepMobileSitesInBrowser,
                     testTag = "setting_keep_mobile_in_browser"
@@ -316,7 +316,7 @@ fun SettingsScreen(
             item {
                 OrbitSettingSwitchRow(
                     title = "Tab Card Previews",
-                    icon = Icons.Rounded.PhotoLibrary,
+                    icon = Icons.Outlined.PhotoLibrary,
                     checked = prefs.tabPreviewEnabled,
                     onCheckedChange = viewModel::setTabPreviewEnabled,
                     testTag = "setting_tab_previews"
@@ -325,7 +325,7 @@ fun SettingsScreen(
             item {
                 OrbitSettingSwitchRow(
                     title = stringResource(R.string.settings_hide_bars_on_scroll),
-                    icon = Icons.Rounded.UnfoldLess,
+                    icon = Icons.Outlined.UnfoldLess,
                     checked = prefs.hideBarsOnScroll,
                     onCheckedChange = viewModel::setHideBarsOnScroll,
                     testTag = "setting_hide_bars_on_scroll"
@@ -378,7 +378,7 @@ fun SettingsScreen(
                     ) {
                         OrbitSecondaryButton(
                             text = "Downloads (${prefs.downloadFolderLabel} · ${prefs.downloadChunkCount}x)",
-                            icon = Icons.Rounded.Download,
+                            icon = Icons.Outlined.Download,
                             onClick = onOpenDownloads,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -386,7 +386,7 @@ fun SettingsScreen(
                         )
                         OrbitSecondaryButton(
                             text = "Manage Site Data, Cookies & Cache",
-                            icon = Icons.Rounded.Storage,
+                            icon = Icons.Outlined.Storage,
                             onClick = onOpenSiteData,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -394,7 +394,7 @@ fun SettingsScreen(
                         )
                         OrbitPrimaryButton(
                             text = stringResource(R.string.settings_run_cleanup),
-                            icon = Icons.Rounded.CleaningServices,
+                            icon = Icons.Outlined.CleaningServices,
                             onClick = viewModel::triggerImmediateMaintenance,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -431,7 +431,7 @@ internal fun SettingsEngineCard(
             )
             OrbitSecondaryButton(
                 text = stringResource(R.string.settings_manage_extensions),
-                icon = Icons.Rounded.Extension,
+                icon = Icons.Outlined.Extension,
                 onClick = onOpenExtensions,
                 modifier = Modifier
                     .fillMaxWidth()

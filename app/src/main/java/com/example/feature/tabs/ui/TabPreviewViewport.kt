@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -97,7 +97,7 @@ internal fun TabPreviewViewport(
         }
         else -> {
             val host = UrlUtils.extractHost(tab.url).ifBlank { "Web" }
-            val accent = if (tab.isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.primary
+            val accent = if (tab.isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.onSurfaceVariant
             Box(
                 modifier = modifier.background(
                     Brush.verticalGradient(
@@ -184,9 +184,9 @@ internal fun TabFaviconAvatar(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = when {
-                        tab.isIncognito -> Icons.Rounded.Security
-                        isStartPage -> Icons.Rounded.Home
-                        else -> Icons.Rounded.Public
+                        tab.isIncognito -> Icons.Outlined.Security
+                        isStartPage -> Icons.Outlined.Home
+                        else -> Icons.Outlined.Public
                     },
                     contentDescription = null,
                     tint = if (tab.isIncognito) OrbitIncognitoPurple else accentColor,
@@ -234,7 +234,7 @@ internal fun StartPageMiniPreview(
         }
         if (compact) {
             Icon(
-                imageVector = if (isIncognito) Icons.Rounded.Security else Icons.Rounded.Home,
+                imageVector = if (isIncognito) Icons.Outlined.Security else Icons.Outlined.Home,
                 contentDescription = null,
                 tint = if (isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(20.dp)
@@ -258,7 +258,7 @@ internal fun StartPageMiniPreview(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Search,
+                            imageVector = Icons.Outlined.Search,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(13.dp)
@@ -302,7 +302,7 @@ internal fun TabCloseButton(
         ) {
             if (borderless) {
                 Icon(
-                    imageVector = Icons.Rounded.Close,
+                    imageVector = Icons.Outlined.Close,
                     contentDescription = stringResource(R.string.action_close),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
@@ -315,7 +315,7 @@ internal fun TabCloseButton(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
+                            imageVector = Icons.Outlined.Close,
                             contentDescription = stringResource(R.string.action_close),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(13.dp)

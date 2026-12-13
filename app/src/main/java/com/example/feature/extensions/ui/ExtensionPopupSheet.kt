@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -150,7 +150,7 @@ internal fun ExtensionPopupSheetContent(
     ) {
         OrbitSheetHeader(
             title = title,
-            icon = Icons.Rounded.Extension,
+            icon = Icons.Outlined.Extension,
             leading = if (resolvedBitmap != null) {
                 {
                     Image(
@@ -173,7 +173,7 @@ internal fun ExtensionPopupSheetContent(
                             .testTag("extension_popup_options_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Tune,
+                            imageVector = Icons.Outlined.Tune,
                             contentDescription = stringResource(R.string.extensions_open_options),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -186,7 +186,7 @@ internal fun ExtensionPopupSheetContent(
                         .testTag("extension_popup_reload_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Refresh,
+                        imageVector = Icons.Outlined.Refresh,
                         contentDescription = stringResource(R.string.extensions_popup_reload),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -198,7 +198,7 @@ internal fun ExtensionPopupSheetContent(
                         .testTag("extension_popup_close_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = Icons.Outlined.Close,
                         contentDescription = stringResource(R.string.action_close),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )

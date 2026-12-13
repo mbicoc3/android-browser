@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,17 +20,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.FileOpen
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -68,7 +66,6 @@ import com.example.core.ui.components.OrbitSettingSwitchRow
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitSwitch
 import com.example.core.ui.components.OrbitTopBar
-import com.example.core.ui.components.rememberOrbitSurfacePalette
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.extensions.engine.GeckoExtensionManager
 import com.example.feature.extensions.model.ExtensionsUiState
@@ -151,7 +148,7 @@ fun ExtensionsScreenContent(
                         modifier = Modifier.testTag("extensions_refresh_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Refresh,
+                            imageVector = Icons.Outlined.Refresh,
                             contentDescription = stringResource(R.string.action_reload)
                         )
                     }
@@ -279,7 +276,7 @@ private fun ExtensionsInstallHeaderCard(
             ) {
                 OrbitPrimaryButton(
                     text = stringResource(R.string.extensions_browse_amo),
-                    icon = Icons.Rounded.Explore,
+                    icon = Icons.Outlined.Explore,
                     onClick = onBrowseAmo,
                     modifier = Modifier
                         .weight(1.3f)
@@ -288,7 +285,7 @@ private fun ExtensionsInstallHeaderCard(
                 )
                 OrbitSecondaryButton(
                     text = stringResource(R.string.extensions_install_xpi),
-                    icon = Icons.Rounded.FileOpen,
+                    icon = Icons.Outlined.FileOpen,
                     onClick = onPickXpi,
                     modifier = Modifier
                         .weight(1f)
@@ -316,8 +313,6 @@ private fun InstalledExtensionCard(
     onOpenOptions: () -> Unit,
     onRequestUninstall: () -> Unit
 ) {
-    val palette = rememberOrbitSurfacePalette()
-
     OrbitSurfaceCard(
         modifier = Modifier.testTag("extension_card_${extension.id}")
     ) {
@@ -334,10 +329,7 @@ private fun InstalledExtensionCard(
             ) {
                 val extBitmap = remember(extension.iconBitmap) { extension.iconBitmap?.asImageBitmap() }
                 Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(palette.tile),
+                    modifier = Modifier.size(28.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (extBitmap != null) {
@@ -350,14 +342,14 @@ private fun InstalledExtensionCard(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.Extension,
+                            imageVector = Icons.Outlined.Extension,
                             contentDescription = null,
                             tint = if (extension.enabled) {
-                                MaterialTheme.colorScheme.primary
+                                MaterialTheme.colorScheme.onSurface
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -403,7 +395,7 @@ private fun InstalledExtensionCard(
 
             OrbitSettingSwitchRow(
                 title = stringResource(R.string.extensions_private_toggle),
-                icon = Icons.Rounded.Lock,
+                icon = Icons.Outlined.Lock,
                 checked = extension.allowedInPrivateBrowsing,
                 onCheckedChange = onTogglePrivate,
                 testTag = "extension_private_toggle_${extension.id}"
@@ -417,7 +409,7 @@ private fun InstalledExtensionCard(
                 if (!extension.optionsPageUrl.isNullOrBlank()) {
                     OrbitSecondaryButton(
                         text = stringResource(R.string.extensions_open_options),
-                        icon = Icons.Rounded.Tune,
+                        icon = Icons.Outlined.Tune,
                         enabled = extension.enabled,
                         onClick = onOpenOptions,
                         modifier = Modifier
@@ -428,7 +420,7 @@ private fun InstalledExtensionCard(
                 if (extension.hasToolbarAction || (extension.hasActionPopup && extension.optionsPageUrl.isNullOrBlank())) {
                     OrbitSecondaryButton(
                         text = stringResource(R.string.extensions_open_popup),
-                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        icon = Icons.AutoMirrored.Outlined.OpenInNew,
                         enabled = extension.enabled,
                         onClick = onOpenAction,
                         modifier = Modifier
@@ -438,7 +430,7 @@ private fun InstalledExtensionCard(
                 }
                 OrbitGhostButton(
                     text = stringResource(R.string.action_delete),
-                    icon = Icons.Rounded.DeleteOutline,
+                    icon = Icons.Outlined.DeleteOutline,
                     isDestructive = true,
                     onClick = onRequestUninstall,
                     modifier = Modifier

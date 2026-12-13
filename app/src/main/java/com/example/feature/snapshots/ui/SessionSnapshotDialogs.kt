@@ -15,15 +15,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.AddToQueue
-import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.RestorePage
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.Tab
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.AddToQueue
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.RestorePage
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,7 +70,7 @@ internal fun CreateOrRenameSnapshotDialog(
     OrbitDialog(
         onDismissRequest = onDismiss,
         title = title,
-        icon = Icons.Rounded.BookmarkAdd,
+        icon = Icons.Outlined.BookmarkAdd,
         actions = {
             OrbitSecondaryButton(
                 text = stringResource(R.string.action_cancel),
@@ -104,7 +104,7 @@ internal fun ClearSnapshotsConfirmDialog(
     OrbitDialog(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.snapshots_clear_all_title),
-        icon = Icons.Rounded.DeleteOutline,
+        icon = Icons.Outlined.DeleteOutline,
         isDestructive = true,
         actions = {
             OrbitSecondaryButton(
@@ -144,7 +144,7 @@ internal fun SnapshotDetailSheet(
     OrbitModalBottomSheet(onDismissRequest = onDismiss) {
         OrbitSheetHeader(
             title = snapshot.name,
-            icon = Icons.Rounded.RestorePage
+            icon = Icons.Outlined.RestorePage
         )
 
         FlowRow(
@@ -201,23 +201,12 @@ internal fun SnapshotDetailSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (group != null) Color(group.colorHex).copy(alpha = 0.22f)
-                                    else MaterialTheme.colorScheme.surfaceVariant
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (UrlUtils.isStartPage(tabEntry.url)) Icons.Rounded.Tab else Icons.Rounded.Public,
-                                contentDescription = null,
-                                tint = if (group != null) Color(group.colorHex) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = if (UrlUtils.isStartPage(tabEntry.url)) Icons.Outlined.Tab else Icons.Outlined.Public,
+                            contentDescription = null,
+                            tint = if (group != null) Color(group.colorHex) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = tabEntry.title,
@@ -236,7 +225,7 @@ internal fun SnapshotDetailSheet(
                         }
                         OrbitActionPill(
                             label = stringResource(R.string.action_open),
-                            leadingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                            leadingIcon = Icons.AutoMirrored.Outlined.OpenInNew,
                             onClick = { onOpenSingleTab(tabEntry.url) }
                         )
                     }
@@ -251,7 +240,7 @@ internal fun SnapshotDetailSheet(
         ) {
             OrbitSecondaryButton(
                 text = stringResource(R.string.snapshots_restore_merge),
-                icon = Icons.Rounded.AddToQueue,
+                icon = Icons.Outlined.AddToQueue,
                 onClick = onRestoreMerge,
                 modifier = Modifier
                     .weight(1f)
@@ -259,7 +248,7 @@ internal fun SnapshotDetailSheet(
             )
             OrbitPrimaryButton(
                 text = stringResource(R.string.snapshots_restore_replace),
-                icon = Icons.Rounded.RestorePage,
+                icon = Icons.Outlined.RestorePage,
                 onClick = onRestoreReplace,
                 modifier = Modifier
                     .weight(1f)
@@ -271,7 +260,7 @@ internal fun SnapshotDetailSheet(
             if (canUpdateFromLive) {
                 OrbitSheetActionRow(
                     title = stringResource(R.string.snapshots_update_current),
-                    icon = Icons.Rounded.Sync,
+                    icon = Icons.Outlined.Sync,
                     onClick = onUpdateWithCurrent,
                     modifier = Modifier.testTag("snapshot_detail_update")
                 )
@@ -279,14 +268,14 @@ internal fun SnapshotDetailSheet(
             }
             OrbitSheetActionRow(
                 title = stringResource(R.string.action_rename),
-                icon = Icons.Rounded.Edit,
+                icon = Icons.Outlined.Edit,
                 onClick = onRename,
                 modifier = Modifier.testTag("snapshot_detail_rename")
             )
             OrbitSheetHairlineDivider()
             OrbitSheetActionRow(
                 title = stringResource(R.string.action_delete),
-                icon = Icons.Rounded.DeleteOutline,
+                icon = Icons.Outlined.DeleteOutline,
                 iconTint = MaterialTheme.colorScheme.error,
                 onClick = onDelete,
                 modifier = Modifier.testTag("snapshot_detail_delete")

@@ -7,12 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ContentPasteGo
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ContentPasteGo
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,7 +52,7 @@ fun AddSpeedDialDialog(
     SpeedDialEditorDialog(
         dialogTitle = stringResource(R.string.shortcut_add_title),
         confirmText = stringResource(R.string.action_add),
-        icon = Icons.Rounded.Add,
+        icon = Icons.Outlined.Add,
         initialTitle = "",
         initialUrl = "",
         collectionNames = collectionNames,
@@ -72,7 +72,7 @@ fun EditSpeedDialDialog(
     SpeedDialEditorDialog(
         dialogTitle = stringResource(R.string.shortcut_edit_title),
         confirmText = stringResource(R.string.action_save),
-        icon = Icons.Rounded.Edit,
+        icon = Icons.Outlined.Edit,
         initialTitle = shortcut.title,
         initialUrl = shortcut.url,
         collectionNames = collectionNames,
@@ -167,7 +167,7 @@ private fun SpeedDialEditorDialog(
                         modifier = Modifier.testTag("speed_dial_paste_url_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.ContentPasteGo,
+                            imageVector = Icons.Outlined.ContentPasteGo,
                             contentDescription = stringResource(R.string.omnibox_action_paste_go),
                             modifier = Modifier.size(18.dp)
                         )
@@ -217,7 +217,7 @@ internal fun SpeedDialShortcutActionsDialog(
         onDismissRequest = onDismiss,
         title = shortcut.title,
         subtitle = shortcut.url,
-        icon = Icons.Rounded.PushPin,
+        icon = Icons.Outlined.PushPin,
         actions = {
             OrbitSecondaryButton(
                 text = stringResource(R.string.action_cancel),
@@ -228,7 +228,7 @@ internal fun SpeedDialShortcutActionsDialog(
             )
             OrbitPrimaryButton(
                 text = stringResource(R.string.action_delete),
-                icon = Icons.Rounded.DeleteOutline,
+                icon = Icons.Outlined.DeleteOutline,
                 isDestructive = true,
                 onClick = onDelete,
                 modifier = Modifier
@@ -240,7 +240,7 @@ internal fun SpeedDialShortcutActionsDialog(
         Text(
             text = stringResource(R.string.shortcut_actions_move_to),
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -266,7 +266,7 @@ internal fun SpeedDialShortcutActionsDialog(
         ) {
             OrbitSecondaryButton(
                 text = stringResource(R.string.shortcut_actions_edit),
-                icon = Icons.Rounded.Edit,
+                icon = Icons.Outlined.Edit,
                 onClick = onEdit,
                 modifier = Modifier
                     .weight(1f)
@@ -274,7 +274,7 @@ internal fun SpeedDialShortcutActionsDialog(
             )
             OrbitSecondaryButton(
                 text = stringResource(R.string.shortcut_actions_refresh_short),
-                icon = Icons.Rounded.Refresh,
+                icon = Icons.Outlined.Refresh,
                 onClick = onRefreshIcon,
                 modifier = Modifier
                     .weight(1f)
@@ -295,7 +295,7 @@ internal fun RenameCollectionDialog(
     OrbitDialog(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.shortcut_rename_collection),
-        icon = Icons.Rounded.Edit,
+        icon = Icons.Outlined.Edit,
         actions = {
             OrbitSecondaryButton(
                 text = stringResource(R.string.action_cancel),

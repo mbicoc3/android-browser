@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -86,7 +86,7 @@ fun PasswordsScreen(
                         onClick = viewModel::lockVault,
                         modifier = Modifier.testTag("passwords_lock_now_button")
                     ) {
-                        Icon(Icons.Rounded.Lock, contentDescription = "Lock vault")
+                        Icon(Icons.Outlined.Lock, contentDescription = "Lock vault")
                     }
                 }
             )
@@ -97,7 +97,7 @@ fun PasswordsScreen(
             ) {
                 OrbitFloatingActionButton(
                     onClick = { showAddDialog = true },
-                    icon = Icons.Rounded.Add,
+                    icon = Icons.Outlined.Add,
                     contentDescription = "Add password",
                     modifier = Modifier.testTag("passwords_add_fab")
                 )
@@ -113,12 +113,12 @@ fun PasswordsScreen(
             uiState.clipboardClearRemainingSec?.let { remaining ->
                 OrbitNoticeBanner(
                     text = "Clipboard clears in ${remaining}s",
-                    icon = Icons.Rounded.ContentPaste,
+                    icon = Icons.Outlined.ContentPaste,
                     modifier = Modifier.padding(horizontal = OrbitSpacing.md, vertical = 4.dp),
                     trailing = {
                         OrbitGhostButton(
                             text = "Clear Now",
-                            icon = Icons.Rounded.Close,
+                            icon = Icons.Outlined.Close,
                             onClick = viewModel::clearClipboardNow
                         )
                     }

@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -201,7 +201,7 @@ fun BrowserBottomBar(
                     modifier = Modifier.testTag("bottom_back_button")
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                         contentDescription = stringResource(R.string.action_back),
                         tint = if (canGoBack) iconColor else disabledColor
                     )
@@ -212,7 +212,7 @@ fun BrowserBottomBar(
                     modifier = Modifier.testTag("bottom_forward_button")
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
                         contentDescription = stringResource(R.string.action_forward),
                         tint = if (canGoForward) iconColor else disabledColor
                     )
@@ -237,7 +237,7 @@ fun BrowserBottomBar(
                     modifier = Modifier.testTag("bottom_tools_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Menu,
+                        imageVector = Icons.Outlined.Menu,
                         contentDescription = stringResource(R.string.action_tools),
                         tint = iconColor
                     )

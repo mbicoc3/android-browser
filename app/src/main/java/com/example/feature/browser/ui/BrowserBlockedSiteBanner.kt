@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,7 +27,6 @@ import com.example.core.common.UrlUtils
 import com.example.core.ui.components.OrbitGhostButton
 import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSurfaceCard
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.browser.model.BlockedSiteHint
 
@@ -58,9 +57,9 @@ internal fun BlockedSiteRecoveryBanner(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Public,
+                    imageVector = Icons.Outlined.Public,
                     contentDescription = null,
-                    tint = OrbitEmerald,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -96,7 +95,7 @@ internal fun BlockedSiteRecoveryBanner(
                     } else {
                         stringResource(R.string.unblock_banner_action_enable)
                     },
-                    icon = Icons.Rounded.Refresh,
+                    icon = Icons.Outlined.Refresh,
                     onClick = onRetryWithUnblock,
                     modifier = Modifier.testTag("blocked_site_unblock_retry_button")
                 )

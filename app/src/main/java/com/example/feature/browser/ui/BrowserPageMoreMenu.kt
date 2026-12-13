@@ -2,7 +2,6 @@ package com.example.feature.browser.ui
 
 import android.content.ComponentName
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,20 +14,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.CollectionsBookmark
-import androidx.compose.material.icons.rounded.DesktopWindows
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.FindInPage
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.OfflinePin
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.BookmarkAdded
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FindInPage
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.OfflinePin
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +54,6 @@ import com.example.core.ui.components.OrbitPopupMenu
 import com.example.core.ui.components.OrbitPopupMenuDivider
 import com.example.core.ui.components.OrbitPopupMenuItem
 import com.example.core.ui.components.OrbitSwitch
-import com.example.core.ui.components.rememberOrbitSurfacePalette
 import com.example.feature.extensions.model.InstalledExtensionUi
 
 data class BrowserPageMenuCallbacks(
@@ -90,7 +88,6 @@ fun BrowserPageMoreMenu(
     enabledExtensions: List<InstalledExtensionUi> = emptyList()
 ) {
     val context = LocalContext.current
-    val palette = rememberOrbitSurfacePalette()
     val isOfflineArchive = UrlUtils.isOfflineArchiveUrl(currentUrl)
     val hasQuickTarget = remember(lastShareComponent) {
         val comp = ComponentName.unflattenFromString(lastShareComponent)
@@ -113,7 +110,7 @@ fun BrowserPageMoreMenu(
             } else {
                 stringResource(R.string.more_menu_add_bookmark)
             },
-            icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+            icon = if (isBookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkBorder,
             active = isBookmarked,
             onClick = {
                 onDismiss()
@@ -125,7 +122,7 @@ fun BrowserPageMoreMenu(
         if (isDirectImage) {
             OrbitPopupMenuItem(
                 text = stringResource(R.string.collections_collect_image),
-                icon = Icons.Rounded.CollectionsBookmark,
+                icon = Icons.Outlined.CollectionsBookmark,
                 onClick = {
                     onDismiss()
                     callbacks.onCollectImage()
@@ -135,7 +132,7 @@ fun BrowserPageMoreMenu(
         } else if (!isOfflineArchive) {
             OrbitPopupMenuItem(
                 text = stringResource(R.string.collections_scrape_page),
-                icon = Icons.Rounded.AutoAwesome,
+                icon = Icons.Outlined.AutoAwesome,
                 onClick = {
                     onDismiss()
                     callbacks.onScrapeImages()
@@ -166,17 +163,14 @@ fun BrowserPageMoreMenu(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(palette.tile.copy(alpha = 0.9f)),
+                    modifier = Modifier.size(22.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Share,
+                        imageVector = Icons.Outlined.Share,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
                 Text(
@@ -215,7 +209,7 @@ fun BrowserPageMoreMenu(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Rounded.Bolt,
+                        imageVector = Icons.Outlined.Bolt,
                         contentDescription = quickShareDesc,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(22.dp)
@@ -228,7 +222,7 @@ fun BrowserPageMoreMenu(
 
         OrbitPopupMenuItem(
             text = stringResource(R.string.more_menu_desktop_agent),
-            icon = Icons.Rounded.DesktopWindows,
+            icon = Icons.Outlined.DesktopWindows,
             active = isDesktopMode,
             trailing = {
                 OrbitSwitch(
@@ -245,7 +239,7 @@ fun BrowserPageMoreMenu(
 
         OrbitPopupMenuItem(
             text = stringResource(R.string.more_menu_add_speed_dial),
-            icon = Icons.Rounded.PushPin,
+            icon = Icons.Outlined.PushPin,
             enabled = !isOfflineArchive,
             onClick = {
                 onDismiss()
@@ -256,7 +250,7 @@ fun BrowserPageMoreMenu(
 
         OrbitPopupMenuItem(
             text = stringResource(R.string.more_menu_find_page),
-            icon = Icons.Rounded.FindInPage,
+            icon = Icons.Outlined.FindInPage,
             onClick = {
                 onDismiss()
                 callbacks.onFindInPage()
@@ -266,7 +260,7 @@ fun BrowserPageMoreMenu(
 
         OrbitPopupMenuItem(
             text = stringResource(R.string.more_menu_save_offline),
-            icon = Icons.Rounded.OfflinePin,
+            icon = Icons.Outlined.OfflinePin,
             enabled = !isOfflineArchive,
             onClick = {
                 onDismiss()
@@ -280,7 +274,7 @@ fun BrowserPageMoreMenu(
         enabledExtensions.take(6).forEach { ext ->
             OrbitPopupMenuItem(
                 text = ext.name,
-                icon = Icons.Rounded.Extension,
+                icon = Icons.Outlined.Extension,
                 iconBitmap = ext.iconBitmap,
                 active = !ext.badgeText.isNullOrBlank(),
                 trailing = if (!ext.badgeText.isNullOrBlank() || !ext.optionsPageUrl.isNullOrBlank()) {
@@ -306,7 +300,7 @@ fun BrowserPageMoreMenu(
                                         .testTag("more_menu_extension_options_${ext.id}")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Tune,
+                                        imageVector = Icons.Outlined.Tune,
                                         contentDescription = stringResource(R.string.extensions_open_options),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(16.dp)
@@ -328,7 +322,7 @@ fun BrowserPageMoreMenu(
 
         OrbitPopupMenuItem(
             text = stringResource(R.string.more_menu_extensions),
-            icon = Icons.Rounded.Extension,
+            icon = Icons.Outlined.Extension,
             onClick = {
                 onDismiss()
                 callbacks.onOpenExtensions()
@@ -342,7 +336,7 @@ fun BrowserPageMoreMenu(
             } else {
                 stringResource(R.string.more_menu_sandbox)
             },
-            icon = Icons.Rounded.Layers,
+            icon = Icons.Outlined.Layers,
             active = !activeSandboxName.isNullOrBlank(),
             enabled = !isOfflineArchive,
             onClick = {
@@ -354,7 +348,7 @@ fun BrowserPageMoreMenu(
 
         OrbitPopupMenuItem(
             text = stringResource(R.string.more_menu_site_data),
-            icon = Icons.Rounded.Storage,
+            icon = Icons.Outlined.Storage,
             enabled = !isOfflineArchive,
             onClick = {
                 onDismiss()

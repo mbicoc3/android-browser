@@ -18,8 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +48,7 @@ fun OrbitDialog(
     subtitle: String? = null,
     icon: ImageVector? = null,
     isDestructive: Boolean = false,
-    iconTint: Color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+    iconTint: Color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
     showCloseButton: Boolean = false,
     scrollable: Boolean = true,
     maxWidth: Dp = 420.dp,
@@ -87,17 +87,14 @@ fun OrbitDialog(
                 ) {
                     if (icon != null) {
                         Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(palette.tile),
+                            modifier = Modifier.size(26.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
                                 tint = iconTint,
-                                modifier = Modifier.size(17.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -130,10 +127,10 @@ fun OrbitDialog(
                             modifier = Modifier.size(34.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Close,
+                                imageVector = Icons.Outlined.Close,
                                 contentDescription = "Close",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -175,7 +172,7 @@ fun OrbitConfirmDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     dismissText: String = "Cancel",
-    icon: ImageVector? = Icons.Rounded.Warning,
+    icon: ImageVector? = Icons.Outlined.WarningAmber,
     isDestructive: Boolean = true,
     confirmEnabled: Boolean = true,
     confirmTestTag: String? = null,

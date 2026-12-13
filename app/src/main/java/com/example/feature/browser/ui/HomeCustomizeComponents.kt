@@ -22,11 +22,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Crop
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -65,6 +65,7 @@ import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSheetKicker
 import com.example.core.ui.components.OrbitTextField
+import com.example.core.ui.theme.OrbitLightOnSurface
 import java.io.File
 
 @Composable
@@ -244,7 +245,7 @@ private fun WallpaperThumbnailCard(
             .build()
     }
     val borderStroke = if (selected) {
-        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface)
     } else {
         BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
     }
@@ -260,7 +261,7 @@ private fun WallpaperThumbnailCard(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Icon(
-                imageVector = Icons.Rounded.Image,
+                imageVector = Icons.Outlined.Image,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
                 modifier = Modifier
@@ -278,7 +279,7 @@ private fun WallpaperThumbnailCard(
             if (selected) {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(6.dp)
@@ -286,9 +287,9 @@ private fun WallpaperThumbnailCard(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Rounded.Check,
+                            imageVector = Icons.Outlined.Check,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            tint = MaterialTheme.colorScheme.surface,
                             modifier = Modifier.size(13.dp)
                         )
                     }
@@ -307,12 +308,12 @@ private fun WallpaperThumbnailCard(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.6f),
+                            color = OrbitLightOnSurface.copy(alpha = 0.72f),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Close,
+                                    imageVector = Icons.Outlined.Close,
                                     contentDescription = stringResource(R.string.action_delete),
                                     tint = Color.White,
                                     modifier = Modifier.size(13.dp)
@@ -352,7 +353,7 @@ internal fun SetWallpaperUrlDialog(
     OrbitDialog(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.customize_image_url_title),
-        icon = Icons.Rounded.Link,
+        icon = Icons.Outlined.Link,
         actions = {
             OrbitGhostButton(
                 text = stringResource(R.string.action_cancel),
@@ -360,7 +361,7 @@ internal fun SetWallpaperUrlDialog(
             )
             OrbitSecondaryButton(
                 text = stringResource(R.string.customize_crop_action),
-                icon = Icons.Rounded.Crop,
+                icon = Icons.Outlined.Crop,
                 onClick = { onCropUrl(trimmed) },
                 enabled = isValid,
                 modifier = Modifier

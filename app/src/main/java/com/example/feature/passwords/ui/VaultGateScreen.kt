@@ -21,11 +21,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,7 +58,6 @@ import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTextField
 import com.example.core.ui.components.OrbitTopBar
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.passwords.crypto.VaultBiometricKeystoreHelper
 import com.example.feature.passwords.domain.PasswordGenerator
@@ -207,9 +206,9 @@ private fun VaultOnboardingCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Key,
+                    imageVector = Icons.Outlined.Key,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(28.dp)
                 )
                 Text("Set Up Local Vault", style = MaterialTheme.typography.titleLarge)
@@ -218,7 +217,7 @@ private fun VaultOnboardingCard(
             if (canUseDeviceAuth) {
                 OrbitPrimaryButton(
                     text = "Use Phone Lock & Biometrics",
-                    icon = Icons.Rounded.Fingerprint,
+                    icon = Icons.Outlined.Fingerprint,
                     enabled = !isBusy,
                     onClick = onSetupWithDeviceAuth,
                     modifier = Modifier
@@ -245,7 +244,7 @@ private fun VaultOnboardingCard(
                     trailingIcon = {
                         IconButton(onClick = { showPassword = !showPassword }) {
                             Icon(
-                                imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                                 contentDescription = "Toggle visibility"
                             )
                         }
@@ -260,9 +259,9 @@ private fun VaultOnboardingCard(
                             modifier = Modifier.fillMaxWidth(),
                             color = when (strength.strength) {
                                 PasswordStrength.WEAK -> MaterialTheme.colorScheme.error
-                                PasswordStrength.FAIR -> MaterialTheme.colorScheme.tertiary
-                                PasswordStrength.GOOD -> MaterialTheme.colorScheme.primary
-                                PasswordStrength.STRONG -> OrbitEmerald
+                                PasswordStrength.FAIR -> MaterialTheme.colorScheme.onSurfaceVariant
+                                PasswordStrength.GOOD,
+                                PasswordStrength.STRONG -> MaterialTheme.colorScheme.onSurface
                             }
                         )
                         Text(
@@ -351,9 +350,9 @@ private fun VaultLockedCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Lock,
+                        imageVector = Icons.Outlined.Lock,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(26.dp)
                     )
                     Text("Local Vault Locked", style = MaterialTheme.typography.titleLarge)
@@ -364,7 +363,7 @@ private fun VaultLockedCard(
             if (canUseBiometric) {
                 OrbitPrimaryButton(
                     text = "Unlock with Phone Lock / Biometrics",
-                    icon = Icons.Rounded.Fingerprint,
+                    icon = Icons.Outlined.Fingerprint,
                     enabled = !uiState.isBusy,
                     onClick = onUnlockBiometric,
                     modifier = Modifier
@@ -412,7 +411,7 @@ private fun VaultLockedCard(
                     trailingIcon = {
                         IconButton(onClick = { showPassword = !showPassword }) {
                             Icon(
-                                imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                                 contentDescription = "Toggle password"
                             )
                         }

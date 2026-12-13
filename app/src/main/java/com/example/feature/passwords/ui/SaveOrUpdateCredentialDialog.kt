@@ -7,13 +7,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +40,6 @@ import com.example.core.ui.components.OrbitSheetPrimaryButton
 import com.example.core.ui.components.OrbitSheetSecondaryButton
 import com.example.core.ui.components.OrbitSheetStatusPill
 import com.example.core.ui.components.OrbitTextField
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.feature.passwords.crypto.VaultBiometricKeystoreHelper
 import com.example.feature.passwords.domain.PasswordGenerator
 import com.example.feature.passwords.domain.PasswordStrength
@@ -69,9 +68,9 @@ fun SaveOrUpdateCredentialDialog(
     val strengthReport = remember(password) { PasswordGenerator.evaluateStrength(password) }
     val strengthColor = when (strengthReport.strength) {
         PasswordStrength.WEAK -> MaterialTheme.colorScheme.error
-        PasswordStrength.FAIR -> MaterialTheme.colorScheme.tertiary
-        PasswordStrength.GOOD -> MaterialTheme.colorScheme.primary
-        PasswordStrength.STRONG -> OrbitEmerald
+        PasswordStrength.FAIR -> MaterialTheme.colorScheme.onSurfaceVariant
+        PasswordStrength.GOOD,
+        PasswordStrength.STRONG -> MaterialTheme.colorScheme.onSurface
     }
 
     fun dispatchSave(saveAsNew: Boolean) {
@@ -89,8 +88,8 @@ fun SaveOrUpdateCredentialDialog(
         OrbitSheetHeader(
             title = if (isUpdate) "Update Saved Password?" else "Save Password?",
             subtitle = request.domain,
-            icon = Icons.Rounded.Key,
-            iconTint = MaterialTheme.colorScheme.primary,
+            icon = Icons.Outlined.Key,
+            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
             trailing = {
                 OrbitSheetStatusPill(
                     text = if (isUpdate) "Update" else "New Login"
@@ -126,7 +125,7 @@ fun SaveOrUpdateCredentialDialog(
                     trailingIcon = {
                         IconButton(onClick = { showPass = !showPass }) {
                             Icon(
-                                imageVector = if (showPass) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                imageVector = if (showPass) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                                 contentDescription = "Toggle password"
                             )
                         }
@@ -146,8 +145,7 @@ fun SaveOrUpdateCredentialDialog(
                     )
                     OrbitBadgeChip(
                         text = "AES-256 Encrypted",
-                        accentColor = OrbitEmerald,
-                        leadingIcon = Icons.Rounded.Shield
+                        leadingIcon = Icons.Outlined.Shield
                     )
                 }
             }
@@ -165,7 +163,7 @@ fun SaveOrUpdateCredentialDialog(
             )
             OrbitSheetPrimaryButton(
                 text = if (isUpdate) "Update" else "Save",
-                icon = Icons.Rounded.Check,
+                icon = Icons.Outlined.Check,
                 enabled = primaryEnabled,
                 onClick = { dispatchSave(saveAsNew = false) },
                 modifier = Modifier
@@ -178,8 +176,7 @@ fun SaveOrUpdateCredentialDialog(
             if (isUpdate) {
                 OrbitSheetActionRow(
                     title = "Save as a separate new entry",
-                    icon = Icons.Rounded.Add,
-                    iconTint = MaterialTheme.colorScheme.primary,
+                    icon = Icons.Outlined.Add,
                     onClick = {
                         if (primaryEnabled) dispatchSave(saveAsNew = true)
                     }
@@ -188,7 +185,7 @@ fun SaveOrUpdateCredentialDialog(
             }
             OrbitSheetActionRow(
                 title = "Never save for ${request.domain}",
-                icon = Icons.Rounded.Block,
+                icon = Icons.Outlined.Block,
                 iconTint = MaterialTheme.colorScheme.error,
                 onClick = onNeverForSite
             )

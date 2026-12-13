@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -30,7 +30,7 @@ fun OrbitTopBar(
     subtitle: String? = null,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
-    backIcon: ImageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+    backIcon: ImageVector = Icons.AutoMirrored.Outlined.ArrowBack,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val palette = rememberOrbitSurfacePalette()

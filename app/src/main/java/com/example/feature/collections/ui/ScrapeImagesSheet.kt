@@ -22,10 +22,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BrokenImage
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BrokenImage
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -75,7 +75,7 @@ internal fun ScrapeImagesSheet(
     OrbitModalBottomSheet(onDismissRequest = onDismiss) {
         OrbitSheetHeader(
             title = stringResource(R.string.collections_deep_scrape),
-            icon = Icons.Rounded.AutoAwesome
+            icon = Icons.Outlined.AutoAwesome
         )
 
         when (scrapeState) {
@@ -88,7 +88,7 @@ internal fun ScrapeImagesSheet(
                     placeholder = "https://example.com/gallery",
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Rounded.Link,
+                            imageVector = Icons.Outlined.Link,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -106,7 +106,7 @@ internal fun ScrapeImagesSheet(
                     )
                     OrbitPrimaryButton(
                         text = stringResource(R.string.collections_start_scrape),
-                        icon = Icons.Rounded.AutoAwesome,
+                        icon = Icons.Outlined.AutoAwesome,
                         enabled = urlInput.isNotBlank(),
                         onClick = { onStartScrape(urlInput) },
                         modifier = Modifier
@@ -157,7 +157,7 @@ internal fun ScrapeImagesSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.BrokenImage,
+                        imageVector = Icons.Outlined.BrokenImage,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(28.dp)
@@ -239,7 +239,7 @@ internal fun ScrapeImagesSheet(
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(
                                 width = if (isSelected) 2.dp else 0.8.dp,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else palette.hairline
+                                color = if (isSelected) MaterialTheme.colorScheme.onSurface else palette.hairline
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -277,16 +277,16 @@ internal fun ScrapeImagesSheet(
                                         .size(22.dp)
                                         .clip(CircleShape)
                                         .background(
-                                            if (isSelected) MaterialTheme.colorScheme.primary
+                                            if (isSelected) MaterialTheme.colorScheme.onSurface
                                             else palette.canvas.copy(alpha = 0.78f)
                                         ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (isSelected) {
                                         Icon(
-                                            imageVector = Icons.Rounded.Check,
+                                            imageVector = Icons.Outlined.Check,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            tint = MaterialTheme.colorScheme.surface,
                                             modifier = Modifier.size(14.dp)
                                         )
                                     }

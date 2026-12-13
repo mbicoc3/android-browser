@@ -1,8 +1,6 @@
 package com.example.feature.bookmarks.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -19,12 +16,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,7 +52,6 @@ import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTextField
 import com.example.core.ui.components.OrbitTopBar
-import com.example.core.ui.components.rememberOrbitSurfacePalette
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.bookmarks.viewmodel.BookmarksViewModel
 
@@ -82,7 +76,7 @@ fun BookmarksScreen(
         floatingActionButton = {
             OrbitFloatingActionButton(
                 onClick = { showAddDialog = true },
-                icon = Icons.Rounded.Add,
+                icon = Icons.Outlined.Add,
                 contentDescription = stringResource(R.string.bookmarks_add),
                 modifier = Modifier.testTag("add_bookmark_fab")
             )
@@ -183,7 +177,6 @@ private fun BookmarkRowCard(
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val palette = rememberOrbitSurfacePalette()
     OrbitSurfaceCard(
         onClick = onClick,
         modifier = Modifier.testTag("bookmark_item_${bookmark.id}")
@@ -194,20 +187,12 @@ private fun BookmarkRowCard(
                 .padding(horizontal = OrbitSpacing.md, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(palette.tile),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Bookmark,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            Icon(
+                imageVector = Icons.Outlined.BookmarkBorder,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -233,7 +218,7 @@ private fun BookmarkRowCard(
                 modifier = Modifier.testTag("bookmark_delete_${bookmark.id}")
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
+                    imageVector = Icons.Outlined.DeleteOutline,
                     contentDescription = stringResource(R.string.action_delete)
                 )
             }
@@ -255,7 +240,7 @@ fun AddBookmarkDialog(
     OrbitDialog(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.bookmarks_add),
-        icon = Icons.Rounded.BookmarkAdd,
+        icon = Icons.Outlined.BookmarkAdd,
         actions = {
             OrbitSecondaryButton(
                 text = stringResource(R.string.action_cancel),

@@ -18,26 +18,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.CollectionsBookmark
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.OpenInBrowser
-import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.SelectAll
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Tab
-import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Tab
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -101,7 +101,7 @@ fun WebContextMenuSheet(
             ) {
                 OrbitSheetBentoTile(
                     label = stringResource(R.string.ctx_open_link),
-                    icon = Icons.Rounded.OpenInBrowser,
+                    icon = Icons.Outlined.OpenInBrowser,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("ctx_open_link"),
@@ -117,7 +117,7 @@ fun WebContextMenuSheet(
                 if (isWebUrl) {
                     OrbitSheetBentoTile(
                         label = stringResource(R.string.ctx_open_new_tab),
-                        icon = Icons.Rounded.Tab,
+                        icon = Icons.Outlined.Tab,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("ctx_open_new_tab"),
@@ -128,7 +128,7 @@ fun WebContextMenuSheet(
                     )
                     OrbitSheetBentoTile(
                         label = stringResource(R.string.ctx_open_incognito),
-                        icon = Icons.Rounded.Security,
+                        icon = Icons.Outlined.Security,
                         accentColor = OrbitIncognitoPurple,
                         modifier = Modifier
                             .weight(1f)
@@ -141,7 +141,7 @@ fun WebContextMenuSheet(
                 }
                 OrbitSheetBentoTile(
                     label = stringResource(R.string.ctx_open_external_app),
-                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    icon = Icons.AutoMirrored.Outlined.OpenInNew,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("ctx_open_external"),
@@ -158,7 +158,7 @@ fun WebContextMenuSheet(
             ) {
                 OrbitSheetBentoTile(
                     label = stringResource(R.string.ctx_open_image_tab),
-                    icon = Icons.Rounded.Image,
+                    icon = Icons.Outlined.Image,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("ctx_open_image_tab"),
@@ -169,7 +169,7 @@ fun WebContextMenuSheet(
                 )
                 OrbitSheetBentoTile(
                     label = stringResource(R.string.ctx_save_image),
-                    icon = Icons.Rounded.Download,
+                    icon = Icons.Outlined.Download,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("ctx_save_image_tile"),
@@ -180,7 +180,7 @@ fun WebContextMenuSheet(
                 )
                 OrbitSheetBentoTile(
                     label = stringResource(R.string.ctx_open_external_app),
-                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    icon = Icons.AutoMirrored.Outlined.OpenInNew,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("ctx_open_external"),
@@ -200,7 +200,7 @@ fun WebContextMenuSheet(
                     } else {
                         stringResource(R.string.ctx_copy_image_link)
                     },
-                    icon = Icons.Rounded.ContentCopy,
+                    icon = Icons.Outlined.ContentCopy,
                     modifier = Modifier.testTag("ctx_copy_link"),
                     onClick = {
                         copyTextToClipboard(context, "Link URL", primaryUrl)
@@ -213,7 +213,7 @@ fun WebContextMenuSheet(
                 if (primaryUrl != null) OrbitSheetHairlineDivider()
                 OrbitSheetActionRow(
                     title = stringResource(R.string.ctx_copy_link_text),
-                    icon = Icons.Rounded.TextFields,
+                    icon = Icons.Outlined.TextFields,
                     modifier = Modifier.testTag("ctx_copy_link_text"),
                     onClick = {
                         copyTextToClipboard(context, "Link Text", copyableText)
@@ -227,7 +227,7 @@ fun WebContextMenuSheet(
             }
             OrbitSheetActionRow(
                 title = stringResource(R.string.ctx_select_text),
-                icon = Icons.Rounded.SelectAll,
+                icon = Icons.Outlined.SelectAll,
                 modifier = Modifier.testTag("ctx_select_text"),
                 onClick = {
                     onDismiss()
@@ -238,7 +238,7 @@ fun WebContextMenuSheet(
                 OrbitSheetHairlineDivider()
                 OrbitSheetActionRow(
                     title = stringResource(R.string.ctx_search_text),
-                    icon = Icons.Rounded.Search,
+                    icon = Icons.Outlined.Search,
                     modifier = Modifier.testTag("ctx_search_text"),
                     onClick = {
                         onDismiss()
@@ -254,7 +254,7 @@ fun WebContextMenuSheet(
                 if (imageUrl != null) {
                     OrbitSheetActionRow(
                         title = stringResource(R.string.ctx_collect_image),
-                        icon = Icons.Rounded.CollectionsBookmark,
+                        icon = Icons.Outlined.CollectionsBookmark,
                         modifier = Modifier.testTag("ctx_collect_image"),
                         onClick = {
                             onCollectImage(
@@ -268,7 +268,7 @@ fun WebContextMenuSheet(
                     OrbitSheetHairlineDivider()
                     OrbitSheetActionRow(
                         title = stringResource(R.string.ctx_save_image),
-                        icon = Icons.Rounded.Image,
+                        icon = Icons.Outlined.Image,
                         modifier = Modifier.testTag("ctx_save_image"),
                         onClick = {
                             onDismiss()
@@ -278,7 +278,7 @@ fun WebContextMenuSheet(
                     OrbitSheetHairlineDivider()
                     OrbitSheetActionRow(
                         title = stringResource(R.string.ctx_set_background_image),
-                        icon = Icons.Rounded.Wallpaper,
+                        icon = Icons.Outlined.Wallpaper,
                         modifier = Modifier.testTag("ctx_set_background_image"),
                         onClick = {
                             onDismiss()
@@ -291,7 +291,7 @@ fun WebContextMenuSheet(
                     if (needsDivider) OrbitSheetHairlineDivider()
                     OrbitSheetActionRow(
                         title = stringResource(R.string.ctx_download_link),
-                        icon = Icons.Rounded.Download,
+                        icon = Icons.Outlined.Download,
                         modifier = Modifier.testTag("ctx_download_link"),
                         onClick = {
                             onDismiss()
@@ -301,7 +301,7 @@ fun WebContextMenuSheet(
                     OrbitSheetHairlineDivider()
                     OrbitSheetActionRow(
                         title = stringResource(R.string.ctx_save_bookmark),
-                        icon = Icons.Rounded.BookmarkAdd,
+                        icon = Icons.Outlined.BookmarkAdd,
                         modifier = Modifier.testTag("ctx_save_bookmark"),
                         onClick = {
                             onSaveBookmark(copyableText ?: UrlUtils.extractHost(linkUrl), linkUrl)
@@ -312,7 +312,7 @@ fun WebContextMenuSheet(
                     OrbitSheetHairlineDivider()
                     OrbitSheetActionRow(
                         title = stringResource(R.string.ctx_scrape_images),
-                        icon = Icons.Rounded.AutoAwesome,
+                        icon = Icons.Outlined.AutoAwesome,
                         modifier = Modifier.testTag("ctx_scrape_link_images"),
                         onClick = {
                             onDismiss()
@@ -322,7 +322,7 @@ fun WebContextMenuSheet(
                     OrbitSheetHairlineDivider()
                     OrbitSheetActionRow(
                         title = stringResource(R.string.ctx_pin_to_home),
-                        icon = Icons.Rounded.PushPin,
+                        icon = Icons.Outlined.PushPin,
                         modifier = Modifier.testTag("ctx_pin_speed_dial"),
                         onClick = {
                             onPinToHome(copyableText ?: UrlUtils.extractHost(linkUrl), linkUrl)
@@ -335,7 +335,7 @@ fun WebContextMenuSheet(
                     if (needsDivider) OrbitSheetHairlineDivider()
                     OrbitSheetActionRow(
                         title = stringResource(R.string.ctx_share_link),
-                        icon = Icons.Rounded.Share,
+                        icon = Icons.Outlined.Share,
                         modifier = Modifier.testTag("ctx_share_link"),
                         onClick = {
                             shareText(context, copyableText, primaryUrl)
@@ -361,34 +361,39 @@ private fun ContextTargetHeaderCard(target: WebContextMenuTarget) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(if (hasImage) 50.dp else 40.dp)
-                    .clip(containerShape)
-                    .background(palette.tile)
-                    .border(0.8.dp, palette.hairline, containerShape),
-                contentAlignment = Alignment.Center
-            ) {
-                if (hasImage) {
+            if (hasImage) {
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(containerShape)
+                        .background(palette.tile)
+                        .border(0.8.dp, palette.hairline, containerShape),
+                    contentAlignment = Alignment.Center
+                ) {
                     AsyncImage(
                         model = target.imageUrl,
                         contentDescription = target.imageAlt ?: target.linkText,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
-                } else {
-                    val icon = when (target.kind) {
-                        ContextTargetKind.EMAIL -> Icons.Rounded.Email
-                        ContextTargetKind.PHONE -> Icons.Rounded.Phone
-                        ContextTargetKind.GEO -> Icons.Rounded.Place
-                        ContextTargetKind.IMAGE -> Icons.Rounded.Image
-                        else -> Icons.Rounded.Link
-                    }
+                }
+            } else {
+                val icon = when (target.kind) {
+                    ContextTargetKind.EMAIL -> Icons.Outlined.Email
+                    ContextTargetKind.PHONE -> Icons.Outlined.Phone
+                    ContextTargetKind.GEO -> Icons.Outlined.Place
+                    ContextTargetKind.IMAGE -> Icons.Outlined.Image
+                    else -> Icons.Outlined.Link
+                }
+                Box(
+                    modifier = Modifier.size(26.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }

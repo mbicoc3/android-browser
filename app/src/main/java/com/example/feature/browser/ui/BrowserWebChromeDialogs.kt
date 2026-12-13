@@ -9,9 +9,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.HelpOutline
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -260,9 +260,9 @@ internal fun BrowserJsDialogHost(
         is EngineJsDialogRequest.Prompt -> stringResource(R.string.js_dialog_prompt_title)
     }
     val icon = when (request) {
-        is EngineJsDialogRequest.Alert -> Icons.Rounded.Info
-        is EngineJsDialogRequest.Confirm -> Icons.AutoMirrored.Rounded.HelpOutline
-        is EngineJsDialogRequest.Prompt -> Icons.Rounded.Edit
+        is EngineJsDialogRequest.Alert -> Icons.Outlined.Info
+        is EngineJsDialogRequest.Confirm -> Icons.AutoMirrored.Outlined.HelpOutline
+        is EngineJsDialogRequest.Prompt -> Icons.Outlined.Edit
     }
 
     OrbitDialog(

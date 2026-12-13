@@ -7,11 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.MyLocation
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.ui.components.OrbitActionPill
 import com.example.core.ui.components.OrbitBadgeChip
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitSpacing
 
 /**
@@ -59,15 +57,14 @@ internal fun TabMemoryActionsBar(
             } else {
                 stringResource(R.string.tabs_memory_live_only, liveCount)
             },
-            leadingIcon = Icons.Rounded.Memory,
-            accentColor = if (sleepingCount > 0) OrbitEmerald else MaterialTheme.colorScheme.primary,
+            leadingIcon = Icons.Outlined.Memory,
             modifier = Modifier.testTag("tabs_memory_status_chip")
         )
 
         if (awakeBackgroundWebCount > 0) {
             OrbitActionPill(
                 label = "${stringResource(R.string.tabs_sleep_inactive)} ($awakeBackgroundWebCount)",
-                leadingIcon = Icons.Rounded.Bedtime,
+                leadingIcon = Icons.Outlined.Bedtime,
                 onClick = onSleepInactive,
                 modifier = Modifier.testTag("tabs_sleep_inactive_button")
             )
@@ -76,7 +73,7 @@ internal fun TabMemoryActionsBar(
         if (duplicateCount > 0) {
             OrbitActionPill(
                 label = stringResource(R.string.tabs_clean_duplicates, duplicateCount),
-                leadingIcon = Icons.Rounded.ContentCopy,
+                leadingIcon = Icons.Outlined.ContentCopy,
                 onClick = onCleanDuplicates,
                 modifier = Modifier.testTag("tabs_clean_duplicates_button")
             )
@@ -85,7 +82,7 @@ internal fun TabMemoryActionsBar(
         if (totalCount >= 6) {
             OrbitActionPill(
                 label = stringResource(R.string.tabs_jump_active),
-                leadingIcon = Icons.Rounded.MyLocation,
+                leadingIcon = Icons.Outlined.MyLocation,
                 onClick = onJumpToActive,
                 modifier = Modifier.testTag("tabs_jump_active_button")
             )

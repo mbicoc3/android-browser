@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,9 +62,9 @@ fun ShieldEngineSummaryCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(
-                        imageVector = Icons.Rounded.Shield,
+                        imageVector = Icons.Outlined.Shield,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -88,7 +88,7 @@ fun ShieldEngineSummaryCard(
                 text = if (isSyncing) "Syncing EasyPrivacy & AdGuard..." else "Update Filter Lists Now",
                 onClick = onSyncNow,
                 isLoading = isSyncing,
-                icon = Icons.Rounded.Sync,
+                icon = Icons.Outlined.Sync,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shield_sync_lists_button")
@@ -103,7 +103,7 @@ private fun StatPill(label: String, value: String, modifier: Modifier = Modifier
         Text(
             text = value,
             style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.onSurface
         )
         Text(
             text = label,
@@ -199,7 +199,7 @@ fun CustomRuleCard(
                 modifier = Modifier.testTag("custom_rule_delete_${rule.id}")
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
+                    imageVector = Icons.Outlined.DeleteOutline,
                     contentDescription = "Delete rule"
                 )
             }
@@ -253,7 +253,7 @@ fun RuleTesterCard(
                         "ALLOWED${preview.matchedRule?.let { " (exception: $it)" } ?: " (no blocking rule matched)"}"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (preview.blocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                    color = if (preview.blocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -269,7 +269,7 @@ fun AddCustomRuleDialog(
     OrbitDialog(
         onDismissRequest = onDismiss,
         title = "Add AdBlock / Cosmetic Rule",
-        icon = Icons.Rounded.Shield,
+        icon = Icons.Outlined.Shield,
         actions = {
             OrbitSecondaryButton(
                 text = "Cancel",
@@ -283,7 +283,7 @@ fun AddCustomRuleDialog(
                     onDismiss()
                 },
                 enabled = ruleText.trim().length >= 3,
-                icon = Icons.Rounded.Add,
+                icon = Icons.Outlined.Add,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("custom_rule_confirm_button")

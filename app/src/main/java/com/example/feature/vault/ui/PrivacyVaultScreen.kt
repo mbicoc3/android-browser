@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.EnhancedEncryption
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.EnhancedEncryption
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,7 +47,6 @@ import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTextField
 import com.example.core.ui.components.OrbitTopBar
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitMonoStyle
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.vault.repository.DecryptedVaultEntry
@@ -74,7 +73,7 @@ fun PrivacyVaultScreen(
         floatingActionButton = {
             OrbitFloatingActionButton(
                 onClick = { showAddDialog = true },
-                icon = Icons.Rounded.Add,
+                icon = Icons.Outlined.Add,
                 contentDescription = stringResource(R.string.vault_add),
                 modifier = Modifier.testTag("add_vault_entry_fab")
             )
@@ -146,9 +145,9 @@ private fun VaultEntryCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.EnhancedEncryption,
+                    imageVector = Icons.Outlined.EnhancedEncryption,
                     contentDescription = null,
-                    tint = OrbitEmerald
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -165,13 +164,13 @@ private fun VaultEntryCard(
                 OrbitBadgeChip(text = "AES-GCM")
                 IconButton(onClick = onToggleReveal) {
                     Icon(
-                        imageVector = if (revealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        imageVector = if (revealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                         contentDescription = if (revealed) "Hide secret" else "Reveal secret"
                     )
                 }
                 IconButton(onClick = onDelete) {
                     Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
+                        imageVector = Icons.Outlined.DeleteOutline,
                         contentDescription = stringResource(R.string.action_delete)
                     )
                 }
@@ -201,8 +200,7 @@ private fun AddVaultEntryDialog(
     OrbitDialog(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.vault_add),
-        icon = Icons.Rounded.EnhancedEncryption,
-        iconTint = OrbitEmerald,
+        icon = Icons.Outlined.EnhancedEncryption,
         actions = {
             OrbitSecondaryButton(
                 text = stringResource(R.string.action_cancel),

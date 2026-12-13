@@ -15,15 +15,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cached
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.Cookie
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SdStorage
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.outlined.Cached
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.Cookie
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SdStorage
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,7 +47,6 @@ import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSheetPanel
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.rememberOrbitSurfacePalette
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.sitedata.model.GlobalClearSelection
 import com.example.feature.sitedata.model.GlobalStorageMetrics
@@ -77,21 +76,12 @@ fun StorageTelemetryCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val palette = rememberOrbitSurfacePalette()
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(palette.tile),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SdStorage,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.SdStorage,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
                     Column {
                         Text(
                             text = "WebEngine Storage Footprint",
@@ -114,7 +104,7 @@ fun StorageTelemetryCard(
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.Refresh,
+                            imageVector = Icons.Outlined.Refresh,
                             contentDescription = "Refresh storage metrics"
                         )
                     }
@@ -160,7 +150,7 @@ private fun MetricPillTile(
                 text = value,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -234,7 +224,7 @@ fun GlobalCategoryCleanupCard(
                 onClick = onRequestClearSelected,
                 enabled = !isClearing && selection.selectedCount > 0,
                 isDestructive = true,
-                icon = Icons.Rounded.CleaningServices,
+                icon = Icons.Outlined.CleaningServices,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("global_clear_selected_button")
@@ -295,8 +285,7 @@ fun SiteSummaryRowCard(
                         )
                         if (site.openTabsCount > 0) {
                             OrbitBadgeChip(
-                                text = "${site.openTabsCount} tab${if (site.openTabsCount > 1) "s" else ""}",
-                                accentColor = OrbitEmerald
+                                text = "${site.openTabsCount} tab${if (site.openTabsCount > 1) "s" else ""}"
                             )
                         }
                     }
@@ -323,7 +312,7 @@ fun SiteSummaryRowCard(
                     modifier = Modifier.testTag("quick_clear_site_${site.host}")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
+                        imageVector = Icons.Outlined.DeleteOutline,
                         contentDescription = "Clear all data for ${site.host}",
                         tint = MaterialTheme.colorScheme.error
                     )
@@ -368,15 +357,15 @@ fun SiteSummaryRowCard(
 private fun SiteMiniTag(label: String, active: Boolean) {
     OrbitBadgeChip(
         text = label,
-        accentColor = if (active) MaterialTheme.colorScheme.primary else null,
+        accentColor = if (active) MaterialTheme.colorScheme.onSurface else null,
         isSubtle = !active
     )
 }
 
 fun categoryIcon(category: SiteDataCategory): ImageVector = when (category) {
-    SiteDataCategory.COOKIES -> Icons.Rounded.Cookie
-    SiteDataCategory.LOCAL_STORAGE -> Icons.Rounded.Storage
-    SiteDataCategory.SESSION_STORAGE -> Icons.Rounded.Timer
-    SiteDataCategory.INDEXED_DB -> Icons.Rounded.Memory
-    SiteDataCategory.CACHE -> Icons.Rounded.Cached
+    SiteDataCategory.COOKIES -> Icons.Outlined.Cookie
+    SiteDataCategory.LOCAL_STORAGE -> Icons.Outlined.Storage
+    SiteDataCategory.SESSION_STORAGE -> Icons.Outlined.Timer
+    SiteDataCategory.INDEXED_DB -> Icons.Outlined.Memory
+    SiteDataCategory.CACHE -> Icons.Outlined.Cached
 }

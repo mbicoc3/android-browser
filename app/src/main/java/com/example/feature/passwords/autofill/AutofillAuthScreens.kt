@@ -18,12 +18,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -116,7 +116,7 @@ internal fun AutofillAuthContent(
                         onClick = onCancel,
                         modifier = Modifier.testTag("autofill_auth_close_button")
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close))
+                        Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.action_close))
                     }
                 }
             )
@@ -236,7 +236,7 @@ private fun LockedAutofillGateCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     text = stringResource(R.string.autofill_auth_locked_heading),
                     style = MaterialTheme.typography.titleMedium
@@ -246,7 +246,7 @@ private fun LockedAutofillGateCard(
             if (biometricEnabled) {
                 OrbitPrimaryButton(
                     text = stringResource(R.string.autofill_auth_biometric_button),
-                    icon = Icons.Rounded.Fingerprint,
+                    icon = Icons.Outlined.Fingerprint,
                     onClick = { onBiometricPrompt { errorMsg = it } },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -344,7 +344,7 @@ private fun ConfirmSystemSaveCard(
                 )
                 OrbitPrimaryButton(
                     text = stringResource(R.string.action_save),
-                    icon = Icons.Rounded.Check,
+                    icon = Icons.Outlined.Check,
                     enabled = !saving,
                     isLoading = saving,
                     onClick = {
@@ -420,7 +420,7 @@ private fun CredentialPickerList(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Rounded.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                             Text(
                                 text = stringResource(R.string.autofill_http_blocked_subtitle, displayLabel),
                                 style = MaterialTheme.typography.bodySmall
@@ -476,9 +476,9 @@ private fun AutofillPickerRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(
-                imageVector = Icons.Rounded.Key,
+                imageVector = Icons.Outlined.Key,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
             Column(modifier = Modifier.weight(1f)) {

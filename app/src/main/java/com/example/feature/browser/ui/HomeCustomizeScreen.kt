@@ -25,14 +25,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.FormatColorFill
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SettingsBrightness
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.FormatColorFill
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SettingsBrightness
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -70,9 +70,9 @@ import com.example.core.ui.theme.OrbitDarkOnSurfaceVariant
 import com.example.core.ui.theme.OrbitDarkOutline
 import com.example.core.ui.theme.OrbitDarkSolidStartBg
 import com.example.core.ui.theme.OrbitDarkSurface
+import com.example.core.ui.theme.OrbitLightOnSurface
 import com.example.core.ui.theme.OrbitLightOnSurfaceVariant
 import com.example.core.ui.theme.OrbitLightOutline
-import com.example.core.ui.theme.OrbitLightPrimary
 import com.example.core.ui.theme.OrbitLightSolidStartBg
 import com.example.core.ui.theme.OrbitLightSurface
 import com.example.core.ui.theme.OrbitSpacing
@@ -157,9 +157,9 @@ fun HomeCustomizeScreen(
                             ) {
                                 AppThemeMode.entries.forEach { mode ->
                                     val icon = when (mode) {
-                                        AppThemeMode.LIGHT -> Icons.Rounded.LightMode
-                                        AppThemeMode.DARK -> Icons.Rounded.DarkMode
-                                        AppThemeMode.SYSTEM -> Icons.Rounded.SettingsBrightness
+                                        AppThemeMode.LIGHT -> Icons.Outlined.LightMode
+                                        AppThemeMode.DARK -> Icons.Outlined.DarkMode
+                                        AppThemeMode.SYSTEM -> Icons.Outlined.SettingsBrightness
                                     }
                                     OrbitSheetSegmentPill(
                                         label = mode.displayName,
@@ -192,7 +192,7 @@ fun HomeCustomizeScreen(
                                 ) {
                                     OrbitSelectableOptionCard(
                                         title = stringResource(R.string.customize_bg_solid),
-                                        icon = Icons.Rounded.FormatColorFill,
+                                        icon = Icons.Outlined.FormatColorFill,
                                         selected = backgroundMode == StartBackgroundMode.SOLID,
                                         onClick = { onBackgroundModeSelected(StartBackgroundMode.SOLID) },
                                         modifier = Modifier
@@ -201,7 +201,7 @@ fun HomeCustomizeScreen(
                                     )
                                     OrbitSelectableOptionCard(
                                         title = stringResource(R.string.customize_bg_image),
-                                        icon = Icons.Rounded.Image,
+                                        icon = Icons.Outlined.Image,
                                         selected = backgroundMode == StartBackgroundMode.IMAGE,
                                         onClick = { onBackgroundModeSelected(StartBackgroundMode.IMAGE) },
                                         modifier = Modifier
@@ -217,7 +217,7 @@ fun HomeCustomizeScreen(
                                 ) {
                                     OrbitSheetSecondaryButton(
                                         text = stringResource(R.string.customize_pick_local_image),
-                                        icon = Icons.Rounded.Image,
+                                        icon = Icons.Outlined.Image,
                                         onClick = {
                                             photoPickerLauncher.launch(
                                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -229,7 +229,7 @@ fun HomeCustomizeScreen(
                                     )
                                     OrbitSheetSecondaryButton(
                                         text = stringResource(R.string.customize_url_label),
-                                        icon = Icons.Rounded.Link,
+                                        icon = Icons.Outlined.Link,
                                         onClick = { showImageUrlDialog = true },
                                         modifier = Modifier
                                             .weight(1f)
@@ -240,7 +240,7 @@ fun HomeCustomizeScreen(
                                     if (hasCustomBackground) {
                                         OrbitGhostButton(
                                             text = stringResource(R.string.wallpaper_adjust_reset),
-                                            icon = Icons.Rounded.Refresh,
+                                            icon = Icons.Outlined.Refresh,
                                             onClick = {
                                                 if (backgroundMode != StartBackgroundMode.IMAGE) {
                                                     onBackgroundModeSelected(StartBackgroundMode.IMAGE)
@@ -391,7 +391,7 @@ private fun StartWallpaperPreviewCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Search,
+                            imageVector = Icons.Outlined.Search,
                             contentDescription = null,
                             tint = if (isDark) OrbitDarkOnSurfaceVariant else OrbitLightOnSurfaceVariant,
                             modifier = Modifier.size(15.dp)
@@ -423,7 +423,7 @@ private fun StartWallpaperPreviewCard(
                             if (backgroundMode == StartBackgroundMode.IMAGE || isDark) {
                                 Color.White.copy(alpha = 0.78f)
                             } else {
-                                OrbitLightPrimary
+                                OrbitLightOnSurface
                             }
                         )
                 )

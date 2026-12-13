@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,7 +96,7 @@ class OrbitUnifiedControlsAndModalsTest {
                         )
                         OrbitActionPill(
                             label = "Copy",
-                            leadingIcon = Icons.Rounded.Bolt,
+                            leadingIcon = Icons.Outlined.Bolt,
                             onClick = {},
                             modifier = Modifier.testTag("uniform_action_pill")
                         )

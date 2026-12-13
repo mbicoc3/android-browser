@@ -8,15 +8,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,7 +45,6 @@ import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSheetPanel
 import com.example.core.ui.components.OrbitTextField
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitMonoStyle
 import com.example.feature.passwords.domain.PasswordGenerator
 import com.example.feature.passwords.domain.PasswordStrength
@@ -76,19 +75,19 @@ fun CredentialDetailDialog(
         onDismissRequest = onDismiss,
         title = credential.title,
         subtitle = credential.websiteUrl,
-        icon = Icons.Rounded.Key,
+        icon = Icons.Outlined.Key,
         showCloseButton = true,
         actions = {
             OrbitSecondaryButton(
                 text = "Delete",
                 isDestructive = true,
-                icon = Icons.Rounded.DeleteOutline,
+                icon = Icons.Outlined.DeleteOutline,
                 onClick = { confirmDelete = true },
                 modifier = Modifier.weight(1f)
             )
             OrbitPrimaryButton(
                 text = "Edit",
-                icon = Icons.Rounded.Edit,
+                icon = Icons.Outlined.Edit,
                 onClick = onEdit,
                 modifier = Modifier.weight(1f)
             )
@@ -120,7 +119,7 @@ fun CredentialDetailDialog(
                     Text(credential.username, style = MaterialTheme.typography.bodyMedium)
                 }
                 IconButton(onClick = onCopyUsername) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy username")
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy username")
                 }
             }
         }
@@ -144,12 +143,12 @@ fun CredentialDetailDialog(
             Row {
                 IconButton(onClick = { revealPassword = !revealPassword }) {
                     Icon(
-                        imageVector = if (revealPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        imageVector = if (revealPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                         contentDescription = "Reveal password"
                     )
                 }
                 IconButton(onClick = onCopyPassword) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy password")
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy password")
                 }
             }
         }
@@ -166,7 +165,7 @@ fun CredentialDetailDialog(
         if (history.isNotEmpty()) {
             OrbitGhostButton(
                 text = if (showHistory) "Hide Password History (${history.size})" else "Password History (${history.size})",
-                icon = Icons.Rounded.History,
+                icon = Icons.Outlined.History,
                 onClick = { showHistory = !showHistory },
                 modifier = Modifier.fillMaxWidth()
             )
@@ -229,7 +228,7 @@ fun AddEditCredentialDialog(
         onDismissRequest = onDismiss,
         title = if (initial == null) "Add Password" else "Edit Password",
         subtitle = null,
-        icon = if (initial == null) Icons.Rounded.Key else Icons.Rounded.Edit,
+        icon = if (initial == null) Icons.Outlined.Key else Icons.Outlined.Edit,
         actions = {
             OrbitSecondaryButton(
                 text = "Cancel",
@@ -283,11 +282,11 @@ fun AddEditCredentialDialog(
             trailingIcon = {
                 Row {
                     IconButton(onClick = { password = PasswordGenerator.generate() }) {
-                        Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Generate strong password")
+                        Icon(Icons.Outlined.AutoFixHigh, contentDescription = "Generate strong password")
                     }
                     IconButton(onClick = { showPassword = !showPassword }) {
                         Icon(
-                            imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                             contentDescription = "Toggle password"
                         )
                     }
@@ -299,7 +298,11 @@ fun AddEditCredentialDialog(
             LinearProgressIndicator(
                 progress = { strength.strength.scorePercent / 100f },
                 modifier = Modifier.fillMaxWidth(),
-                color = if (strength.strength == PasswordStrength.STRONG) OrbitEmerald else MaterialTheme.colorScheme.primary
+                color = if (strength.strength == PasswordStrength.WEAK) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                }
             )
         }
         if (folders.isNotEmpty()) {
@@ -361,7 +364,7 @@ fun FolderManagerDialog(
         onDismissRequest = onDismiss,
         title = "Manage Vault Folders",
         subtitle = null,
-        icon = Icons.Rounded.CreateNewFolder,
+        icon = Icons.Outlined.CreateNewFolder,
         actions = {
             OrbitPrimaryButton(
                 text = "Done",
@@ -397,7 +400,7 @@ fun FolderManagerDialog(
             ) {
                 Text(folder.name, style = MaterialTheme.typography.bodyMedium)
                 IconButton(onClick = { onDeleteFolder(folder.id) }) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete folder")
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete folder")
                 }
             }
         }

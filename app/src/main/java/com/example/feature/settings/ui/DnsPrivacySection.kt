@@ -11,12 +11,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.NetworkCheck
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.NetworkCheck
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,7 +38,6 @@ import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitRadioOptionRow
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSurfaceCard
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.settings.viewmodel.DohTestState
 
@@ -79,10 +78,10 @@ fun DnsPrivacySection(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Public,
+                            imageVector = Icons.Outlined.Public,
                             contentDescription = null,
                             tint = if (selectedUnblockMode.isEnabled) {
-                                OrbitEmerald
+                                MaterialTheme.colorScheme.onSurface
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             }
@@ -105,7 +104,7 @@ fun DnsPrivacySection(
                             siteUnblockStatus.isTunnelActive -> "ACTIVE"
                             else -> selectedUnblockMode.shortLabel.uppercase()
                         },
-                        accentColor = if (selectedUnblockMode.isEnabled) OrbitEmerald else null,
+                        accentColor = if (selectedUnblockMode.isEnabled) MaterialTheme.colorScheme.onSurface else null,
                         leadingDot = selectedUnblockMode.isEnabled
                     )
                 }
@@ -144,11 +143,7 @@ fun DnsPrivacySection(
                 Text(
                     text = statusLine,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (selectedUnblockMode.isEnabled) {
-                        OrbitEmerald
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("settings_unblock_status_text")
                 )
 
@@ -156,7 +151,7 @@ fun DnsPrivacySection(
                     text = stringResource(R.string.unblock_test_action),
                     onClick = onTestUnblockEngine,
                     isLoading = unblockTestState.isTesting,
-                    icon = Icons.Rounded.NetworkCheck,
+                    icon = Icons.Outlined.NetworkCheck,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("settings_test_unblock_button")
@@ -166,7 +161,7 @@ fun DnsPrivacySection(
                     Text(
                         text = summary,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (unblockTestState.isSuccess) OrbitEmerald else MaterialTheme.colorScheme.error
+                        color = if (unblockTestState.isSuccess) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
                     )
                 }
             }
@@ -189,9 +184,9 @@ fun DnsPrivacySection(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Dns,
+                            imageVector = Icons.Outlined.Dns,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Column {
                             Text(
@@ -216,7 +211,7 @@ fun DnsPrivacySection(
                     text = "Verify Live DoH Resolution",
                     onClick = { onTestDoh(selectedDohProvider) },
                     isLoading = dohTestState.isTesting,
-                    icon = Icons.Rounded.NetworkCheck,
+                    icon = Icons.Outlined.NetworkCheck,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("settings_test_doh_button")
@@ -226,7 +221,7 @@ fun DnsPrivacySection(
                     Text(
                         text = summary,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (dohTestState.isSuccess) OrbitEmerald else MaterialTheme.colorScheme.error
+                        color = if (dohTestState.isSuccess) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
                     )
                 }
             }
@@ -250,9 +245,9 @@ fun DnsPrivacySection(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Lock,
+                            imageVector = Icons.Outlined.Lock,
                             contentDescription = null,
-                            tint = if (privateDnsStatus.isEncrypted) OrbitEmerald else MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Column {
                             Text(
@@ -272,11 +267,7 @@ fun DnsPrivacySection(
                             Text(
                                 text = statusText,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (privateDnsStatus.isEncrypted) {
-                                    OrbitEmerald
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -302,7 +293,7 @@ fun DnsPrivacySection(
                     recommendedHosts.forEach { (label, hostname) ->
                         OrbitActionPill(
                             label = "$label: $hostname",
-                            leadingIcon = Icons.Rounded.ContentCopy,
+                            leadingIcon = Icons.Outlined.ContentCopy,
                             onClick = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 cm?.setPrimaryClip(ClipData.newPlainText(label, hostname))
@@ -316,7 +307,7 @@ fun DnsPrivacySection(
                 OrbitSecondaryButton(
                     text = "Open Android Private DNS Settings",
                     onClick = onOpenPrivateDnsSettings,
-                    icon = Icons.Rounded.Settings,
+                    icon = Icons.Outlined.Settings,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("settings_open_private_dns_button")

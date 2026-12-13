@@ -15,15 +15,15 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BrokenImage
-import androidx.compose.material.icons.rounded.CollectionsBookmark
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.OpenInBrowser
-import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BrokenImage
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -87,7 +87,7 @@ internal fun TemporaryThumbnailPreview(
         )
         if (isFailed) {
             Icon(
-                imageVector = Icons.Rounded.BrokenImage,
+                imageVector = Icons.Outlined.BrokenImage,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp)
@@ -114,11 +114,11 @@ internal fun AddCollectedImageDialog(
     OrbitDialog(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.collections_add),
-        icon = Icons.Rounded.AddPhotoAlternate,
+        icon = Icons.Outlined.AddPhotoAlternate,
         actions = {
             OrbitSecondaryButton(
                 text = stringResource(R.string.collections_deep_scrape),
-                icon = Icons.Rounded.AutoAwesome,
+                icon = Icons.Outlined.AutoAwesome,
                 enabled = imageUrl.isNotBlank(),
                 onClick = { onDeepScrape(imageUrl) },
                 modifier = Modifier
@@ -186,7 +186,7 @@ internal fun MoveCollectionDialog(
     OrbitDialog(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.collections_move_to),
-        icon = Icons.Rounded.CollectionsBookmark,
+        icon = Icons.Outlined.CollectionsBookmark,
         actions = {
             OrbitSecondaryButton(
                 text = stringResource(R.string.action_cancel),
@@ -247,7 +247,7 @@ internal fun ImageCollectionDetailDialog(
     OrbitDialog(
         onDismissRequest = onDismiss,
         title = item.title,
-        icon = Icons.Rounded.CollectionsBookmark,
+        icon = Icons.Outlined.CollectionsBookmark,
         actions = {
             OrbitSecondaryButton(
                 text = stringResource(R.string.action_close),
@@ -256,7 +256,7 @@ internal fun ImageCollectionDetailDialog(
             )
             OrbitPrimaryButton(
                 text = stringResource(R.string.collections_action_open_image),
-                icon = Icons.Rounded.OpenInBrowser,
+                icon = Icons.Outlined.OpenInBrowser,
                 onClick = {
                     onDismiss()
                     onOpenImageUrl(item.imageUrl)
@@ -292,7 +292,7 @@ internal fun ImageCollectionDetailDialog(
         ) {
             OrbitSecondaryButton(
                 text = stringResource(R.string.omnibox_action_copy_url),
-                icon = Icons.Rounded.ContentCopy,
+                icon = Icons.Outlined.ContentCopy,
                 onClick = { onCopyUrl(item.imageUrl) },
                 modifier = Modifier
                     .weight(1f)
@@ -300,7 +300,7 @@ internal fun ImageCollectionDetailDialog(
             )
             OrbitSecondaryButton(
                 text = stringResource(R.string.omnibox_action_download),
-                icon = Icons.Rounded.Download,
+                icon = Icons.Outlined.Download,
                 onClick = {
                     onDismiss()
                     onDownloadImage(item.imageUrl)
@@ -319,7 +319,7 @@ internal fun ImageCollectionDetailDialog(
             if (item.sourcePageUrl.isNotBlank()) {
                 OrbitGhostButton(
                     text = stringResource(R.string.collections_action_source_page),
-                    icon = Icons.Rounded.Public,
+                    icon = Icons.Outlined.Public,
                     onClick = {
                         onDismiss()
                         onOpenSourcePage(item.sourcePageUrl)
@@ -330,7 +330,7 @@ internal fun ImageCollectionDetailDialog(
             Spacer(modifier = Modifier.weight(1f))
             OrbitGhostButton(
                 text = stringResource(R.string.action_delete),
-                icon = Icons.Rounded.DeleteOutline,
+                icon = Icons.Outlined.DeleteOutline,
                 isDestructive = true,
                 onClick = {
                     onDismiss()

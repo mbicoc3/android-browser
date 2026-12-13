@@ -1,26 +1,26 @@
 package com.example.core.registry
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Bookmarks
-import androidx.compose.material.icons.rounded.CollectionsBookmark
-import androidx.compose.material.icons.rounded.DesktopWindows
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.EnhancedEncryption
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.FindInPage
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.OfflinePin
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.RestorePage
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Tab
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.EnhancedEncryption
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FindInPage
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.OfflinePin
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.RestorePage
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Tab
 import com.example.core.navigation.BrowserRoutes
 
 /**
@@ -41,7 +41,7 @@ object BrowserToolRegistry {
             title = "Bookmarks",
             subtitle = "Saved sites & folders",
             route = BrowserRoutes.BOOKMARKS,
-            icon = Icons.Rounded.Bookmarks,
+            icon = Icons.Outlined.Bookmarks,
             category = ToolCategory.NAVIGATION
         ),
         BrowserFeatureModule(
@@ -49,7 +49,7 @@ object BrowserToolRegistry {
             title = "Collections",
             subtitle = "Collected image URLs & previews",
             route = BrowserRoutes.IMAGE_COLLECTIONS,
-            icon = Icons.Rounded.CollectionsBookmark,
+            icon = Icons.Outlined.CollectionsBookmark,
             category = ToolCategory.NAVIGATION
         ),
         BrowserFeatureModule(
@@ -57,7 +57,7 @@ object BrowserToolRegistry {
             title = "History",
             subtitle = "Recent browsing timeline",
             route = BrowserRoutes.HISTORY,
-            icon = Icons.Rounded.History,
+            icon = Icons.Outlined.History,
             category = ToolCategory.NAVIGATION
         ),
         BrowserFeatureModule(
@@ -65,7 +65,7 @@ object BrowserToolRegistry {
             title = "Downloads",
             subtitle = "WorkManager background queue",
             route = BrowserRoutes.DOWNLOADS,
-            icon = Icons.Rounded.Download,
+            icon = Icons.Outlined.Download,
             category = ToolCategory.NAVIGATION
         ),
         BrowserFeatureModule(
@@ -73,7 +73,7 @@ object BrowserToolRegistry {
             title = "Offline Pages",
             subtitle = "Saved web archives for offline reading",
             route = BrowserRoutes.OFFLINE_PAGES,
-            icon = Icons.Rounded.OfflinePin,
+            icon = Icons.Outlined.OfflinePin,
             category = ToolCategory.NAVIGATION
         ),
         BrowserFeatureModule(
@@ -81,7 +81,7 @@ object BrowserToolRegistry {
             title = "Snapshots",
             subtitle = "",
             route = BrowserRoutes.SESSION_SNAPSHOTS,
-            icon = Icons.Rounded.RestorePage,
+            icon = Icons.Outlined.RestorePage,
             category = ToolCategory.NAVIGATION
         ),
         BrowserFeatureModule(
@@ -89,7 +89,7 @@ object BrowserToolRegistry {
             title = "Ad & Tracker Shield",
             subtitle = "EasyPrivacy, AdGuard & cosmetic CSS",
             route = BrowserRoutes.SHIELD,
-            icon = Icons.Rounded.Shield,
+            icon = Icons.Outlined.Shield,
             category = ToolCategory.PRIVACY,
             badgeText = "ABP"
         ),
@@ -98,7 +98,7 @@ object BrowserToolRegistry {
             title = "Extensions",
             subtitle = "Firefox & local .xpi add-ons",
             route = BrowserRoutes.EXTENSIONS,
-            icon = Icons.Rounded.Extension,
+            icon = Icons.Outlined.Extension,
             category = ToolCategory.UTILITIES,
             badgeText = "XPI"
         ),
@@ -107,7 +107,7 @@ object BrowserToolRegistry {
             title = "Tabs",
             subtitle = "Manage standard & private tabs",
             route = BrowserRoutes.TABS,
-            icon = Icons.Rounded.Tab,
+            icon = Icons.Outlined.Tab,
             category = ToolCategory.NAVIGATION
         ),
         BrowserFeatureModule(
@@ -115,7 +115,7 @@ object BrowserToolRegistry {
             title = "Site Unblock",
             subtitle = "Free DoH + Anti-DPI bypass (No VPN)",
             route = BrowserRoutes.SETTINGS,
-            icon = Icons.Rounded.Public,
+            icon = Icons.Outlined.Public,
             category = ToolCategory.PRIVACY,
             badgeText = "FREE"
         ),
@@ -124,7 +124,7 @@ object BrowserToolRegistry {
             title = "Site Data",
             subtitle = "Cookies, storage, IndexedDB & cache",
             route = BrowserRoutes.SITE_DATA,
-            icon = Icons.Rounded.Storage,
+            icon = Icons.Outlined.Storage,
             category = ToolCategory.PRIVACY,
             badgeText = "DATA"
         ),
@@ -133,7 +133,7 @@ object BrowserToolRegistry {
             title = "Sandboxes",
             subtitle = "Isolated site sessions & profiles",
             route = BrowserRoutes.SANDBOXES,
-            icon = Icons.Rounded.Layers,
+            icon = Icons.Outlined.Layers,
             category = ToolCategory.PRIVACY,
             badgeText = "ISO"
         ),
@@ -142,7 +142,7 @@ object BrowserToolRegistry {
             title = "Passwords",
             subtitle = "Encrypted vault, autofill & Proton Pass",
             route = BrowserRoutes.PASSWORDS,
-            icon = Icons.Rounded.Key,
+            icon = Icons.Outlined.Key,
             category = ToolCategory.PRIVACY,
             badgeText = "VAULT"
         ),
@@ -151,7 +151,7 @@ object BrowserToolRegistry {
             title = "Privacy Vault",
             subtitle = "Android Keystore AES-GCM notes",
             route = BrowserRoutes.PRIVACY_VAULT,
-            icon = Icons.Rounded.EnhancedEncryption,
+            icon = Icons.Outlined.EnhancedEncryption,
             category = ToolCategory.PRIVACY,
             badgeText = "AES"
         ),
@@ -160,7 +160,7 @@ object BrowserToolRegistry {
             title = "Incognito Tab",
             subtitle = "Open ephemeral private session",
             route = null,
-            icon = Icons.Rounded.Security,
+            icon = Icons.Outlined.Security,
             category = ToolCategory.PRIVACY,
             isInPageAction = true
         ),
@@ -169,7 +169,7 @@ object BrowserToolRegistry {
             title = "Find in Page",
             subtitle = "Search text on active page",
             route = null,
-            icon = Icons.Rounded.FindInPage,
+            icon = Icons.Outlined.FindInPage,
             category = ToolCategory.UTILITIES,
             isInPageAction = true
         ),
@@ -178,7 +178,7 @@ object BrowserToolRegistry {
             title = "Desktop Site",
             subtitle = "Switch user-agent viewport",
             route = null,
-            icon = Icons.Rounded.DesktopWindows,
+            icon = Icons.Outlined.DesktopWindows,
             category = ToolCategory.UTILITIES,
             isInPageAction = true
         ),
@@ -187,7 +187,7 @@ object BrowserToolRegistry {
             title = "Share Link",
             subtitle = "Send active URL to apps",
             route = null,
-            icon = Icons.Rounded.Share,
+            icon = Icons.Outlined.Share,
             category = ToolCategory.UTILITIES,
             isInPageAction = true
         ),
@@ -196,7 +196,7 @@ object BrowserToolRegistry {
             title = "Settings",
             subtitle = "Engine, shield & DataStore prefs",
             route = BrowserRoutes.SETTINGS,
-            icon = Icons.Rounded.Settings,
+            icon = Icons.Outlined.Settings,
             category = ToolCategory.UTILITIES
         ),
         BrowserFeatureModule(
@@ -204,7 +204,7 @@ object BrowserToolRegistry {
             title = "All Modules",
             subtitle = "Browse registered Orbit tools",
             route = BrowserRoutes.TOOLS_HUB,
-            icon = Icons.Rounded.Apps,
+            icon = Icons.Outlined.Apps,
             category = ToolCategory.UTILITIES
         )
     )

@@ -10,22 +10,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Android
-import androidx.compose.material.icons.rounded.AudioFile
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.Downloading
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.FolderZip
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PauseCircleOutline
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.VideoFile
+import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.Downloading
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PauseCircleOutline
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -45,7 +45,6 @@ import com.example.core.database.entity.DownloadEntity
 import com.example.core.database.entity.DownloadStatus
 import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitSurfaceCard
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitSpacing
 
 @Composable
@@ -79,10 +78,10 @@ fun DownloadItemCard(
                     imageVector = resolveDownloadIcon(status, item.fileName, item.mimeType),
                     contentDescription = null,
                     tint = when (status) {
-                        DownloadStatus.COMPLETED -> OrbitEmerald
+                        DownloadStatus.COMPLETED -> MaterialTheme.colorScheme.onSurface
                         DownloadStatus.FAILED -> MaterialTheme.colorScheme.error
-                        DownloadStatus.PAUSED -> MaterialTheme.colorScheme.tertiary
-                        else -> MaterialTheme.colorScheme.primary
+                        DownloadStatus.PAUSED -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     modifier = Modifier.size(26.dp)
                 )
@@ -149,7 +148,7 @@ fun DownloadItemCard(
                                     .size(48.dp)
                                     .testTag("download_pause_${item.id}")
                             ) {
-                                Icon(Icons.Rounded.Pause, contentDescription = stringResource(R.string.downloads_pause))
+                                Icon(Icons.Outlined.Pause, contentDescription = stringResource(R.string.downloads_pause))
                             }
                             IconButton(
                                 onClick = onCancel,
@@ -157,7 +156,7 @@ fun DownloadItemCard(
                                     .size(48.dp)
                                     .testTag("download_cancel_${item.id}")
                             ) {
-                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_cancel))
+                                Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.action_cancel))
                             }
                         }
                         DownloadStatus.PAUSED -> {
@@ -167,7 +166,7 @@ fun DownloadItemCard(
                                     .size(48.dp)
                                     .testTag("download_resume_${item.id}")
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.downloads_resume))
+                                Icon(Icons.Outlined.PlayArrow, contentDescription = stringResource(R.string.downloads_resume))
                             }
                             IconButton(
                                 onClick = onDelete,
@@ -175,7 +174,7 @@ fun DownloadItemCard(
                                     .size(48.dp)
                                     .testTag("download_delete_${item.id}")
                             ) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
                             }
                         }
                         DownloadStatus.FAILED, DownloadStatus.CANCELLED -> {
@@ -185,7 +184,7 @@ fun DownloadItemCard(
                                     .size(48.dp)
                                     .testTag("download_retry_${item.id}")
                             ) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.action_retry))
+                                Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.action_retry))
                             }
                             IconButton(
                                 onClick = onDelete,
@@ -193,7 +192,7 @@ fun DownloadItemCard(
                                     .size(48.dp)
                                     .testTag("download_delete_${item.id}")
                             ) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
                             }
                         }
                         DownloadStatus.COMPLETED -> {
@@ -203,7 +202,7 @@ fun DownloadItemCard(
                                     .size(48.dp)
                                     .testTag("download_share_${item.id}")
                             ) {
-                                Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.downloads_share))
+                                Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.downloads_share))
                             }
                             IconButton(
                                 onClick = onDelete,
@@ -211,7 +210,7 @@ fun DownloadItemCard(
                                     .size(48.dp)
                                     .testTag("download_delete_${item.id}")
                             ) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
                             }
                         }
                     }
@@ -222,25 +221,25 @@ fun DownloadItemCard(
 }
 
 private fun resolveDownloadIcon(status: DownloadStatus, fileName: String, mimeType: String): ImageVector {
-    if (status == DownloadStatus.FAILED || status == DownloadStatus.CANCELLED) return Icons.Rounded.ErrorOutline
-    if (status == DownloadStatus.PAUSED) return Icons.Rounded.PauseCircleOutline
-    if (status == DownloadStatus.QUEUED || status == DownloadStatus.DOWNLOADING) return Icons.Rounded.Downloading
+    if (status == DownloadStatus.FAILED || status == DownloadStatus.CANCELLED) return Icons.Outlined.ErrorOutline
+    if (status == DownloadStatus.PAUSED) return Icons.Outlined.PauseCircleOutline
+    if (status == DownloadStatus.QUEUED || status == DownloadStatus.DOWNLOADING) return Icons.Outlined.Downloading
 
     val lower = fileName.lowercase()
     val mime = mimeType.lowercase()
     return when {
         mime.startsWith("image/") || lower.endsWith(".jpg") || lower.endsWith(".png") || lower.endsWith(".webp") ->
-            Icons.Rounded.Image
+            Icons.Outlined.Image
         mime.startsWith("video/") || lower.endsWith(".mp4") || lower.endsWith(".mkv") ->
-            Icons.Rounded.VideoFile
+            Icons.Outlined.VideoFile
         mime.startsWith("audio/") || lower.endsWith(".mp3") || lower.endsWith(".m4a") ->
-            Icons.Rounded.AudioFile
-        lower.endsWith(".apk") -> Icons.Rounded.Android
+            Icons.Outlined.AudioFile
+        lower.endsWith(".apk") -> Icons.Outlined.Android
         lower.endsWith(".zip") || lower.endsWith(".rar") || lower.endsWith(".7z") || lower.endsWith(".tar") ->
-            Icons.Rounded.FolderZip
+            Icons.Outlined.FolderZip
         mime.contains("pdf") || lower.endsWith(".pdf") || lower.endsWith(".doc") || lower.endsWith(".txt") ->
-            Icons.Rounded.Description
-        else -> Icons.Rounded.DownloadDone
+            Icons.Outlined.Description
+        else -> Icons.Outlined.DownloadDone
     }
 }
 

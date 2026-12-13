@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -67,7 +67,7 @@ fun ShieldScreen(
         floatingActionButton = {
             OrbitFloatingActionButton(
                 onClick = { showAddDialog = true },
-                icon = Icons.Rounded.Add,
+                icon = Icons.Outlined.Add,
                 contentDescription = "Add custom filter rule",
                 modifier = Modifier.testTag("shield_add_rule_fab")
             )
@@ -100,7 +100,7 @@ fun ShieldScreen(
             item {
                 OrbitSettingSwitchRow(
                     title = "Network Ad & Tracker Blocking",
-                    icon = Icons.Rounded.Shield,
+                    icon = Icons.Outlined.Shield,
                     checked = state.trackerShieldEnabled,
                     onCheckedChange = viewModel::setTrackerShieldEnabled,
                     testTag = "shield_network_toggle"
@@ -110,7 +110,7 @@ fun ShieldScreen(
             item {
                 OrbitSettingSwitchRow(
                     title = "Cosmetic Element Filtering",
-                    icon = Icons.Rounded.AutoFixHigh,
+                    icon = Icons.Outlined.AutoFixHigh,
                     checked = state.cosmeticFilteringEnabled,
                     onCheckedChange = viewModel::setCosmeticFilteringEnabled,
                     testTag = "shield_cosmetic_toggle"

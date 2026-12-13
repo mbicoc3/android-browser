@@ -17,13 +17,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,7 +50,6 @@ import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSectionHeader
 import com.example.core.ui.components.OrbitSurfaceCard
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitMonoStyle
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.sitedata.model.SiteDataCategory
@@ -114,9 +113,9 @@ fun SiteDetailContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = if (inspection?.isHttps == true) Icons.Rounded.Lock else Icons.Rounded.Public,
+                            imageVector = if (inspection?.isHttps == true) Icons.Outlined.Lock else Icons.Outlined.Public,
                             contentDescription = null,
-                            tint = if (inspection?.isHttps == true) OrbitEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
@@ -141,7 +140,7 @@ fun SiteDetailContent(
                             enabled = !isInspecting && !isClearing,
                             modifier = Modifier.testTag("site_detail_refresh")
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Re-inspect site")
+                            Icon(Icons.Outlined.Refresh, contentDescription = "Re-inspect site")
                         }
                     }
 
@@ -164,7 +163,7 @@ fun SiteDetailContent(
                         onClick = onRequestClearAllSite,
                         enabled = !isClearing,
                         isDestructive = true,
-                        icon = Icons.Rounded.DeleteForever,
+                        icon = Icons.Outlined.DeleteForever,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("site_detail_clear_all_button")
@@ -315,7 +314,7 @@ fun SiteDetailContent(
                             Text(
                                 text = "Service Worker",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = "Scope: ${sw.scope}\nScript: ${sw.scriptUrl}",
@@ -362,7 +361,7 @@ private fun SiteCategoryInspectorCard(
                 Icon(
                     imageVector = categoryIcon(category),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -387,7 +386,7 @@ private fun SiteCategoryInspectorCard(
                 )
                 IconButton(onClick = { expanded = !expanded }) {
                     Icon(
-                        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                         contentDescription = if (expanded) "Collapse" else "Expand"
                     )
                 }
@@ -450,7 +449,7 @@ private fun GranularEntryRow(
             modifier = Modifier.testTag(testTag)
         ) {
             Icon(
-                imageVector = Icons.Rounded.DeleteOutline,
+                imageVector = Icons.Outlined.DeleteOutline,
                 contentDescription = "Delete $title",
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(20.dp)

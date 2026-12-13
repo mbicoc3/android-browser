@@ -66,8 +66,8 @@ import com.example.core.ui.theme.OrbitDarkOutline
 import com.example.core.ui.theme.OrbitDarkSolidStartBg
 import com.example.core.ui.theme.OrbitIncognitoSurface
 import com.example.core.ui.theme.OrbitLightDotInactive
+import com.example.core.ui.theme.OrbitLightOnSurface
 import com.example.core.ui.theme.OrbitLightOutline
-import com.example.core.ui.theme.OrbitLightPrimary
 import com.example.core.ui.theme.OrbitLightSolidStartBg
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.core.ui.theme.OrbitWallpaperScrimBottom
@@ -397,7 +397,7 @@ fun StartPageContent(
                                     .clip(CircleShape)
                                     .background(
                                         when {
-                                            active && isLightSolidSurface -> OrbitLightPrimary
+                                            active && isLightSolidSurface -> OrbitLightOnSurface
                                             active -> Color.White
                                             isLightSolidSurface -> OrbitLightDotInactive
                                             else -> Color.White.copy(alpha = 0.35f)

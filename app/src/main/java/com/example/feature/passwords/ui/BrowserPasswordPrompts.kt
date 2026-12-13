@@ -14,19 +14,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +58,6 @@ import com.example.core.ui.components.OrbitSheetPrimaryButton
 import com.example.core.ui.components.OrbitSheetSecondaryButton
 import com.example.core.ui.components.OrbitSheetStatusPill
 import com.example.core.ui.components.OrbitTextField
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitMonoStyle
 import com.example.core.webengine.WebEngineSession
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
@@ -107,8 +106,8 @@ fun BrowserAutofillPromptSheet(
                 WebFormType.LOGIN -> "Autofill"
             },
             subtitle = request.host,
-            icon = Icons.Rounded.Key,
-            iconTint = MaterialTheme.colorScheme.primary,
+            icon = Icons.Outlined.Key,
+            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
             trailing = {
                 OrbitSheetStatusPill(
                     text = if (request.matches.isNotEmpty()) {
@@ -130,7 +129,7 @@ fun BrowserAutofillPromptSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                         Text(
                             text = "Autofill paused on unencrypted HTTP (${request.host})",
                             style = MaterialTheme.typography.bodySmall
@@ -157,7 +156,7 @@ fun BrowserAutofillPromptSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             text = "Strict Autofill Lock Enabled",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
@@ -193,7 +192,7 @@ fun BrowserAutofillPromptSheet(
                         if (biometricEnabled && activity != null) {
                             OrbitSheetSecondaryButton(
                                 text = "Phone Lock",
-                                icon = Icons.Rounded.Fingerprint,
+                                icon = Icons.Outlined.Fingerprint,
                                 onClick = {
                                     val useDeviceGate = biometricHelper.hasDeviceGateKey()
                                     val cipher = if (useDeviceGate) null else localVaultRepository.prepareBiometricUnlockCipher()
@@ -267,16 +266,16 @@ fun BrowserAutofillPromptSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Outlined.AutoFixHigh, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 text = "Strong Password Suggestion",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                             )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            OrbitBadgeChip(text = "Strong", accentColor = OrbitEmerald, leadingDot = true)
+                            OrbitBadgeChip(text = "Strong", leadingDot = true)
                             IconButton(onClick = { generatedPassword = PasswordGenerator.generate() }) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = "Regenerate password")
+                                Icon(Icons.Outlined.Refresh, contentDescription = "Regenerate password")
                             }
                         }
                     }
@@ -299,8 +298,7 @@ fun BrowserAutofillPromptSheet(
             OrbitSheetPanel {
                 OrbitSheetActionRow(
                     title = "Add & Fill Login for ${request.host}",
-                    icon = Icons.Rounded.Add,
-                    iconTint = MaterialTheme.colorScheme.primary,
+                    icon = Icons.Outlined.Add,
                     onClick = { showQuickAdd = !showQuickAdd },
                     modifier = Modifier.testTag("autofill_quick_add_toggle")
                 )
@@ -333,11 +331,11 @@ fun BrowserAutofillPromptSheet(
                             trailingIcon = {
                                 Row {
                                     IconButton(onClick = { quickPassword = PasswordGenerator.generate() }) {
-                                        Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Generate password")
+                                        Icon(Icons.Outlined.AutoFixHigh, contentDescription = "Generate password")
                                     }
                                     IconButton(onClick = { showQuickPassword = !showQuickPassword }) {
                                         Icon(
-                                            imageVector = if (showQuickPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                            imageVector = if (showQuickPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                                             contentDescription = "Toggle password"
                                         )
                                     }
@@ -347,7 +345,7 @@ fun BrowserAutofillPromptSheet(
                         )
                         OrbitSheetPrimaryButton(
                             text = "Save & Fill",
-                            icon = Icons.Rounded.Check,
+                            icon = Icons.Outlined.Check,
                             enabled = quickPassword.isNotBlank(),
                             onClick = {
                                 coordinator.quickAddAndFillFromAutofill(
@@ -369,7 +367,7 @@ fun BrowserAutofillPromptSheet(
         if (protonStatus.isInstalled) {
             OrbitSheetSecondaryButton(
                 text = "Open Proton Pass",
-                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                icon = Icons.AutoMirrored.Outlined.OpenInNew,
                 onClick = {
                     protonPassIntegration.buildOpenProtonPassIntent()?.let { intent ->
                         runCatching { context.startActivity(intent) }
@@ -405,13 +403,13 @@ private fun AutofillAccountRow(
             modifier = Modifier
                 .size(34.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = avatarChar.toString(),
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -433,18 +431,17 @@ private fun AutofillAccountRow(
             }
         }
         if (!sandboxBadge.isNullOrBlank()) {
-            OrbitBadgeChip(text = sandboxBadge, accentColor = MaterialTheme.colorScheme.primary)
+            OrbitBadgeChip(text = sandboxBadge)
         } else {
             OrbitBadgeChip(
                 text = "Fill",
-                accentColor = MaterialTheme.colorScheme.primary,
-                leadingIcon = Icons.Rounded.Shield
+                leadingIcon = Icons.Outlined.Shield
             )
         }
         Icon(
-            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+            imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
             contentDescription = "Fill credential",
-            tint = MaterialTheme.colorScheme.primary,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp)
         )
     }

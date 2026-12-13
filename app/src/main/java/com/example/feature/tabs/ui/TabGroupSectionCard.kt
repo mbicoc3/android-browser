@@ -24,13 +24,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.LinkOff
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -184,7 +184,7 @@ internal fun TabGroupGridCard(
                                 .testTag("tab_group_close_${group.id}")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Close,
+                                imageVector = Icons.Outlined.Close,
                                 contentDescription = stringResource(R.string.action_close),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
@@ -345,7 +345,7 @@ internal fun TabGroupSectionCard(
                     modifier = Modifier.testTag("tab_group_toggle_${group.id}")
                 ) {
                     Icon(
-                        imageVector = if (group.isCollapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+                        imageVector = if (group.isCollapsed) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
                         contentDescription = if (group.isCollapsed) "Expand" else "Collapse",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -364,7 +364,7 @@ internal fun TabGroupSectionCard(
                         modifier = Modifier.testTag("tab_group_add_${group.id}")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Add,
+                            imageVector = Icons.Outlined.Add,
                             contentDescription = "New tab in group",
                             tint = accentColor
                         )
@@ -375,7 +375,7 @@ internal fun TabGroupSectionCard(
                             modifier = Modifier.testTag("tab_group_menu_${group.id}")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.MoreVert,
+                                imageVector = Icons.Outlined.MoreVert,
                                 contentDescription = "Group options",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -386,7 +386,7 @@ internal fun TabGroupSectionCard(
                         ) {
                             OrbitPopupMenuItem(
                                 text = "Rename & Color",
-                                icon = Icons.Rounded.Palette,
+                                icon = Icons.Outlined.Palette,
                                 onClick = {
                                     menuExpanded = false
                                     onEditGroup()
@@ -395,7 +395,7 @@ internal fun TabGroupSectionCard(
                             )
                             OrbitPopupMenuItem(
                                 text = "Ungroup",
-                                icon = Icons.Rounded.LinkOff,
+                                icon = Icons.Outlined.LinkOff,
                                 onClick = {
                                     menuExpanded = false
                                     onUngroup()
@@ -405,7 +405,7 @@ internal fun TabGroupSectionCard(
                             OrbitPopupMenuDivider()
                             OrbitPopupMenuItem(
                                 text = "Close Group",
-                                icon = Icons.Rounded.Close,
+                                icon = Icons.Outlined.Close,
                                 iconTint = MaterialTheme.colorScheme.error,
                                 onClick = {
                                     menuExpanded = false

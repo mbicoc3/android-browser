@@ -9,8 +9,8 @@ Orbit follows a **Microsoft Edge Mobile-inspired Clean Neutral & Cobalt Blue** a
 - **Default Theme:** **Light Theme is the default** (`AppThemeMode.LIGHT`), with full support for **Dark Theme** (`AppThemeMode.DARK`) and **System Default** (`AppThemeMode.SYSTEM`).
 - **Surface Hierarchy (No Pastel Background Floods):**
   - Sheets, menus, and dialogs sit on crisp white (`#FFFFFF`) in Light mode and neutral charcoal (`#1F2024`) in Dark mode.
-  - Grouped panels and bento tiles use subtle neutral containers (`#F4F5F7` / `#ECEEF2` Light, `#2A2B30` / `#32343A` Dark) with `0.8.dp` hairlines and **borderless `CircleShape` icon wells**.
-  - Cobalt Blue (`#0078D4` Light / `#3AA0F3` Dark) is reserved for interactive accents, focus rings, switches, and selection borders—not large pastel cyan background washes.
+  - Grouped panels and bento tiles use subtle neutral containers (`#F4F5F7` / `#ECEEF2` Light, `#2A2B30` / `#32343A` Dark) with `0.8.dp` hairlines and **borderless outlined icons (`Icons.Outlined.*` / `Icons.AutoMirrored.Outlined.*`)**—avoiding circular/tile icon backgrounds in bottom sheets, menus, and list rows.
+  - Icons and text stay clean neutral (`onSurface` / `onSurfaceVariant`) instead of blue/green tints, reserving `error` for destructive or failure states. Primary Cobalt Blue (`#0078D4` Light / `#3AA0F3` Dark) is limited to primary CTA fills, focus rings, and switches.
 - **Start Page Background Modes:** Supports **Solid Color** (`#F5F6F8` Light, `#1C1D20` Dark) and **Image Background** (customizable from dedicated `HomeCustomizeScreen` via Photo Picker, custom Image URL, or built-in URL presets) with a **transparent bottom bar**.
 - **Mode Awareness:** Adapts seamlessly across **Light Theme**, **Dark Theme**, and **Incognito Stealth Theme** (`#A78BFA` primary accent).
 
@@ -24,9 +24,9 @@ Orbit follows a **Microsoft Edge Mobile-inspired Clean Neutral & Cobalt Blue** a
 | `OrbitLightBackground` | `#F5F6F8` | Screen scaffold background |
 | `OrbitLightSolidStartBg` | `#F5F6F8` | Start Page solid background |
 | `OrbitLightSurface` | `#FFFFFF` | Bars, sheets, dialogs |
-| `OrbitLightSurfaceVariant` | `#ECEEF2` | Omnibox pill, circular icon wells |
-| `OrbitLightOnSurface` | `#1A1B1E` | Primary text |
-| `OrbitLightOnSurfaceVariant` | `#5C5F66` | Secondary captions |
+| `OrbitLightSurfaceVariant` | `#ECEEF2` | Omnibox pill, subtle panel tiles |
+| `OrbitLightOnSurface` | `#2D3139` | Soft charcoal primary ink (avoids harsh pure black) |
+| `OrbitLightOnSurfaceVariant` | `#636873` | Secondary captions & default icon tint |
 | `OrbitLightPrimary` | `#0078D4` | Cobalt Blue primary accent |
 | `OrbitLightPrimaryContainer` | `#E7F2FC` | Subtle tonal badge accent |
 | `OrbitLightSecondary` | `#4F46E5` | Secondary accent |
@@ -51,7 +51,7 @@ Orbit follows a **Microsoft Edge Mobile-inspired Clean Neutral & Cobalt Blue** a
 | `OrbitRoseError` | `#F87171` | Failed downloads & destructive alerts |
 
 ### Centralized Surface Palette (`OrbitSurfacePalette` / `rememberOrbitSurfacePalette()`)
-- **Light Sheet/Panel/Tile:** `canvas = #FFFFFF`, `panel = #F4F5F7`, `tile = #ECEEF2`, `activeFill = #FFFFFF`, `hairline = #14000000`
+- **Light Sheet/Panel/Tile:** `canvas = #FFFFFF`, `panel = #F4F5F7`, `tile = #ECEEF2`, `activeFill = #FFFFFF`, `hairline = #142D3139`, `handle = #292D3139`
 - **Dark Sheet/Panel/Tile:** `canvas = #1F2024`, `panel = #2A2B30`, `tile = #32343A`, `activeFill = #363840`, `hairline = #18FFFFFF`
 - **Semantic Tokens:** `OrbitGradientIndigo`, `OrbitSpeedDialFallbackBg`, `OrbitSpeedDialDarkInk`, `OrbitLightDotInactive`, `OrbitWallpaperScrimTop/Mid/Low/Bottom`, `OrbitTabGroupColors`, `DEFAULT_TAB_GROUP_COLOR_HEX`
 
@@ -97,8 +97,8 @@ Always reuse these centralized primitives instead of raw Material controls in `f
 - **`OrbitPills.kt`:** `OrbitSegmentPill`, `OrbitActionPill`, `OrbitBadgeChip`, `OrbitSheetStatusPill`.
 - **`OrbitSelectionControls.kt`:** `OrbitSwitch`, `OrbitCompactSwitchTile`, `OrbitSettingSwitchRow`, `OrbitCheckboxRow`, `OrbitRadioOptionRow`, `OrbitSlider`.
 - **`OrbitCards.kt`:** `OrbitSectionHeader`, `OrbitSurfaceCard`, `OrbitSelectableOptionCard`, `OrbitNoticeBanner`.
-- **`OrbitBottomSheet.kt` & `OrbitBottomSheetItems.kt`:** `OrbitModalBottomSheet`, `OrbitSheetHeader`, `OrbitSheetKicker`, `OrbitSheetPanel`, `OrbitSheetSegmentPill`, `OrbitSheetPagerTabs`, `OrbitSheetHairlineDivider`, `OrbitSheetPrimaryButton`, `OrbitSheetSecondaryButton`, `OrbitSheetBentoTile` (borderless `38.dp` `CircleShape` icon well), `OrbitSheetActionRow`, `OrbitSheetSwitchRow`.
-- **`OrbitPopupMenu.kt`:** `OrbitPopupMenu`, `OrbitPopupMenuItem` (circular `28.dp` icon well), `OrbitPopupMenuDivider`.
+- **`OrbitBottomSheet.kt` & `OrbitBottomSheetItems.kt`:** `OrbitModalBottomSheet`, `OrbitSheetHeader`, `OrbitSheetKicker`, `OrbitSheetPanel`, `OrbitSheetSegmentPill`, `OrbitSheetPagerTabs`, `OrbitSheetHairlineDivider`, `OrbitSheetPrimaryButton`, `OrbitSheetSecondaryButton`, `OrbitSheetBentoTile` (borderless transparent icon tile), `OrbitSheetActionRow`, `OrbitSheetSwitchRow`.
+- **`OrbitPopupMenu.kt`:** `OrbitPopupMenu`, `OrbitPopupMenuItem` (borderless leading icon), `OrbitPopupMenuDivider`.
 - **`OrbitDialog.kt`:** `OrbitDialog`, `OrbitConfirmDialog`.
 - **`OrbitCommonComponents.kt`:** `OrbitTopBar`, `OrbitEmptyState`, `OrbitFilterField`.
 

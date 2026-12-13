@@ -44,28 +44,12 @@ fun OrbitSheetBentoTile(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     selected: Boolean = false,
-    accentColor: Color = MaterialTheme.colorScheme.primary
+    accentColor: Color = MaterialTheme.colorScheme.onSurface
 ) {
-    val palette = rememberOrbitSheetPalette()
-    val circleColor by animateColorAsState(
-        targetValue = when {
-            !enabled -> palette.panel.copy(alpha = 0.55f)
-            selected -> palette.activeFill
-            else -> palette.tile
-        },
-        animationSpec = tween(160),
-        label = "bento_circle_bg"
-    )
-    val ringColor by animateColorAsState(
-        targetValue = if (selected && enabled) accentColor.copy(alpha = 0.72f) else Color.Transparent,
-        animationSpec = tween(160),
-        label = "bento_circle_ring"
-    )
-
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.defaultMinSize(minHeight = 62.dp),
+        modifier = modifier.defaultMinSize(minHeight = 60.dp),
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
         border = null
@@ -73,28 +57,24 @@ fun OrbitSheetBentoTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
+                .padding(horizontal = 4.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = circleColor,
-                border = if (selected && enabled) BorderStroke(1.2.dp, ringColor) else null,
-                modifier = Modifier.size(38.dp)
+            Box(
+                modifier = Modifier.size(28.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = when {
-                            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
-                            selected -> accentColor
-                            else -> MaterialTheme.colorScheme.onSurface
-                        },
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = when {
+                        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
+                        selected -> accentColor
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(22.dp)
+                )
             }
             Text(
                 text = label,
@@ -122,10 +102,9 @@ fun OrbitSheetActionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    iconTint: Color = MaterialTheme.colorScheme.onSurface,
+    iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     trailing: (@Composable () -> Unit)? = null
 ) {
-    val palette = rememberOrbitSheetPalette()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -136,17 +115,14 @@ fun OrbitSheetActionRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(palette.tile),
+            modifier = Modifier.size(24.dp),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(20.dp)
             )
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -185,10 +161,9 @@ fun OrbitSheetSwitchRow(
     enabled: Boolean = true,
     activeTint: Color = MaterialTheme.colorScheme.primary
 ) {
-    val palette = rememberOrbitSheetPalette()
-    val effectiveTint = when {
+    val iconTint = when {
         !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-        checked -> activeTint
+        checked -> MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
@@ -207,17 +182,14 @@ fun OrbitSheetSwitchRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(palette.tile),
+                modifier = Modifier.size(24.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = effectiveTint,
-                    modifier = Modifier.size(16.dp)
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp)
                 )
             }
             Column {

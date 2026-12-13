@@ -22,11 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -90,8 +87,8 @@ fun TabGridCard(
     val haptics = LocalHapticFeedback.current
     val cardAccent = when {
         tab.isIncognito -> OrbitIncognitoPurple
-        hasSandbox -> Color(tab.sandboxColorHex ?: 0xFF38BDF8)
-        else -> MaterialTheme.colorScheme.primary
+        hasSandbox -> Color(tab.sandboxColorHex ?: 0xFF636873)
+        else -> MaterialTheme.colorScheme.onSurface
     }
     val effectiveSelected = if (selectionMode) isSelected else isActive
     val isHighlighted = if (selectionMode) isSelected else (isActive || hasSandbox)
@@ -242,7 +239,7 @@ fun TabGridCard(
                 if (showSleepBadge) {
                     OrbitBadgeChip(
                         text = stringResource(R.string.tabs_badge_sleeping),
-                        leadingIcon = Icons.Rounded.Bedtime,
+                        leadingIcon = Icons.Outlined.Bedtime,
                         isSubtle = true,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -281,8 +278,8 @@ fun TabListRow(
     val hasSandbox = !tab.sandboxName.isNullOrBlank()
     val rowAccent = when {
         tab.isIncognito -> OrbitIncognitoPurple
-        hasSandbox -> Color(tab.sandboxColorHex ?: 0xFF38BDF8)
-        else -> MaterialTheme.colorScheme.primary
+        hasSandbox -> Color(tab.sandboxColorHex ?: 0xFF636873)
+        else -> MaterialTheme.colorScheme.onSurface
     }
 
     val listShape = RoundedCornerShape(OrbitControlTokens.CardCornerRadius)
@@ -390,7 +387,7 @@ fun TabListRow(
                         if (tab.isSleeping && !isActive && !isStartPage) {
                             OrbitBadgeChip(
                                 text = stringResource(R.string.tabs_badge_sleeping),
-                                leadingIcon = Icons.Rounded.Bedtime,
+                                leadingIcon = Icons.Outlined.Bedtime,
                                 isSubtle = true,
                                 modifier = Modifier.testTag("tab_sleeping_badge_${tab.id}")
                             )
@@ -448,7 +445,7 @@ private fun TabGroupActionButton(
                 .testTag("tab_group_btn_$tabId")
         ) {
             Icon(
-                imageVector = Icons.Rounded.Folder,
+                imageVector = Icons.Outlined.Folder,
                 contentDescription = "Group tab",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(16.dp)

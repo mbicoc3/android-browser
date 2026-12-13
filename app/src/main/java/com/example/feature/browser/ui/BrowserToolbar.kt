@@ -22,18 +22,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentPasteGo
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentPasteGo
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,7 +77,6 @@ import com.example.core.ui.components.OrbitControlTokens
 import com.example.core.ui.components.OrbitSearchPillSurface
 import com.example.core.ui.components.rememberOrbitSurfacePalette
 import com.example.core.ui.components.rememberSynchronizedTextFieldState
-import com.example.core.ui.theme.OrbitEmerald
 import com.example.core.ui.theme.OrbitIncognitoPurple
 import com.example.core.ui.theme.OrbitMonoStyle
 import com.example.core.ui.theme.OrbitSpacing
@@ -217,10 +216,10 @@ fun BrowserOmniboxBar(
                         ) {
                             Icon(
                                 imageVector = when {
-                                    isIncognito -> Icons.Rounded.Security
-                                    isStartPage -> Icons.Rounded.Search
-                                    isSecure -> Icons.Rounded.Lock
-                                    else -> Icons.Rounded.Public
+                                    isIncognito -> Icons.Outlined.Security
+                                    isStartPage -> Icons.Outlined.Search
+                                    isSecure -> Icons.Outlined.Lock
+                                    else -> Icons.Outlined.Public
                                 },
                                 contentDescription = if (inspectAction != null) {
                                     stringResource(R.string.site_data_inspect_icon_desc)
@@ -229,7 +228,6 @@ fun BrowserOmniboxBar(
                                 },
                                 tint = when {
                                     isIncognito -> OrbitIncognitoPurple
-                                    isSecure -> OrbitEmerald
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                                 modifier = Modifier.size(16.dp)
@@ -295,8 +293,7 @@ fun BrowserOmniboxBar(
                         } else if (!isOmniboxFocused && !isStartPage && directImage != null) {
                             OrbitBadgeChip(
                                 text = directImage.compactBadgeLabel,
-                                accentColor = MaterialTheme.colorScheme.primary,
-                                leadingIcon = Icons.Rounded.Image,
+                                leadingIcon = Icons.Outlined.Image,
                                 onClick = onToggleQuickPanel,
                                 modifier = Modifier
                                     .widthIn(max = 160.dp)
@@ -311,9 +308,9 @@ fun BrowserOmniboxBar(
                                         .testTag("omnibox_direct_image_download_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Download,
+                                        imageVector = Icons.Outlined.Download,
                                         contentDescription = stringResource(R.string.omnibox_action_download),
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -322,7 +319,7 @@ fun BrowserOmniboxBar(
                             Text(
                                 text = "${activeTab?.blockedTrackersCount}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = OrbitEmerald,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(end = 2.dp)
                             )
                         }
@@ -338,7 +335,7 @@ fun BrowserOmniboxBar(
                                             .testTag("omnibox_clear_button")
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.Close,
+                                            imageVector = Icons.Outlined.Close,
                                             contentDescription = stringResource(R.string.action_clear),
                                             modifier = Modifier.size(16.dp)
                                         )
@@ -358,9 +355,9 @@ fun BrowserOmniboxBar(
                                             .testTag("omnibox_go_button")
                                     ) {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                            imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
                                             contentDescription = stringResource(R.string.omnibox_action_go),
-                                            tint = MaterialTheme.colorScheme.primary,
+                                            tint = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.size(17.dp)
                                         )
                                     }
@@ -378,7 +375,7 @@ fun BrowserOmniboxBar(
                                             .testTag("omnibox_paste_go_button")
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.ContentPasteGo,
+                                            imageVector = Icons.Outlined.ContentPasteGo,
                                             contentDescription = stringResource(R.string.omnibox_action_paste_go),
                                             modifier = Modifier.size(16.dp)
                                         )
@@ -393,9 +390,9 @@ fun BrowserOmniboxBar(
                                         .testTag("omnibox_quick_actions_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        imageVector = Icons.Outlined.AutoAwesome,
                                         contentDescription = stringResource(R.string.omnibox_url_actions_desc),
-                                        tint = if (isQuickPanelOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (isQuickPanelOpen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -407,7 +404,7 @@ fun BrowserOmniboxBar(
                                         .testTag("omnibox_reload_button")
                                 ) {
                                     Icon(
-                                        imageVector = if (activeTab?.isLoading == true) Icons.Rounded.Close else Icons.Rounded.Refresh,
+                                        imageVector = if (activeTab?.isLoading == true) Icons.Outlined.Close else Icons.Outlined.Refresh,
                                         contentDescription = stringResource(
                                             if (activeTab?.isLoading == true) R.string.action_stop else R.string.action_reload
                                         ),
@@ -430,7 +427,7 @@ fun BrowserOmniboxBar(
                                     .testTag("omnibox_more_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.MoreVert,
+                                    imageVector = Icons.Outlined.MoreVert,
                                     contentDescription = stringResource(R.string.action_more_options),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(20.dp)

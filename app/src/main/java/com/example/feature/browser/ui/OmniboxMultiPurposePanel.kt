@@ -16,16 +16,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.Calculate
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.FindInPage
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.NorthWest
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.FindInPage
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.NorthWest
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -136,7 +136,7 @@ fun OmniboxMultiPurposePanel(
         if (smartAnswer != null) {
             OrbitSurfaceCard(
                 selected = true,
-                accentColor = MaterialTheme.colorScheme.secondary,
+                accentColor = MaterialTheme.colorScheme.onSurface,
                 onClick = { callbacks.onCopyText(smartAnswer.value) },
                 modifier = Modifier
                     .padding(horizontal = OrbitSpacing.sm, vertical = 6.dp)
@@ -149,9 +149,9 @@ fun OmniboxMultiPurposePanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Calculate,
+                        imageVector = Icons.Outlined.Calculate,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -171,9 +171,9 @@ fun OmniboxMultiPurposePanel(
                         )
                     }
                     Icon(
-                        imageVector = Icons.Rounded.ContentCopy,
+                        imageVector = Icons.Outlined.ContentCopy,
                         contentDescription = stringResource(R.string.omnibox_action_copy_url),
-                        tint = MaterialTheme.colorScheme.secondary,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -219,7 +219,7 @@ fun OmniboxMultiPurposePanel(
         ) {
             val resolvedDirect = UrlUtils.resolveInputToUrl(trimmedQuery, activeSearchEngine)
             OmniboxActionRow(
-                icon = Icons.AutoMirrored.Rounded.ArrowForward,
+                icon = Icons.AutoMirrored.Outlined.ArrowForward,
                 title = UrlUtils.extractHost(resolvedDirect),
                 subtitle = resolvedDirect,
                 badge = "Open",
@@ -230,7 +230,7 @@ fun OmniboxMultiPurposePanel(
 
         slashCommands.forEach { command ->
             OmniboxActionRow(
-                icon = Icons.Rounded.Terminal,
+                icon = Icons.Outlined.Terminal,
                 title = "${command.trigger}  ·  ${command.label}",
                 subtitle = null,
                 badge = "CMD",
@@ -243,9 +243,9 @@ fun OmniboxMultiPurposePanel(
             localMatches.forEach { match ->
                 OmniboxActionRow(
                     icon = when {
-                        match.isShortcut -> Icons.Rounded.PushPin
-                        match.isBookmark -> Icons.Rounded.Bookmark
-                        else -> Icons.Rounded.History
+                        match.isShortcut -> Icons.Outlined.PushPin
+                        match.isBookmark -> Icons.Outlined.BookmarkBorder
+                        else -> Icons.Outlined.History
                     },
                     title = match.title,
                     subtitle = match.url,
@@ -268,7 +268,7 @@ fun OmniboxMultiPurposePanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Search,
+                        imageVector = Icons.Outlined.Search,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
@@ -287,7 +287,7 @@ fun OmniboxMultiPurposePanel(
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.NorthWest,
+                            imageVector = Icons.Outlined.NorthWest,
                             contentDescription = "Edit suggestion",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
@@ -303,7 +303,7 @@ fun OmniboxMultiPurposePanel(
             ) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
                 OmniboxActionRow(
-                    icon = Icons.Rounded.FindInPage,
+                    icon = Icons.Outlined.FindInPage,
                     title = "Find \"$trimmedQuery\" on this page",
                     subtitle = UrlUtils.extractHost(currentUrl),
                     badge = "Page",

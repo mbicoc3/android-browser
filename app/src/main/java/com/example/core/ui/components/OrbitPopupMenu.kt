@@ -67,10 +67,9 @@ fun OrbitPopupMenuItem(
     enabled: Boolean = true,
     active: Boolean = false,
     iconBitmap: Bitmap? = null,
-    iconTint: Color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    iconTint: Color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
     trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
-    val palette = rememberOrbitSurfacePalette()
     val effectiveTint = if (enabled) iconTint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
     val imageBitmap = remember(iconBitmap) { iconBitmap?.asImageBitmap() }
 
@@ -84,16 +83,7 @@ fun OrbitPopupMenuItem(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(
-                    if (active && enabled) {
-                        iconTint.copy(alpha = if (palette.isDark) 0.16f else 0.11f)
-                    } else {
-                        palette.tile.copy(alpha = if (enabled) 0.9f else 0.45f)
-                    }
-                ),
+            modifier = Modifier.size(22.dp),
             contentAlignment = Alignment.Center
         ) {
             if (imageBitmap != null) {
@@ -109,7 +99,7 @@ fun OrbitPopupMenuItem(
                     imageVector = icon,
                     contentDescription = null,
                     tint = effectiveTint,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }
