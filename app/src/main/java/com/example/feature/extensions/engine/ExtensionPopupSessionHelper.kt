@@ -9,6 +9,10 @@ import com.example.core.webengine.EngineChromeUiHandlers
 import com.example.core.webengine.GeckoSessionDelegates
 import com.example.feature.extensions.model.ExtensionPermissionPromptUi
 import com.example.feature.extensions.model.InstalledExtensionUi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
@@ -163,6 +167,7 @@ internal object ExtensionPopupSessionHelper {
 internal class ExtensionIconStore {
     private val icons = ConcurrentHashMap<String, Bitmap>()
     private val lastRequestedIconHash = ConcurrentHashMap<String, Int>()
+    private val iconCompareScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     fun getCachedIcon(extensionId: String): Bitmap? = icons[extensionId]
 
@@ -177,7 +182,7 @@ internal class ExtensionIconStore {
         onIconUpdated: (String, Bitmap) -> Unit
     ) {
         extensions.forEach { ext ->
-            val iconResource = resolveAction(ext.id)?.icon ?: ext.metaData.icon ?: return@forEach
+            val iconResource = resolveAction(ext.id)?.icon ?: ext.metaData.icon
             val iconIdentity = System.identityHashCode(iconResource)
             if (lastRequestedIconHash[ext.id] == iconIdentity && icons.containsKey(ext.id)) {
                 return@forEach
@@ -188,8 +193,20 @@ internal class ExtensionIconStore {
                     { bmp ->
                         if (bmp != null) {
                             val previous = icons.put(ext.id, bmp)
-                            if (previous == null || !previous.sameAs(bmp)) {
+                            if (previous == null ||
+                                previous.width != bmp.width ||
+                                previous.height != bmp.height ||
+                                previous.config != bmp.config ||
+                                previous.byteCount != bmp.byteCount
+                            ) {
                                 onIconUpdated(ext.id, bmp)
+                            } else if (previous !== bmp) {
+                                iconCompareScope.launch {
+                                    val differs = !areBitmapsEqual(previous, bmp)
+                                    if (differs && icons[ext.id] === bmp) {
+                                        onIconUpdated(ext.id, bmp)
+                                    }
+                                }
                             }
                         }
                     },
@@ -197,6 +214,27 @@ internal class ExtensionIconStore {
                 )
             }
         }
+    }
+
+    private fun areBitmapsEqual(first: Bitmap, second: Bitmap): Boolean {
+        if (first === second) return true
+        if (first.isRecycled || second.isRecycled) return false
+        if (first.width != second.width ||
+            first.height != second.height ||
+            first.config != second.config ||
+            first.byteCount != second.byteCount
+        ) {
+            return false
+        }
+        val pixelCount = first.width * first.height
+        if (pixelCount <= 0) return true
+        return runCatching {
+            val firstPixels = IntArray(pixelCount)
+            val secondPixels = IntArray(pixelCount)
+            first.getPixels(firstPixels, 0, first.width, 0, 0, first.width, first.height)
+            second.getPixels(secondPixels, 0, second.width, 0, 0, second.width, second.height)
+            firstPixels.contentEquals(secondPixels)
+        }.getOrDefault(false)
     }
 }
 
