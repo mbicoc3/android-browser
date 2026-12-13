@@ -62,6 +62,7 @@ object UrlUtils {
         if (trimmed.startsWith("http://", ignoreCase = true) ||
             trimmed.startsWith("https://", ignoreCase = true) ||
             trimmed.startsWith("file://", ignoreCase = true) ||
+            trimmed.startsWith("moz-extension://", ignoreCase = true) ||
             trimmed.startsWith("about:", ignoreCase = true)
         ) {
             return trimmed
@@ -111,6 +112,7 @@ object UrlUtils {
     fun extractHost(url: String?): String {
         if (isStartPage(url)) return "Start Page"
         if (isOfflineArchiveUrl(url)) return "Offline Page"
+        if (url?.startsWith("moz-extension://", ignoreCase = true) == true) return "Extension"
         val trimmed = url?.trim().orEmpty()
         val javaHost = runCatching { java.net.URI(trimmed).host }.getOrNull()
         if (!javaHost.isNullOrBlank()) {

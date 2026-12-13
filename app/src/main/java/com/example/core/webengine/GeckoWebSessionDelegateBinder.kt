@@ -1,0 +1,259 @@
+package com.example.core.webengine
+
+import android.content.Context
+import android.os.Handler
+import com.example.core.common.UrlUtils
+import com.example.core.datastore.BrowserPreferences
+import com.example.feature.browser.model.WebContextMenuTarget
+import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
+import org.json.JSONObject
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.WebRequestError
+import org.mozilla.geckoview.WebResponse
+
+/**
+ * Attaches GeckoView navigation, progress, content, blocking, permission, prompt, and scroll
+ * delegates onto a tab's [GeckoSession], keeping [GeckoWebEngineSession] under the 550-line cap.
+ */
+internal object GeckoWebSessionDelegateBinder {
+
+    internal interface Host {
+        val tabId: String
+        val isIncognito: Boolean
+        val appContext: Context
+        val mainHandler: Handler
+        val preferencesProvider: () -> BrowserPreferences
+        val callbacks: EngineSessionCallbacks
+        val passwordCoordinator: BrowserPasswordCoordinator?
+        val companionHost: GeckoCompanionSessionHost
+        val contextMenuProvider: () -> ((WebContextMenuTarget) -> Unit)?
+        val chromeHandlersProvider: () -> EngineChromeUiHandlers?
+
+        var currentUrl: String?
+        var currentTitle: String?
+        var lastDispatchedUrl: String?
+        var pendingTargetUrl: String?
+        var errorTargetUrl: String?
+        var errorDataUri: String?
+        var currentDocHost: String?
+        var canGoBack: Boolean
+        var canGoForward: Boolean
+        var latestSessionState: GeckoSession.SessionState?
+
+        fun syncExternalOpenStateIfNeeded()
+        fun resolveErrorMaskUrl(rawUrl: String): String
+        fun loadUrl(url: String)
+        fun executeIo(task: () -> Unit)
+        fun dispatchDownloadRequest(req: EngineDownloadRequest)
+        fun onContentProcessLost()
+        fun onScrollUpdated(scrollY: Int)
+    }
+
+    fun bind(geckoSession: GeckoSession, host: Host) {
+        geckoSession.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onLocationChange(
+                session: GeckoSession,
+                url: String?,
+                perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
+                hasUserGesture: Boolean
+            ) {
+                if (url.isNullOrBlank()) return
+                host.syncExternalOpenStateIfNeeded()
+                val isErrorPage = url == host.errorDataUri || url.contains(GeckoSessionDelegates.ERROR_PAGE_MARKER)
+                val resolvedUrl = host.resolveErrorMaskUrl(url)
+                if (GeckoSessionDelegates.shouldIgnoreSpuriousBlankNavigation(
+                        resolvedUrl,
+                        host.pendingTargetUrl ?: host.currentUrl
+                    )
+                ) {
+                    return
+                }
+                if (!isErrorPage) {
+                    host.errorTargetUrl = null
+                    host.errorDataUri = null
+                }
+                host.currentUrl = resolvedUrl
+                host.lastDispatchedUrl = resolvedUrl
+                if (!UrlUtils.isStartPage(resolvedUrl) && resolvedUrl != host.pendingTargetUrl) {
+                    host.pendingTargetUrl = null
+                }
+                host.currentDocHost = UrlUtils.extractHost(resolvedUrl).lowercase().takeIf { it.isNotBlank() }
+                host.passwordCoordinator?.onPageNavigated(host.tabId, resolvedUrl)
+                host.companionHost.pushSessionConfig(resolvedUrl)
+                host.callbacks.onUrlHistoryUpdated(
+                    host.tabId,
+                    resolvedUrl,
+                    host.canGoBack,
+                    host.canGoForward,
+                    pageTitle = host.currentTitle
+                )
+            }
+
+            override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
+                host.canGoBack = canGoBack
+            }
+
+            override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
+                host.canGoForward = canGoForward
+            }
+
+            override fun onLoadRequest(
+                session: GeckoSession,
+                request: GeckoSession.NavigationDelegate.LoadRequest
+            ): GeckoResult<AllowOrDeny> {
+                val decision = GeckoSessionDelegates.handleNavigationRequest(
+                    context = host.appContext,
+                    rawUrl = request.uri,
+                    currentDocHost = host.currentDocHost,
+                    isRedirect = request.isRedirect,
+                    keepInBrowser = host.preferencesProvider().keepMobileSitesInBrowser,
+                    onLoadFallback = { fallbackUrl -> host.loadUrl(fallbackUrl) }
+                )
+                return GeckoResult.fromValue(decision)
+            }
+
+            override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                if (uri.isNotBlank()) {
+                    host.mainHandler.post { host.chromeHandlersProvider()?.onOpenPopupUrl?.invoke(uri) }
+                }
+                return GeckoResult.fromValue(null)
+            }
+
+            override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String>? {
+                val failedUri = uri?.takeIf { it.isNotBlank() } ?: host.pendingTargetUrl ?: host.currentUrl
+                if (!failedUri.isNullOrBlank() && GeckoSessionDelegates.isLikelyBlockedNetworkError(error)) {
+                    host.callbacks.onMainFrameNetworkError(
+                        host.tabId,
+                        failedUri,
+                        error.code,
+                        "Network error (${error.code})"
+                    )
+                }
+                val dataUri = GeckoSessionDelegates.buildLoadErrorHtmlDataUri(failedUri, error)
+                host.errorTargetUrl = failedUri
+                host.errorDataUri = dataUri
+                return GeckoResult.fromValue(dataUri)
+            }
+        }
+
+        geckoSession.progressDelegate = object : GeckoSession.ProgressDelegate {
+            override fun onPageStart(session: GeckoSession, url: String) {
+                host.syncExternalOpenStateIfNeeded()
+                val isErrorPage = url == host.errorDataUri || url.contains(GeckoSessionDelegates.ERROR_PAGE_MARKER)
+                val resolvedUrl = host.resolveErrorMaskUrl(url)
+                if (GeckoSessionDelegates.shouldIgnoreSpuriousBlankNavigation(
+                        resolvedUrl,
+                        host.pendingTargetUrl ?: host.currentUrl
+                    )
+                ) {
+                    return
+                }
+                if (!isErrorPage) {
+                    host.errorTargetUrl = null
+                    host.errorDataUri = null
+                }
+                host.currentUrl = resolvedUrl
+                if (!UrlUtils.isStartPage(resolvedUrl)) {
+                    host.pendingTargetUrl = null
+                }
+                host.currentDocHost = UrlUtils.extractHost(resolvedUrl).lowercase().takeIf { it.isNotBlank() }
+                host.passwordCoordinator?.onPageNavigated(host.tabId, resolvedUrl)
+                host.callbacks.onPageStarted(host.tabId, resolvedUrl)
+            }
+
+            override fun onProgressChange(session: GeckoSession, progress: Int) {
+                host.callbacks.onProgressChanged(host.tabId, progress)
+            }
+
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+                val url = GeckoSessionRuntimeSupport.pickRecoverableUrl(
+                    currentUrl = host.currentUrl,
+                    pendingTargetUrl = host.pendingTargetUrl,
+                    lastDispatchedUrl = host.lastDispatchedUrl
+                ).orEmpty()
+                if (url.isBlank()) {
+                    host.callbacks.onDownloadStartedClearLoading(host.tabId)
+                    return
+                }
+                val title = host.currentTitle?.takeIf { it.isNotBlank() } ?: url
+                host.companionHost.pushSessionConfig(url)
+                if (!UrlUtils.isStartPage(url)) {
+                    host.companionHost.send(JSONObject().put("type", "inspect_media"))
+                } else {
+                    host.callbacks.onDirectImageDetected(host.tabId, null)
+                }
+                host.callbacks.onPageFinished(host.tabId, url, title, host.canGoBack, host.canGoForward)
+                host.callbacks.onVisualStateReady(host.tabId, url)
+            }
+
+            override fun onSessionStateChange(session: GeckoSession, sessionState: GeckoSession.SessionState) {
+                host.latestSessionState = sessionState
+            }
+        }
+
+        geckoSession.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onTitleChange(session: GeckoSession, title: String?) {
+                if (!title.isNullOrBlank()) {
+                    host.currentTitle = title
+                    host.callbacks.onTitleReceived(host.tabId, title)
+                }
+            }
+
+            override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
+                host.chromeHandlersProvider()?.onFullscreenChanged?.invoke(fullScreen)
+            }
+
+            override fun onContextMenu(
+                session: GeckoSession,
+                screenX: Int,
+                screenY: Int,
+                element: GeckoSession.ContentDelegate.ContextElement
+            ) {
+                val target = GeckoSessionDelegates.mapContextElementToTarget(host.tabId, screenX, screenY, element) ?: return
+                host.contextMenuProvider()?.invoke(target)
+            }
+
+            override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+                GeckoSessionDelegates.handleExternalResponse(
+                    appContext = host.appContext,
+                    response = response,
+                    refererUrl = host.currentUrl,
+                    executeIo = host::executeIo,
+                    onInstallExtension = { uri ->
+                        host.mainHandler.post { host.chromeHandlersProvider()?.onInstallExtensionFromUrl?.invoke(uri) }
+                    },
+                    onDownloadRequest = host::dispatchDownloadRequest
+                )
+            }
+
+            override fun onCrash(session: GeckoSession) = host.onContentProcessLost()
+
+            override fun onKill(session: GeckoSession) = host.onContentProcessLost()
+        }
+
+        geckoSession.contentBlockingDelegate = object : ContentBlocking.Delegate {
+            override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) {
+                host.callbacks.onTrackerBlocked(host.tabId)
+            }
+        }
+
+        geckoSession.permissionDelegate = GeckoSessionRuntimeSupport.buildPermissionDelegate(
+            appContext = host.appContext,
+            isIncognito = host.isIncognito,
+            preferencesProvider = host.preferencesProvider
+        )
+
+        geckoSession.promptDelegate = GeckoSessionDelegates.buildPromptDelegate(
+            tabId = host.tabId,
+            urlProvider = { host.currentUrl.orEmpty() },
+            chromeHandlersProvider = host.chromeHandlersProvider
+        )
+
+        GeckoSessionRuntimeSupport.attachScrollTracking(geckoSession, host.mainHandler) { scrollY ->
+            host.onScrollUpdated(scrollY)
+        }
+    }
+}

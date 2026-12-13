@@ -580,6 +580,119 @@ class BrowserViewModel(
         }
     }
 
+    fun openExtensionCreatedTab(
+        url: String,
+        selectTab: Boolean = true,
+        isIncognito: Boolean = false
+    ): BrowserTabModel {
+        val now = System.currentTimeMillis()
+        val effectiveUrl = url.trim().ifBlank { UrlUtils.START_PAGE_URL }
+        val isStart = UrlUtils.isStartPage(effectiveUrl)
+        val newTab = BrowserTabModel(
+            id = UUID.randomUUID().toString(),
+            title = if (isStart) "Start Page" else UrlUtils.extractHost(effectiveUrl),
+            url = effectiveUrl,
+            isIncognito = isIncognito,
+            isDesktopMode = _uiState.value.preferences.desktopModeDefault,
+            isLoading = !isStart,
+            progress = if (isStart) 0 else 15,
+            lastActiveAt = now
+        )
+        var previousTabId = ""
+        _uiState.update { state ->
+            val prevId = state.activeTabId
+            previousTabId = prevId
+            val updatedExisting = state.tabs.map { tab ->
+                if (tab.id == prevId && selectTab) tab.copy(lastActiveAt = maxOf(tab.lastActiveAt, now - 1L)) else tab
+            }
+            val nextActiveId = if (selectTab) newTab.id else state.activeTabId
+            state.copy(
+                tabs = updatedExisting + newTab,
+                activeTabId = nextActiveId,
+                isOmniboxFocused = if (selectTab) false else state.isOmniboxFocused,
+                suggestions = if (selectTab) emptyList() else state.suggestions,
+                omniboxText = if (selectTab) {
+                    if (isStart) "" else effectiveUrl
+                } else {
+                    state.omniboxText
+                }
+            )
+        }
+        if (selectTab) {
+            synchronized(historyLock) {
+                BrowserTabSelectionHelper.recordActiveTab(tabActivationHistory, previousTabId, newTab.id)
+            }
+        }
+        viewModelScope.launch {
+            val idx = _uiState.value.tabs.indexOfFirst { it.id == newTab.id }.coerceAtLeast(0)
+            repository.saveStandardTab(newTab, isActive = selectTab, position = idx)
+            if (selectTab && !newTab.isIncognito) {
+                repository.setActiveStandardTab(newTab.id)
+            }
+        }
+        return newTab
+    }
+
+    fun prepareExtensionTabNavigation(tabId: String, url: String): Boolean {
+        val targetUrl = url.trim().ifBlank { return false }
+        val existing = _uiState.value.tabs.firstOrNull { it.id == tabId } ?: return false
+        val goingToStart = UrlUtils.isStartPage(targetUrl)
+        _uiState.update { state ->
+            val isTargetActive = state.activeTabId == tabId
+            state.copy(
+                isOmniboxFocused = if (isTargetActive) false else state.isOmniboxFocused,
+                suggestions = if (isTargetActive) emptyList() else state.suggestions,
+                localMatches = if (isTargetActive) emptyList() else state.localMatches,
+                omniboxText = if (isTargetActive) (if (goingToStart) "" else targetUrl) else state.omniboxText,
+                blockedSiteHint = if (state.blockedSiteHint?.tabId == tabId) null else state.blockedSiteHint,
+                tabs = state.tabs.map { tab ->
+                    if (tab.id == tabId) {
+                        tab.copy(
+                            url = targetUrl,
+                            title = if (goingToStart) "Start Page" else UrlUtils.extractHost(targetUrl),
+                            isLoading = !goingToStart,
+                            progress = if (goingToStart) 0 else 15,
+                            directImage = null,
+                            backToWebUrl = null,
+                            backToWebTitle = null,
+                            backToWebCanGoBack = false,
+                            backToWebCanGoForward = false,
+                            forwardToWebUrl = null,
+                            forwardToWebTitle = null,
+                            forwardToWebCanGoForward = false,
+                            forwardToStartPage = false,
+                            isSleeping = false,
+                            lastActiveAt = System.currentTimeMillis()
+                        )
+                    } else tab
+                }
+            )
+        }
+        if (goingToStart) {
+            pendingLoadUrls.remove(tabId)
+            discardSavedStateTabs.remove(tabId)
+        } else {
+            if (UrlUtils.isStartPage(existing.url)) {
+                discardSavedStateTabs.add(tabId)
+            }
+            pendingLoadUrls.remove(tabId)
+        }
+        persistTabById(tabId)
+        return true
+    }
+
+    fun loadUrlInTab(tabId: String, url: String): Boolean {
+        if (!prepareExtensionTabNavigation(tabId, url)) return false
+        val targetUrl = url.trim()
+        if (UrlUtils.isStartPage(targetUrl)) {
+            _webCommands.tryEmit(WebCommand.DestroyTab(tabId))
+        } else {
+            pendingLoadUrls[tabId] = targetUrl
+            _webCommands.tryEmit(WebCommand.LoadUrl(tabId, targetUrl))
+        }
+        return true
+    }
+
     fun openUrlInSandbox(url: String, sandbox: SandboxModel) {
         val now = System.currentTimeMillis()
         val targetUrl = when {

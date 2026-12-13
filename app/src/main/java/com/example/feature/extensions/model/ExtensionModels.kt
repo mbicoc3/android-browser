@@ -1,5 +1,6 @@
 package com.example.feature.extensions.model
 
+import android.graphics.Bitmap
 import org.mozilla.geckoview.GeckoSession
 
 data class InstalledExtensionUi(
@@ -14,7 +15,8 @@ data class InstalledExtensionUi(
     val optionsPageUrl: String? = null,
     val hasActionPopup: Boolean = false,
     val hasToolbarAction: Boolean = false,
-    val badgeText: String? = null
+    val badgeText: String? = null,
+    val iconBitmap: Bitmap? = null
 ) {
     fun toolbarPillLabel(): String =
         if (!badgeText.isNullOrBlank()) "$name ($badgeText)" else name
@@ -33,7 +35,11 @@ data class ExtensionPermissionPromptUi(
 data class ExtensionPopupState(
     val extensionId: String,
     val title: String,
-    val session: GeckoSession
+    val session: GeckoSession,
+    val iconBitmap: Bitmap? = null,
+    val optionsPageUrl: String? = null,
+    val isLoading: Boolean = true,
+    val progress: Int = 15
 )
 
 data class ExtensionsUiState(
@@ -45,5 +51,8 @@ data class ExtensionsUiState(
     val activePopup: ExtensionPopupState? = null
 ) {
     val activePopupCapableExtensions: List<InstalledExtensionUi>
-        get() = extensions.filter { it.enabled && it.hasActionPopup }
+        get() = extensions.filter { it.enabled && (it.hasActionPopup || !it.optionsPageUrl.isNullOrBlank()) }
+
+    val activeEnabledExtensions: List<InstalledExtensionUi>
+        get() = extensions.filter { it.enabled }
 }

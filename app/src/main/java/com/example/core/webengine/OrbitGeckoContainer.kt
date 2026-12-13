@@ -124,6 +124,9 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
         boundWrapper = geckoWrapper
         val target = geckoWrapper.geckoSession
         if (geckoView.session !== target) {
+            if (geckoView.session != null) {
+                runCatching { geckoView.releaseSession() }
+            }
             geckoView.setSession(target)
             appliedMaxToolbarHeightPx = Int.MIN_VALUE
             appliedVerticalClippingPx = Int.MIN_VALUE

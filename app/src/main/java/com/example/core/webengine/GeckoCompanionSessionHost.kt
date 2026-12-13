@@ -30,23 +30,31 @@ internal class GeckoCompanionSessionHost(
     @Volatile private var companionPort: WebExtension.Port? = null
     @Volatile private var released = false
     private val pendingPortMessages = mutableListOf<JSONObject>()
+    private val pendingSiteDataRequestIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val portLock = Any()
 
     fun installOn(runtime: GeckoRuntime, geckoSession: GeckoSession) {
+        if (released) return
         OrbitCompanionBridge.ensureInstalled(runtime) { ext ->
             if (released) return@ensureInstalled
             geckoSession.webExtensionController.setMessageDelegate(
                 ext,
                 object : WebExtension.MessageDelegate {
                     override fun onConnect(port: WebExtension.Port) {
+                        val queuedToFlush: List<JSONObject>
                         synchronized(portLock) {
-                            if (released) return
+                            if (released) {
+                                runCatching { port.disconnect() }
+                                return
+                            }
                             companionPort = port
                             port.setDelegate(portDelegate)
-                            pushSessionConfig(urlProvider())
-                            pendingPortMessages.forEach { queued -> runCatching { port.postMessage(queued) } }
+                            pendingPortMessages.removeAll { it.optString("type") == "session_config" }
+                            queuedToFlush = pendingPortMessages.toList()
                             pendingPortMessages.clear()
                         }
+                        pushSessionConfig(urlProvider())
+                        queuedToFlush.forEach { queued -> runCatching { port.postMessage(queued) } }
                     }
                 },
                 OrbitCompanionBridge.NATIVE_APP_NAME
@@ -57,14 +65,43 @@ internal class GeckoCompanionSessionHost(
     fun send(msg: JSONObject) {
         if (released) return
         synchronized(portLock) {
+            if (released) return
             val port = companionPort
             if (port != null) {
                 runCatching { port.postMessage(msg) }
             } else {
-                if (pendingPortMessages.size > 16) pendingPortMessages.removeAt(0)
+                if (msg.optString("type") == "session_config") {
+                    pendingPortMessages.removeAll { it.optString("type") == "session_config" }
+                } else if (pendingPortMessages.size >= 16) {
+                    pendingPortMessages.removeAt(0)
+                }
                 pendingPortMessages.add(msg)
             }
         }
+    }
+
+    fun sendSiteDataRequest(
+        action: String,
+        keyOrName: String?,
+        unregisterServiceWorker: Boolean,
+        onResult: (String?) -> Unit
+    ) {
+        if (released) {
+            onResult(null)
+            return
+        }
+        lateinit var reqId: String
+        reqId = OrbitCompanionBridge.registerSiteDataCallback { payload ->
+            pendingSiteDataRequestIds.remove(reqId)
+            onResult(payload)
+        }
+        pendingSiteDataRequestIds.add(reqId)
+        val msg = if (action == "INSPECT") {
+            OrbitCompanionBridge.encodeSiteDataInspect(reqId)
+        } else {
+            OrbitCompanionBridge.encodeSiteDataClear(reqId, action, keyOrName, unregisterServiceWorker)
+        }
+        send(msg)
     }
 
     fun pushSessionConfig(url: String?) {
@@ -89,10 +126,19 @@ internal class GeckoCompanionSessionHost(
 
     fun release() {
         released = true
+        val portToClose: WebExtension.Port?
         synchronized(portLock) {
             pendingPortMessages.clear()
+            portToClose = companionPort
             companionPort = null
         }
+        runCatching {
+            portToClose?.setDelegate(null)
+            portToClose?.disconnect()
+        }
+        val staleIds = pendingSiteDataRequestIds.toList()
+        pendingSiteDataRequestIds.clear()
+        staleIds.forEach { OrbitCompanionBridge.cancelSiteDataRequest(it) }
     }
 
     private val portDelegate = object : WebExtension.PortDelegate {

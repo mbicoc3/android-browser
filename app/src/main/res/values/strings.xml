@@ -439,6 +439,7 @@
     <string name="extensions_private_toggle">Allow in Private Tabs</string>
     <string name="extensions_open_popup">Open Popup</string>
     <string name="extensions_open_options">Options</string>
+    <string name="extensions_popup_reload">Reload extension popup</string>
     <string name="extensions_remove_title">Remove Extension?</string>
     <string name="extensions_remove_message">Remove %1$s and clear its extension data from Orbit?</string>
     <string name="extensions_prompt_title">Install Extension?</string>
@@ -447,6 +448,7 @@
     <string name="extensions_prompt_origins">Site access</string>
     <string name="extensions_prompt_no_special_perms">No extra permissions requested.</string>
     <string name="more_menu_extensions">Extensions</string>
+    <string name="more_menu_installed_extensions">Add-ons</string>
     <string name="settings_manage_extensions">Manage Extensions (AMO &amp; .xpi)</string>
     <string name="extensions_prompt_allow">Add Extension</string>
 </resources>

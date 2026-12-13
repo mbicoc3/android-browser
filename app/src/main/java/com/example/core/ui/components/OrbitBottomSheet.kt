@@ -111,6 +111,7 @@ fun OrbitSheetHeader(
     subtitle: String? = null,
     icon: ImageVector? = null,
     iconTint: Color = MaterialTheme.colorScheme.onSurface,
+    leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
     val palette = rememberOrbitSheetPalette()
@@ -121,7 +122,17 @@ fun OrbitSheetHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (icon != null) {
+        if (leading != null) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(palette.tile),
+                contentAlignment = Alignment.Center
+            ) {
+                leading()
+            }
+        } else if (icon != null) {
             Box(
                 modifier = Modifier
                     .size(34.dp)

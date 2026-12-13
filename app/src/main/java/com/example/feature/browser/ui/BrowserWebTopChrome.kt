@@ -13,6 +13,7 @@ import com.example.core.navigation.BrowserRoutes
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.BrowserUiState
 import com.example.feature.browser.viewmodel.BrowserViewModel
+import com.example.feature.extensions.model.InstalledExtensionUi
 
 @Composable
 internal fun BrowserWebTopChrome(
@@ -25,6 +26,7 @@ internal fun BrowserWebTopChrome(
     viewModel: BrowserViewModel,
     multiPurposeCallbacks: OmniboxMultiPurposeCallbacks,
     pageMenuCallbacks: BrowserPageMenuCallbacks,
+    enabledExtensions: List<InstalledExtensionUi> = emptyList(),
     onCloseQuickPanel: () -> Unit,
     onToggleQuickPanel: () -> Unit,
     onBeforeTabLeave: () -> Unit,
@@ -89,6 +91,7 @@ internal fun BrowserWebTopChrome(
             },
             multiPurposeCallbacks = multiPurposeCallbacks,
             pageMenuCallbacks = pageMenuCallbacks,
+            enabledExtensions = enabledExtensions,
             applyStatusBarPadding = false,
             showProgressBar = false
         )

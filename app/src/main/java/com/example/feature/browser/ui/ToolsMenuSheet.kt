@@ -224,6 +224,7 @@ fun ToolsMenuSheet(
                     OrbitActionPill(
                         label = ext.toolbarPillLabel(),
                         leadingIcon = Icons.Rounded.Extension,
+                        leadingBitmap = ext.iconBitmap,
                         onClick = {
                             onDismiss()
                             onOpenExtensionPopup(ext.id)

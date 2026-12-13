@@ -83,6 +83,7 @@ import com.example.core.ui.theme.OrbitMonoStyle
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.OmniboxLocalMatch
+import com.example.feature.extensions.model.InstalledExtensionUi
 
 @Composable
 fun BrowserOmniboxBar(
@@ -111,6 +112,7 @@ fun BrowserOmniboxBar(
     onDirectImageDownload: () -> Unit = {},
     multiPurposeCallbacks: OmniboxMultiPurposeCallbacks,
     pageMenuCallbacks: BrowserPageMenuCallbacks,
+    enabledExtensions: List<InstalledExtensionUi> = emptyList(),
     applyStatusBarPadding: Boolean = true,
     showProgressBar: Boolean = true,
     modifier: Modifier = Modifier
@@ -445,7 +447,8 @@ fun BrowserOmniboxBar(
                             activeSandboxName = activeTab?.sandboxName,
                             lastShareComponent = lastShareComponent,
                             lastShareAppLabel = lastShareAppLabel,
-                            callbacks = pageMenuCallbacks
+                            callbacks = pageMenuCallbacks,
+                            enabledExtensions = enabledExtensions
                         )
                     }
                 }

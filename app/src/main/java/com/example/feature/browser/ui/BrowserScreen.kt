@@ -83,7 +83,9 @@ fun BrowserScreen(
     ) -> Unit,
     onInstallExtensionFromUrl: (String) -> Unit = {},
     activePopupExtensions: List<InstalledExtensionUi> = emptyList(),
+    enabledExtensions: List<InstalledExtensionUi> = activePopupExtensions,
     onOpenExtensionPopup: (String) -> Unit = {},
+    onOpenExtensionOptions: (String) -> Unit = {},
     extensionStatusMessage: String? = null,
     onClearExtensionStatusMessage: () -> Unit = {},
     onNavigateToRoute: (String) -> Unit,
@@ -230,6 +232,9 @@ fun BrowserScreen(
         onScrapeImages = { targetUrl -> captureActiveTabPreviewNow(); onScrapeImages(targetUrl) },
         onNavigateToRoute = { route -> captureActiveTabPreviewNow(); onNavigateToRoute(route) },
         onOpenSandboxPicker = { showSandboxPicker = true }
+    ).copy(
+        onOpenExtensionAction = onOpenExtensionPopup,
+        onOpenExtensionOptions = onOpenExtensionOptions
     )
 
     LaunchedEffect(state.statusBanner) {
@@ -365,6 +370,7 @@ fun BrowserScreen(
                         isQuickPanelOpen = isQuickPanelOpen, omniboxFocusRequester = omniboxFocusRequester,
                         focusManager = focusManager, viewModel = viewModel,
                         multiPurposeCallbacks = multiPurposeCallbacks, pageMenuCallbacks = pageMenuCallbacks,
+                        enabledExtensions = enabledExtensions,
                         onCloseQuickPanel = { isQuickPanelOpen = false },
                         onToggleQuickPanel = { isQuickPanelOpen = !isQuickPanelOpen },
                         onBeforeTabLeave = captureActiveTabPreviewNow, onOpenTabs = onOpenTabs,

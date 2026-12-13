@@ -1,9 +1,12 @@
 package com.example.feature.extensions.engine
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import com.example.core.common.UrlUtils
+import com.example.core.webengine.EngineChromeUiHandlers
+import com.example.core.webengine.GeckoSessionDelegates
 import com.example.feature.extensions.model.ExtensionPermissionPromptUi
 import com.example.feature.extensions.model.InstalledExtensionUi
 import org.mozilla.geckoview.AllowOrDeny
@@ -15,6 +18,8 @@ import org.mozilla.geckoview.WebExtension
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 
 internal object ExtensionPopupNavigationHelper {
 
@@ -84,8 +89,11 @@ internal object ExtensionPopupSessionHelper {
         mainHandler: Handler,
         onCloseRequested: (GeckoSession) -> Unit,
         onOpenExternalUrl: (GeckoSession, String) -> Unit,
-        onTitleChanged: (GeckoSession, String) -> Unit = { _, _ -> }
+        onTitleChanged: (GeckoSession, String) -> Unit = { _, _ -> },
+        onProgressChanged: (GeckoSession, Boolean, Int) -> Unit = { _, _, _ -> },
+        chromeHandlersProvider: () -> EngineChromeUiHandlers? = { null }
     ): GeckoSession {
+        val currentUrlRef = AtomicReference("moz-extension://popup")
         val settings = GeckoSessionSettings.Builder()
             .allowJavascript(true)
             .build()
@@ -108,6 +116,25 @@ internal object ExtensionPopupSessionHelper {
                 mainHandler.post { onCloseRequested(session) }
             }
         }
+        popupSession.progressDelegate = object : GeckoSession.ProgressDelegate {
+            override fun onPageStart(session: GeckoSession, url: String) {
+                currentUrlRef.set(url)
+                mainHandler.post { onProgressChanged(session, true, 15) }
+            }
+
+            override fun onProgressChange(session: GeckoSession, progress: Int) {
+                mainHandler.post { onProgressChanged(session, progress < 100, progress.coerceIn(0, 100)) }
+            }
+
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+                mainHandler.post { onProgressChanged(session, false, 100) }
+            }
+        }
+        popupSession.promptDelegate = GeckoSessionDelegates.buildPromptDelegate(
+            tabId = "ext_popup",
+            urlProvider = { currentUrlRef.get() },
+            chromeHandlersProvider = chromeHandlersProvider
+        )
         popupSession.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onLoadRequest(
                 session: GeckoSession,
@@ -117,6 +144,7 @@ internal object ExtensionPopupSessionHelper {
                     mainHandler.post { onOpenExternalUrl(session, request.uri) }
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
+                currentUrlRef.set(request.uri)
                 return GeckoResult.fromValue(AllowOrDeny.ALLOW)
             }
 
@@ -129,6 +157,46 @@ internal object ExtensionPopupSessionHelper {
         }
         popupSession.open(runtime)
         return popupSession
+    }
+}
+
+internal class ExtensionIconStore {
+    private val icons = ConcurrentHashMap<String, Bitmap>()
+    private val lastRequestedIconHash = ConcurrentHashMap<String, Int>()
+
+    fun getCachedIcon(extensionId: String): Bitmap? = icons[extensionId]
+
+    fun remove(extensionId: String) {
+        icons.remove(extensionId)
+        lastRequestedIconHash.remove(extensionId)
+    }
+
+    fun syncIcons(
+        extensions: Collection<WebExtension>,
+        resolveAction: (String) -> WebExtension.Action?,
+        onIconUpdated: (String, Bitmap) -> Unit
+    ) {
+        extensions.forEach { ext ->
+            val iconResource = resolveAction(ext.id)?.icon ?: ext.metaData.icon ?: return@forEach
+            val iconIdentity = System.identityHashCode(iconResource)
+            if (lastRequestedIconHash[ext.id] == iconIdentity && icons.containsKey(ext.id)) {
+                return@forEach
+            }
+            lastRequestedIconHash[ext.id] = iconIdentity
+            runCatching {
+                iconResource.getBitmap(96).accept(
+                    { bmp ->
+                        if (bmp != null) {
+                            val previous = icons.put(ext.id, bmp)
+                            if (previous == null || !previous.sameAs(bmp)) {
+                                onIconUpdated(ext.id, bmp)
+                            }
+                        }
+                    },
+                    {}
+                )
+            }
+        }
     }
 }
 
@@ -160,7 +228,8 @@ internal object ExtensionUiMapper {
         ext: WebExtension,
         hasActionPopup: Boolean,
         hasToolbarAction: Boolean,
-        badgeText: String?
+        badgeText: String?,
+        iconBitmap: Bitmap? = null
     ): InstalledExtensionUi {
         val meta = ext.metaData
         val optionsUrl = meta.optionsPageUrl?.takeIf { it.isNotBlank() }
@@ -176,7 +245,8 @@ internal object ExtensionUiMapper {
             optionsPageUrl = optionsUrl,
             hasActionPopup = hasActionPopup,
             hasToolbarAction = hasToolbarAction,
-            badgeText = badgeText
+            badgeText = badgeText,
+            iconBitmap = iconBitmap
         )
     }
 
@@ -187,7 +257,8 @@ internal object ExtensionUiMapper {
         onOpenPopup: (WebExtension, WebExtension.Action) -> GeckoResult<GeckoSession>?,
         onTogglePopup: (WebExtension, WebExtension.Action) -> GeckoResult<GeckoSession>?,
         onClosePopup: () -> Unit,
-        onOpenTabUrl: (String) -> Unit
+        onOpenTabUrl: (String) -> Unit,
+        onCreateTab: ((WebExtension.CreateTabDetails) -> GeckoResult<GeckoSession>?)? = null
     ) {
         extension.setActionDelegate(object : WebExtension.ActionDelegate {
             override fun onBrowserAction(ext: WebExtension, session: GeckoSession?, action: WebExtension.Action) {
@@ -209,14 +280,13 @@ internal object ExtensionUiMapper {
             override fun onNewTab(
                 source: WebExtension,
                 createDetails: WebExtension.CreateTabDetails
-            ): GeckoResult<GeckoSession>? {
-                val targetUrl = createDetails.url?.takeIf { it.isNotBlank() } ?: UrlUtils.START_PAGE_URL
-                mainHandler.post {
-                    onClosePopup()
-                    onOpenTabUrl(targetUrl)
-                }
-                return GeckoResult.fromValue(null)
-            }
+            ): GeckoResult<GeckoSession>? = resolveNewTabResult(
+                createDetails = createDetails,
+                mainHandler = mainHandler,
+                onClosePopup = onClosePopup,
+                onOpenTabUrl = onOpenTabUrl,
+                onCreateTab = onCreateTab
+            )
 
             override fun onOpenOptionsPage(source: WebExtension) {
                 val optionsUrl = source.metaData.optionsPageUrl
@@ -228,5 +298,23 @@ internal object ExtensionUiMapper {
                 }
             }
         }
+    }
+
+    internal fun resolveNewTabResult(
+        createDetails: WebExtension.CreateTabDetails,
+        mainHandler: Handler,
+        onClosePopup: () -> Unit,
+        onOpenTabUrl: (String) -> Unit,
+        onCreateTab: ((WebExtension.CreateTabDetails) -> GeckoResult<GeckoSession>?)? = null
+    ): GeckoResult<GeckoSession>? {
+        val customResult = onCreateTab?.invoke(createDetails)
+        if (customResult != null) return customResult
+
+        val targetUrl = createDetails.url?.takeIf { it.isNotBlank() } ?: UrlUtils.START_PAGE_URL
+        mainHandler.post {
+            onClosePopup()
+            onOpenTabUrl(targetUrl)
+        }
+        return GeckoResult.fromValue(null)
     }
 }

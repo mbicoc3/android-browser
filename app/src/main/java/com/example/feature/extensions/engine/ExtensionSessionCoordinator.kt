@@ -17,6 +17,7 @@ internal class ExtensionSessionCoordinator(
     private val onStateChanged: () -> Unit,
     private val onOpenPopup: (WebExtension, WebExtension.Action) -> GeckoResult<GeckoSession>?,
     private val onTogglePopup: (WebExtension, WebExtension.Action) -> GeckoResult<GeckoSession>?,
+    private val onNavigateTabById: (String, String) -> Boolean = { _, _ -> false },
     private val onSelectTabById: (String) -> Unit,
     private val onCloseTabById: (String) -> Boolean
 ) {
@@ -204,9 +205,12 @@ internal class ExtensionSessionCoordinator(
                     details: WebExtension.UpdateTabDetails
                 ): GeckoResult<AllowOrDeny> {
                     mainHandler.post {
-                        val nextUrl = details.url
-                        if (!nextUrl.isNullOrBlank()) {
-                            targetSession.loadUri(nextUrl)
+                        val nextUrl = details.url?.trim()?.takeIf { it.isNotEmpty() }
+                        if (nextUrl != null) {
+                            val handled = onNavigateTabById(tabId, nextUrl)
+                            if (!handled) {
+                                targetSession.loadUri(nextUrl)
+                            }
                         }
                         if (details.active == true) {
                             onSelectTabById(tabId)

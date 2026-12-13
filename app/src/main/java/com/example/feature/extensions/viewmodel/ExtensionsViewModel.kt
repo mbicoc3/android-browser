@@ -36,6 +36,8 @@ class ExtensionsViewModel(
     fun resolvePermissionPrompt(requestId: String, allow: Boolean) =
         manager.resolvePermissionPrompt(requestId, allow)
 
+    fun reloadPopup() = manager.reloadPopup()
+
     fun closePopup() = manager.closePopup()
 
     fun clearStatusMessage() = manager.clearStatusMessage()

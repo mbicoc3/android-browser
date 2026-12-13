@@ -168,7 +168,9 @@ fun OrbitNavHost(
                 },
                 onInstallExtensionFromUrl = container.extensionManager::installFromUrl,
                 activePopupExtensions = extensionState.activePopupCapableExtensions,
+                enabledExtensions = extensionState.activeEnabledExtensions,
                 onOpenExtensionPopup = container.extensionManager::openExtensionAction,
+                onOpenExtensionOptions = container.extensionManager::openExtensionOptions,
                 extensionStatusMessage = if (isBrowserRouteActive) extensionState.statusMessage else null,
                 onClearExtensionStatusMessage = container.extensionManager::clearStatusMessage,
                 onNavigateToRoute = navigateSingleTop,
@@ -490,7 +492,14 @@ fun OrbitNavHost(
     extensionState.activePopup?.let { popup ->
         ExtensionPopupSheet(
             popupState = popup,
-            onDismiss = container.extensionManager::closePopup
+            onDismiss = container.extensionManager::closePopup,
+            onReload = container.extensionManager::reloadPopup,
+            onOpenOptions = if (!popup.optionsPageUrl.isNullOrBlank()) {
+                { container.extensionManager.openExtensionOptions(popup.extensionId) }
+            } else {
+                null
+            },
+            onRegisterChromeHandlers = container.extensionManager::setPopupChromeHandlers
         )
     }
 }

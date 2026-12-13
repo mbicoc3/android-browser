@@ -3,6 +3,7 @@ package com.example.feature.extensions.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -47,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -329,6 +332,7 @@ private fun InstalledExtensionCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
             ) {
+                val extBitmap = remember(extension.iconBitmap) { extension.iconBitmap?.asImageBitmap() }
                 Box(
                     modifier = Modifier
                         .size(38.dp)
@@ -336,16 +340,26 @@ private fun InstalledExtensionCard(
                         .background(palette.tile),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Extension,
-                        contentDescription = null,
-                        tint = if (extension.enabled) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(20.dp)
-                    )
+                    if (extBitmap != null) {
+                        Image(
+                            bitmap = extBitmap,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Extension,
+                            contentDescription = null,
+                            tint = if (extension.enabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
@@ -400,7 +414,7 @@ private fun InstalledExtensionCard(
                 horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm, Alignment.End),
                 verticalArrangement = Arrangement.spacedBy(OrbitSpacing.xs)
             ) {
-                if (extension.hasToolbarAction && !extension.optionsPageUrl.isNullOrBlank()) {
+                if (!extension.optionsPageUrl.isNullOrBlank()) {
                     OrbitSecondaryButton(
                         text = stringResource(R.string.extensions_open_options),
                         icon = Icons.Rounded.Tune,
@@ -411,18 +425,10 @@ private fun InstalledExtensionCard(
                             .testTag("extension_options_${extension.id}")
                     )
                 }
-                if (extension.hasActionPopup || !extension.optionsPageUrl.isNullOrBlank()) {
+                if (extension.hasToolbarAction || (extension.hasActionPopup && extension.optionsPageUrl.isNullOrBlank())) {
                     OrbitSecondaryButton(
-                        text = if (extension.hasToolbarAction || extension.optionsPageUrl.isNullOrBlank()) {
-                            stringResource(R.string.extensions_open_popup)
-                        } else {
-                            stringResource(R.string.extensions_open_options)
-                        },
-                        icon = if (extension.hasToolbarAction || extension.optionsPageUrl.isNullOrBlank()) {
-                            Icons.AutoMirrored.Rounded.OpenInNew
-                        } else {
-                            Icons.Rounded.Tune
-                        },
+                        text = stringResource(R.string.extensions_open_popup),
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
                         enabled = extension.enabled,
                         onClick = onOpenAction,
                         modifier = Modifier

@@ -28,7 +28,9 @@ import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,12 +49,14 @@ import androidx.core.graphics.drawable.toBitmap
 import com.example.R
 import com.example.core.common.OrbitShareHelper
 import com.example.core.common.UrlUtils
+import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitControlTokens
 import com.example.core.ui.components.OrbitPopupMenu
 import com.example.core.ui.components.OrbitPopupMenuDivider
 import com.example.core.ui.components.OrbitPopupMenuItem
 import com.example.core.ui.components.OrbitSwitch
 import com.example.core.ui.components.rememberOrbitSurfacePalette
+import com.example.feature.extensions.model.InstalledExtensionUi
 
 data class BrowserPageMenuCallbacks(
     val onToggleBookmark: () -> Unit,
@@ -66,7 +70,9 @@ data class BrowserPageMenuCallbacks(
     val onSaveOffline: () -> Unit,
     val onOpenSiteData: () -> Unit,
     val onOpenSandboxPicker: () -> Unit = {},
-    val onOpenExtensions: () -> Unit = {}
+    val onOpenExtensions: () -> Unit = {},
+    val onOpenExtensionAction: (String) -> Unit = {},
+    val onOpenExtensionOptions: (String) -> Unit = {}
 )
 
 @Composable
@@ -80,7 +86,8 @@ fun BrowserPageMoreMenu(
     activeSandboxName: String? = null,
     lastShareComponent: String,
     lastShareAppLabel: String,
-    callbacks: BrowserPageMenuCallbacks
+    callbacks: BrowserPageMenuCallbacks,
+    enabledExtensions: List<InstalledExtensionUi> = emptyList()
 ) {
     val context = LocalContext.current
     val palette = rememberOrbitSurfacePalette()
@@ -269,6 +276,55 @@ fun BrowserPageMoreMenu(
         )
 
         OrbitPopupMenuDivider()
+
+        enabledExtensions.take(6).forEach { ext ->
+            OrbitPopupMenuItem(
+                text = ext.name,
+                icon = Icons.Rounded.Extension,
+                iconBitmap = ext.iconBitmap,
+                active = !ext.badgeText.isNullOrBlank(),
+                trailing = if (!ext.badgeText.isNullOrBlank() || !ext.optionsPageUrl.isNullOrBlank()) {
+                    {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            if (!ext.badgeText.isNullOrBlank()) {
+                                OrbitBadgeChip(
+                                    text = ext.badgeText,
+                                    isSubtle = true
+                                )
+                            }
+                            if (!ext.optionsPageUrl.isNullOrBlank()) {
+                                IconButton(
+                                    onClick = {
+                                        onDismiss()
+                                        callbacks.onOpenExtensionOptions(ext.id)
+                                    },
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .testTag("more_menu_extension_options_${ext.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Tune,
+                                        contentDescription = stringResource(R.string.extensions_open_options),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    null
+                },
+                onClick = {
+                    onDismiss()
+                    callbacks.onOpenExtensionAction(ext.id)
+                },
+                modifier = Modifier.testTag("more_menu_extension_${ext.id}")
+            )
+        }
 
         OrbitPopupMenuItem(
             text = stringResource(R.string.more_menu_extensions),

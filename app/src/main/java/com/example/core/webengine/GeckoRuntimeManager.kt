@@ -1,6 +1,7 @@
 package com.example.core.webengine
 
 import android.content.Context
+import android.os.Handler
 import android.os.Looper
 import com.example.core.datastore.AppThemeMode
 import com.example.core.datastore.BrowserPreferences
@@ -86,10 +87,20 @@ object GeckoRuntimeManager {
         return created
     }
 
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+
     fun applyPreferences(preferences: BrowserPreferences) {
-        val currentRuntime = runtime ?: return
-        applyPreferencesInternal(currentRuntime.settings, preferences)
-        GeckoProxyConfigurator.syncFromStatus(NetworkClientFactory.siteUnblockManager.status.value)
+        val applyTask = {
+            runtime?.let { currentRuntime ->
+                applyPreferencesInternal(currentRuntime.settings, preferences)
+                GeckoProxyConfigurator.syncFromStatus(NetworkClientFactory.siteUnblockManager.status.value)
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            applyTask()
+        } else {
+            mainHandler.post { applyTask() }
+        }
     }
 
     private fun ensureUnblockProxyListenerRegistered() {

@@ -1,8 +1,10 @@
 package com.example.core.ui.components
 
+import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,10 +24,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,10 +44,12 @@ fun OrbitSegmentPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    leadingIcon: ImageVector? = null
+    leadingIcon: ImageVector? = null,
+    leadingBitmap: Bitmap? = null
 ) {
     val palette = rememberOrbitSurfacePalette()
     val primary = MaterialTheme.colorScheme.primary
+    val imageBitmap = remember(leadingBitmap) { leadingBitmap?.asImageBitmap() }
     val bgColor by animateColorAsState(
         targetValue = when {
             !enabled -> palette.panel.copy(alpha = 0.45f)
@@ -90,7 +96,16 @@ fun OrbitSegmentPill(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                if (leadingIcon != null) {
+                if (imageBitmap != null) {
+                    Image(
+                        bitmap = imageBitmap,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(15.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                } else if (leadingIcon != null) {
                     Icon(
                         imageVector = leadingIcon,
                         contentDescription = null,
@@ -121,7 +136,8 @@ fun OrbitActionPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    leadingIcon: ImageVector? = null
+    leadingIcon: ImageVector? = null,
+    leadingBitmap: Bitmap? = null
 ) {
     OrbitSegmentPill(
         label = label,
@@ -129,7 +145,8 @@ fun OrbitActionPill(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        leadingIcon = leadingIcon
+        leadingIcon = leadingIcon,
+        leadingBitmap = leadingBitmap
     )
 }
 

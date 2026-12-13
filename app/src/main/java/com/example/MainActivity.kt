@@ -71,6 +71,45 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+        appContainer.extensionManager.onCreateTabSessionForExtension = { url, selectActive, isIncognito ->
+            if (!::browserViewModel.isInitialized) {
+                null
+            } else {
+                val createdTab = browserViewModel.openExtensionCreatedTab(
+                    url = url,
+                    selectTab = selectActive,
+                    isIncognito = isIncognito
+                )
+                val initialUrl = url.takeIf { !UrlUtils.isStartPage(it) }
+                val deferredSession = sessionPool.createDeferredExtensionTabSession(
+                    context = this,
+                    tab = createdTab,
+                    preferences = browserViewModel.uiState.value.preferences,
+                    callbacks = browserViewModel,
+                    initialDispatchedUrl = initialUrl
+                )
+                if (selectActive) {
+                    externalOpenRequestId++
+                }
+                deferredSession
+            }
+        }
+        appContainer.extensionManager.onNavigateTabById = { tabId, url ->
+            if (!::browserViewModel.isInitialized) {
+                false
+            } else {
+                val session = sessionPool.getSessionIfPresent(tabId)
+                if (session != null) {
+                    val prepared = browserViewModel.prepareExtensionTabNavigation(tabId, url)
+                    if (prepared) {
+                        session.loadUrl(url)
+                    }
+                    prepared
+                } else {
+                    browserViewModel.loadUrlInTab(tabId, url)
+                }
+            }
+        }
         appContainer.extensionManager.onSelectTabById = { tabId ->
             runOnUiThread {
                 if (::browserViewModel.isInitialized) {
@@ -255,6 +294,8 @@ class MainActivity : FragmentActivity() {
         GeckoRuntimeManager.setSessionExtensionHost(null)
         val extManager = (application as OrbitApplication).container.extensionManager
         extManager.onOpenUrlInNewTab = null
+        extManager.onCreateTabSessionForExtension = null
+        extManager.onNavigateTabById = null
         extManager.onSelectTabById = null
         extManager.onCloseTabById = null
         if (isFinishing) {

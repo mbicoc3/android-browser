@@ -8,7 +8,6 @@ import android.os.Looper
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
 import com.example.feature.browser.model.BrowserTabModel
-import com.example.feature.browser.model.DirectImageInfo
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.browser.webview.PoolMemoryStats
 import com.example.feature.browser.webview.WebTabHibernationStore
@@ -42,7 +41,7 @@ typealias WebEngineSessionFactory = (
 class OrbitSessionPool(
     private val contentBlocker: ContentBlockerEngine,
     private val passwordCoordinator: BrowserPasswordCoordinator? = null,
-    private val sessionFactory: WebEngineSessionFactory = ::defaultGeckoSessionFactory
+    private val sessionFactory: WebEngineSessionFactory = OrbitSessionPoolCallbacks::defaultGeckoSessionFactory
 ) {
     private val sessions = ConcurrentHashMap<String, WebEngineSession>()
     private val lruLock = Any()
@@ -149,6 +148,54 @@ class OrbitSessionPool(
         return created
     }
 
+    fun createDeferredExtensionTabSession(
+        context: Context,
+        tab: BrowserTabModel,
+        preferences: BrowserPreferences,
+        callbacks: EngineSessionCallbacks,
+        initialDispatchedUrl: String? = null
+    ): org.mozilla.geckoview.GeckoSession {
+        val targetProfile = if (tab.isIncognito) null else tab.sandboxProfileName
+        val normalizedProfile = targetProfile.orEmpty()
+        val signature = buildSettingsSignature(tab, preferences, normalizedProfile)
+        incognitoByTabId[tab.id] = tab.isIncognito
+        sandboxProfileByTabId[tab.id] = normalizedProfile
+        val prefRef = runtimePreferences.computeIfAbsent(tab.id) { AtomicReference(preferences) }
+        prefRef.set(preferences)
+        val contextRef = contextMenuCallbacks.computeIfAbsent(tab.id) { AtomicReference(null) }
+        val downloadRef = downloadCallbacks.computeIfAbsent(tab.id) { AtomicReference(null) }
+        val detailedDownloadRef = detailedDownloadCallbacks.computeIfAbsent(tab.id) { AtomicReference(null) }
+        val chromeRef = chromeHandlers.computeIfAbsent(tab.id) { AtomicReference(null) }
+        val scrollRef = scrollCallbacks.computeIfAbsent(tab.id) { AtomicReference(null) }
+
+        synchronized(lruLock) {
+            lruAccessOrder[tab.id] = System.currentTimeMillis()
+        }
+
+        val poolAwareCallbacks = createPoolAwareCallbacks(callbacks)
+        val created = GeckoWebEngineSession(
+            context = context,
+            tabId = tab.id,
+            isIncognito = tab.isIncognito,
+            sandboxProfileName = targetProfile,
+            initialDesktopMode = tab.isDesktopMode,
+            preferencesProvider = { prefRef.get() },
+            contentBlocker = contentBlocker,
+            callbacks = poolAwareCallbacks,
+            passwordCoordinator = passwordCoordinator,
+            contextMenuProvider = { contextRef.get() },
+            chromeHandlersProvider = { chromeRef.get() },
+            downloadInterceptProvider = { detailedDownloadRef.get() },
+            onScrollPositionChanged = { scrollY -> scrollRef.get()?.invoke(tab.id, scrollY) },
+            deferOpen = true,
+            initialDispatchedUrl = initialDispatchedUrl
+        )
+        sessions[tab.id] = created
+        lastSettingsSignature[tab.id] = signature
+        publishMemoryStats()
+        return created.geckoSession
+    }
+
     fun applyGlobalPreferences(preferences: BrowserPreferences) {
         if (GeckoRuntimeManager.isInitialized()) {
             GeckoRuntimeManager.applyPreferences(preferences)
@@ -156,8 +203,11 @@ class OrbitSessionPool(
         runtimePreferences.forEach { (tabId, ref) ->
             ref.set(preferences)
             val session = sessions[tabId] as? GeckoWebEngineSession ?: return@forEach
-            val desktop = lastSettingsSignature[tabId]?.split('_')?.getOrNull(1)?.toBooleanStrictOrNull() ?: false
+            val desktop = session.isDesktopModeEnabled
+            val isIncognito = incognitoByTabId[tabId] == true
+            val profile = sandboxProfileByTabId[tabId].orEmpty()
             session.applyRuntimeSettings(desktop, preferences)
+            lastSettingsSignature[tabId] = buildSettingsSignature(isIncognito, desktop, preferences, profile)
         }
     }
 
@@ -423,118 +473,31 @@ class OrbitSessionPool(
         tab: BrowserTabModel,
         preferences: BrowserPreferences,
         normalizedProfile: String
+    ): String = buildSettingsSignature(tab.isIncognito, tab.isDesktopMode, preferences, normalizedProfile)
+
+    private fun buildSettingsSignature(
+        isIncognito: Boolean,
+        isDesktopMode: Boolean,
+        preferences: BrowserPreferences,
+        normalizedProfile: String
     ): String {
-        return "${tab.isIncognito}_${tab.isDesktopMode}_${preferences.javaScriptEnabled}_" +
+        return "${isIncognito}_${isDesktopMode}_${preferences.javaScriptEnabled}_" +
             "${preferences.forceDarkWeb}_${preferences.blockTrackers}_${preferences.cosmeticFilteringEnabled}_" +
             "${preferences.keepMobileSitesInBrowser}_$normalizedProfile"
     }
 
     private fun createPoolAwareCallbacks(callbacks: EngineSessionCallbacks): EngineSessionCallbacks =
-        object : EngineSessionCallbacks {
-            override fun onPageStarted(tabId: String, url: String) {
-                cancelPendingCapture(tabId)
-                previewStore.invalidateIfUrlChanged(tabId, url)
-                callbacks.onPageStarted(tabId, url)
-            }
-
-            override fun onPageFinished(
-                tabId: String,
-                url: String,
-                title: String,
-                canGoBack: Boolean,
-                canGoForward: Boolean
-            ) {
-                callbacks.onPageFinished(tabId, url, title, canGoBack, canGoForward)
-                scheduleVisualPreviewCapture(tabId = tabId, delayMs = 150L, force = true, expectedUrl = url)
-            }
-
-            override fun onProgressChanged(tabId: String, progress: Int) =
-                callbacks.onProgressChanged(tabId, progress)
-
-            override fun onTitleReceived(tabId: String, title: String) =
-                callbacks.onTitleReceived(tabId, title)
-
-            override fun onTrackerBlocked(tabId: String) =
-                callbacks.onTrackerBlocked(tabId)
-
-            override fun onDirectImageDetected(tabId: String, imageInfo: DirectImageInfo?) =
-                callbacks.onDirectImageDetected(tabId, imageInfo)
-
-            override fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?) =
-                callbacks.onDownloadRequested(url, contentDisposition, mimeType)
-
-            override fun onDownloadRequested(request: EngineDownloadRequest) =
-                callbacks.onDownloadRequested(request)
-
-            override fun onDownloadStartedClearLoading(tabId: String) =
-                callbacks.onDownloadStartedClearLoading(tabId)
-
-            override fun onDownloadStatusMessage(tabId: String, message: String) =
-                callbacks.onDownloadStatusMessage(tabId, message)
-
-            override fun onFindMatchesUpdated(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int) =
-                callbacks.onFindMatchesUpdated(tabId, activeMatchOrdinal, numberOfMatches)
-
-            override fun onPageFaviconBitmap(tabId: String, pageUrl: String, bitmap: Bitmap) =
-                callbacks.onPageFaviconBitmap(tabId, pageUrl, bitmap)
-
-            override fun onPageFaviconUrls(tabId: String, pageUrl: String, iconUrls: List<String>) =
-                callbacks.onPageFaviconUrls(tabId, pageUrl, iconUrls)
-
-            override fun onUrlHistoryUpdated(
-                tabId: String,
-                url: String,
-                canGoBack: Boolean,
-                canGoForward: Boolean,
-                isReload: Boolean,
-                pageTitle: String?
-            ) {
-                cancelPendingCapture(tabId)
-                previewStore.invalidateIfUrlChanged(tabId, url)
-                callbacks.onUrlHistoryUpdated(tabId, url, canGoBack, canGoForward, isReload, pageTitle)
-                scheduleVisualPreviewCapture(tabId = tabId, delayMs = 380L, force = true, expectedUrl = url)
-            }
-
-            override fun onVisualStateReady(tabId: String, url: String?) {
-                scheduleVisualPreviewCapture(tabId = tabId, delayMs = 100L, force = true, expectedUrl = url)
-            }
-
-            override fun onMainFrameNetworkError(
-                tabId: String,
-                url: String,
-                errorCode: Int,
-                description: String
-            ) {
-                callbacks.onMainFrameNetworkError(tabId, url, errorCode, description)
-            }
-        }
-
-    companion object {
-        private fun defaultGeckoSessionFactory(
-            context: Context,
-            tab: BrowserTabModel,
-            preferencesProvider: () -> BrowserPreferences,
-            contentBlocker: ContentBlockerEngine,
-            callbacks: EngineSessionCallbacks,
-            passwordCoordinator: BrowserPasswordCoordinator?,
-            contextMenuProvider: () -> ((WebContextMenuTarget) -> Unit)?,
-            chromeHandlersProvider: () -> EngineChromeUiHandlers?,
-            downloadInterceptProvider: () -> ((EngineDownloadRequest) -> Unit)?,
-            onScrollPositionChanged: (Int) -> Unit
-        ): WebEngineSession = GeckoWebEngineSession(
-            context = context,
-            tabId = tab.id,
-            isIncognito = tab.isIncognito,
-            sandboxProfileName = if (tab.isIncognito) null else tab.sandboxProfileName,
-            initialDesktopMode = tab.isDesktopMode,
-            preferencesProvider = preferencesProvider,
-            contentBlocker = contentBlocker,
+        OrbitSessionPoolCallbacks.createPoolAwareCallbacks(
             callbacks = callbacks,
-            passwordCoordinator = passwordCoordinator,
-            contextMenuProvider = contextMenuProvider,
-            chromeHandlersProvider = chromeHandlersProvider,
-            downloadInterceptProvider = downloadInterceptProvider,
-            onScrollPositionChanged = onScrollPositionChanged
+            previewStore = previewStore,
+            cancelPendingCapture = ::cancelPendingCapture,
+            scheduleVisualPreviewCapture = { tabId, delayMs, force, expectedUrl ->
+                scheduleVisualPreviewCapture(
+                    tabId = tabId,
+                    delayMs = delayMs,
+                    force = force,
+                    expectedUrl = expectedUrl
+                )
+            }
         )
-    }
 }

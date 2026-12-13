@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import com.example.core.common.UrlUtils
+import com.example.core.webengine.EngineChromeUiHandlers
 import com.example.core.webengine.GeckoRuntimeManager
 import com.example.core.webengine.GeckoSessionExtensionHost
 import com.example.core.webengine.OrbitCompanionBridge
@@ -17,14 +19,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
-import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Manages GeckoView [WebExtension] lifecycle: AMO store & local `.xpi` installation,
@@ -42,12 +43,25 @@ class GeckoExtensionManager(
     val uiState: StateFlow<ExtensionsUiState> = _uiState.asStateFlow()
 
     private val extensionObjects = ConcurrentHashMap<String, WebExtension>()
-    private val pendingInstallPrompts = ConcurrentHashMap<String, GeckoResult<WebExtension.PermissionPromptResponse>>()
-    private val pendingUpdatePrompts = ConcurrentHashMap<String, GeckoResult<AllowOrDeny>>()
-    private val pendingOptionalPrompts = ConcurrentHashMap<String, GeckoResult<AllowOrDeny>>()
+    private val iconStore = ExtensionIconStore()
+    private val popupChromeHandlersRef = AtomicReference<EngineChromeUiHandlers?>(null)
+    private val promptCoordinator = ExtensionPermissionPromptCoordinator(
+        onShowPrompt = { prompt -> _uiState.update { it.copy(pendingPrompt = prompt) } },
+        onDismissPrompt = { requestId ->
+            _uiState.update { state ->
+                if (state.pendingPrompt?.requestId == requestId) state.copy(pendingPrompt = null) else state
+            }
+        }
+    )
 
     @Volatile
     var onOpenUrlInNewTab: ((String) -> Unit)? = null
+
+    @Volatile
+    var onCreateTabSessionForExtension: ((url: String, selectActive: Boolean, isIncognito: Boolean) -> GeckoSession?)? = null
+
+    @Volatile
+    var onNavigateTabById: ((String, String) -> Boolean)? = null
 
     @Volatile
     var onSelectTabById: ((String) -> Unit)? = null
@@ -60,6 +74,7 @@ class GeckoExtensionManager(
         onStateChanged = ::rebuildExtensionUiList,
         onOpenPopup = ::openPopupSession,
         onTogglePopup = ::togglePopupSession,
+        onNavigateTabById = { tabId, url -> onNavigateTabById?.invoke(tabId, url) == true },
         onSelectTabById = { tabId -> onSelectTabById?.invoke(tabId) },
         onCloseTabById = { tabId -> onCloseTabById?.invoke(tabId) == true }
     )
@@ -87,117 +102,33 @@ class GeckoExtensionManager(
         GeckoRuntimeManager.setSessionExtensionHost(this)
         if (delegatesAttached) return
         delegatesAttached = true
-        val controller = runtime.webExtensionController
-
-        controller.promptDelegate = object : WebExtensionController.PromptDelegate {
-            override fun onInstallPromptRequest(
-                extension: WebExtension,
-                permissions: Array<String>,
-                origins: Array<String>,
-                dataCollectionPermissions: Array<String>
-            ): GeckoResult<WebExtension.PermissionPromptResponse> {
-                val requestId = UUID.randomUUID().toString()
-                val result = GeckoResult<WebExtension.PermissionPromptResponse>()
-                pendingInstallPrompts[requestId] = result
-                emitPermissionPrompt(requestId, extension, permissions, origins, dataCollectionPermissions, isUpdate = false)
-                return result
-            }
-
-            override fun onUpdatePrompt(
-                extension: WebExtension,
-                permissions: Array<String>,
-                origins: Array<String>,
-                dataCollectionPermissions: Array<String>
-            ): GeckoResult<AllowOrDeny> {
-                val requestId = UUID.randomUUID().toString()
-                val result = GeckoResult<AllowOrDeny>()
-                pendingUpdatePrompts[requestId] = result
-                emitPermissionPrompt(requestId, extension, permissions, origins, dataCollectionPermissions, isUpdate = true)
-                return result
-            }
-
-            override fun onOptionalPrompt(
-                extension: WebExtension,
-                permissions: Array<String>,
-                origins: Array<String>,
-                dataCollectionPermissions: Array<String>
-            ): GeckoResult<AllowOrDeny> {
-                val requestId = UUID.randomUUID().toString()
-                val result = GeckoResult<AllowOrDeny>()
-                pendingOptionalPrompts[requestId] = result
-                emitPermissionPrompt(requestId, extension, permissions, origins, dataCollectionPermissions, isUpdate = false)
-                return result
-            }
-        }
-
-        controller.setDebuggerDelegate(object : WebExtensionController.DebuggerDelegate {
-            override fun onExtensionListUpdated() {
-                refreshExtensions()
-            }
-        })
-
-        controller.setAddonManagerDelegate(object : WebExtensionController.AddonManagerDelegate {
-            override fun onInstalling(extension: WebExtension) {
-                if (extension.id == OrbitCompanionBridge.EXTENSION_ID) return
-                val label = extension.metaData.name?.takeIf { it.isNotBlank() } ?: "extension"
+        ExtensionRuntimeDelegateBinder.attachControllerDelegates(
+            controller = runtime.webExtensionController,
+            mainHandler = mainHandler,
+            promptCoordinator = promptCoordinator,
+            onInstalling = { label ->
                 _uiState.update { state ->
                     val nextMsg = "Installing $label…"
                     state.copy(isInstalling = true, statusMessage = if (state.statusMessage == nextMsg) state.statusMessage else nextMsg)
                 }
-            }
-
-            override fun onInstalled(extension: WebExtension) {
-                if (extension.id == OrbitCompanionBridge.EXTENSION_ID) return
-                val label = extension.metaData.name?.takeIf { it.isNotBlank() } ?: extension.id
+            },
+            onInstalled = { label ->
                 postStatusMessage("Installed $label", clearInstalling = true)
                 refreshExtensions()
-            }
-
-            override fun onInstallationFailed(
-                extension: WebExtension?,
-                installException: WebExtension.InstallException
-            ) {
-                if (extension?.id == OrbitCompanionBridge.EXTENSION_ID) return
+            },
+            onInstallFailed = {
                 postStatusMessage("Extension install cancelled or failed", clearInstalling = true)
+            },
+            onRefreshExtensions = ::refreshExtensions,
+            onUninstalled = { extensionId, name ->
+                handleExtensionRemoved(extensionId, name, emitStatus = false)
             }
-
-            override fun onReady(extension: WebExtension) {
-                if (extension.id != OrbitCompanionBridge.EXTENSION_ID) refreshExtensions()
-            }
-
-            override fun onEnabled(extension: WebExtension) {
-                if (extension.id != OrbitCompanionBridge.EXTENSION_ID) refreshExtensions()
-            }
-
-            override fun onDisabled(extension: WebExtension) {
-                if (extension.id != OrbitCompanionBridge.EXTENSION_ID) refreshExtensions()
-            }
-
-            override fun onUninstalled(extension: WebExtension) {
-                if (extension.id != OrbitCompanionBridge.EXTENSION_ID) {
-                    handleExtensionRemoved(extension.id, extension.metaData.name, emitStatus = false)
-                }
-            }
-        })
-
-        controller.setExtensionProcessDelegate(object : WebExtensionController.ExtensionProcessDelegate {
-            override fun onDisabledProcessSpawning() {
-                mainHandler.post { runCatching { controller.enableExtensionProcessSpawning() } }
-            }
-        })
+        )
         refreshExtensions()
     }
 
     fun resolvePermissionPrompt(requestId: String, allow: Boolean) {
-        _uiState.update { state ->
-            if (state.pendingPrompt?.requestId == requestId) state.copy(pendingPrompt = null) else state
-        }
-        pendingInstallPrompts.remove(requestId)?.complete(
-            WebExtension.PermissionPromptResponse(allow, false, false)
-        )
-        val allowOrDeny = if (allow) AllowOrDeny.ALLOW else AllowOrDeny.DENY
-        pendingUpdatePrompts.remove(requestId)?.complete(allowOrDeny)
-        pendingOptionalPrompts.remove(requestId)?.complete(allowOrDeny)
+        promptCoordinator.resolve(requestId, allow)
     }
 
     fun refreshExtensions() {
@@ -221,6 +152,7 @@ class GeckoExtensionManager(
                     }
                     val mapped = filtered.map { ext -> mapToUi(ext) }
                     _uiState.update { it.copy(extensions = mapped, isLoading = false) }
+                    syncExtensionIcons(filtered)
                 },
                 { err ->
                     _uiState.update {
@@ -351,13 +283,28 @@ class GeckoExtensionManager(
         }
     }
 
+    fun setPopupChromeHandlers(handlers: EngineChromeUiHandlers?) {
+        popupChromeHandlersRef.set(handlers)
+    }
+
+    fun reloadPopup() {
+        runOnMainThread {
+            val session = _uiState.value.activePopup?.session ?: return@runOnMainThread
+            if (session.isOpen) {
+                runCatching { session.reload() }
+            }
+        }
+    }
+
     fun closePopup() {
         val current = _uiState.value.activePopup ?: return
         _uiState.update { it.copy(activePopup = null) }
         runOnMainThread {
             runCatching {
-                current.session.setActive(false)
-                current.session.close()
+                if (current.session.isOpen) {
+                    current.session.setActive(false)
+                    current.session.close()
+                }
             }
         }
     }
@@ -405,6 +352,7 @@ class GeckoExtensionManager(
             resolvePermissionPrompt(prompt.requestId, allow = false)
         }
         extensionObjects.remove(extensionId)
+        iconStore.remove(extensionId)
         sessionCoordinator.removeExtension(extensionId)
         _uiState.update { state ->
             state.copy(
@@ -415,28 +363,6 @@ class GeckoExtensionManager(
         refreshExtensions()
     }
 
-    private fun emitPermissionPrompt(
-        requestId: String,
-        extension: WebExtension,
-        permissions: Array<String>,
-        origins: Array<String>,
-        dataCollectionPermissions: Array<String>,
-        isUpdate: Boolean
-    ) {
-        _uiState.value.pendingPrompt?.requestId?.takeIf { it != requestId }?.let { previousId ->
-            resolvePermissionPrompt(previousId, allow = false)
-        }
-        val prompt = ExtensionUiMapper.buildPermissionPromptUi(
-            requestId = requestId,
-            extension = extension,
-            permissions = permissions,
-            origins = origins,
-            dataCollectionPermissions = dataCollectionPermissions,
-            isUpdate = isUpdate
-        )
-        _uiState.update { it.copy(pendingPrompt = prompt) }
-    }
-
     private fun bindExtensionDelegates(extension: WebExtension) {
         ExtensionUiMapper.bindExtensionDelegates(
             extension = extension,
@@ -445,8 +371,27 @@ class GeckoExtensionManager(
             onOpenPopup = ::openPopupSession,
             onTogglePopup = ::togglePopupSession,
             onClosePopup = ::closePopup,
-            onOpenTabUrl = { targetUrl -> onOpenUrlInNewTab?.invoke(targetUrl) }
+            onOpenTabUrl = { targetUrl -> onOpenUrlInNewTab?.invoke(targetUrl) },
+            onCreateTab = ::handleCreateExtensionTab
         )
+    }
+
+    private fun handleCreateExtensionTab(details: WebExtension.CreateTabDetails): GeckoResult<GeckoSession>? {
+        val creator = onCreateTabSessionForExtension ?: return null
+        val selectActive = details.active != false
+        val targetUrl = details.url?.trim()?.takeIf { it.isNotEmpty() } ?: UrlUtils.START_PAGE_URL
+        val isIncognito = details.cookieStoreId?.contains("private", ignoreCase = true) == true
+        val result = GeckoResult<GeckoSession>()
+        runOnMainThread {
+            if (selectActive) {
+                closePopup()
+            }
+            val createdSession = runCatching {
+                creator(targetUrl, selectActive, isIncognito)
+            }.getOrNull()
+            result.complete(createdSession)
+        }
+        return result
     }
 
     private fun openPopupSession(
@@ -472,17 +417,29 @@ class GeckoExtensionManager(
                         state.copy(activePopup = current.copy(title = updatedTitle))
                     } else state
                 }
-            }
+            },
+            onProgressChanged = { sourceSession, isLoading, progress ->
+                _uiState.update { state ->
+                    val current = state.activePopup
+                    if (current != null && current.session === sourceSession) {
+                        state.copy(activePopup = current.copy(isLoading = isLoading, progress = progress))
+                    } else state
+                }
+            },
+            chromeHandlersProvider = { popupChromeHandlersRef.get() }
         )
         _uiState.update { state ->
             state.copy(
                 activePopup = ExtensionPopupState(
                     extensionId = ext.id,
                     title = action.title ?: ext.metaData.name ?: ext.id,
-                    session = popupSession
+                    session = popupSession,
+                    iconBitmap = iconStore.getCachedIcon(ext.id),
+                    optionsPageUrl = ext.metaData.optionsPageUrl?.takeIf { it.isNotBlank() }
                 )
             )
         }
+        syncExtensionIcons(listOf(ext))
         return GeckoResult.fromValue(popupSession)
     }
 
@@ -495,6 +452,24 @@ class GeckoExtensionManager(
             return GeckoResult.fromValue(null)
         }
         return openPopupSession(ext, action)
+    }
+
+    private fun syncExtensionIcons(extensions: Collection<WebExtension>) {
+        iconStore.syncIcons(
+            extensions = extensions,
+            resolveAction = sessionCoordinator::resolveAction,
+            onIconUpdated = { extId, bmp ->
+                _uiState.update { state ->
+                    val updatedList = state.extensions.map { item ->
+                        if (item.id == extId) item.copy(iconBitmap = bmp) else item
+                    }
+                    val updatedPopup = state.activePopup?.let { popup ->
+                        if (popup.extensionId == extId) popup.copy(iconBitmap = bmp) else popup
+                    }
+                    state.copy(extensions = updatedList, activePopup = updatedPopup)
+                }
+            }
+        )
     }
 
     private fun rebuildExtensionUiList() {
@@ -512,6 +487,7 @@ class GeckoExtensionManager(
                 )
             }
         }
+        syncExtensionIcons(currentExtensions)
     }
 
     private fun mapToUi(ext: WebExtension) = ExtensionUiMapper.mapToUi(
@@ -521,7 +497,8 @@ class GeckoExtensionManager(
             ext.metaData.optionsPageUrl?.takeIf { it.isNotBlank() }
         ),
         hasToolbarAction = sessionCoordinator.hasResolvedToolbarAction(ext.id),
-        badgeText = sessionCoordinator.resolveBadgeText(ext.id)
+        badgeText = sessionCoordinator.resolveBadgeText(ext.id),
+        iconBitmap = iconStore.getCachedIcon(ext.id)
     )
 
     companion object {

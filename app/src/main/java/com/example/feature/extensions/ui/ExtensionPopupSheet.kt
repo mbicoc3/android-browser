@@ -1,8 +1,11 @@
 package com.example.feature.extensions.ui
 
+import android.annotation.SuppressLint
+import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -11,30 +14,134 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.core.ui.components.OrbitModalBottomSheet
 import com.example.core.ui.components.OrbitSheetHeader
+import com.example.core.webengine.EngineChromeUiHandlers
+import com.example.feature.browser.ui.BrowserJsDialogHost
+import com.example.feature.browser.ui.rememberBrowserWebChromeState
 import com.example.feature.extensions.model.ExtensionPopupState
 import org.mozilla.geckoview.GeckoView
 
+@SuppressLint("ClickableViewAccessibility")
 @Composable
 fun ExtensionPopupSheet(
     popupState: ExtensionPopupState,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onReload: () -> Unit = {
+        if (popupState.session.isOpen) {
+            runCatching { popupState.session.reload() }
+        }
+    },
+    onOpenOptions: (() -> Unit)? = null,
+    onRegisterChromeHandlers: (EngineChromeUiHandlers?) -> Unit = {}
+) {
+    val surfaceColorArgb = MaterialTheme.colorScheme.surface.toArgb()
+    val webChromeState = rememberBrowserWebChromeState(activeTabId = popupState.extensionId)
+
+    DisposableEffect(popupState.extensionId, webChromeState.handlers) {
+        onRegisterChromeHandlers(webChromeState.handlers)
+        onDispose {
+            onRegisterChromeHandlers(null)
+        }
+    }
+
+    ExtensionPopupSheetContent(
+        title = popupState.title,
+        iconBitmap = popupState.iconBitmap,
+        hasOptionsPage = !popupState.optionsPageUrl.isNullOrBlank() && onOpenOptions != null,
+        isLoading = popupState.isLoading,
+        progress = popupState.progress,
+        onDismiss = onDismiss,
+        onReload = onReload,
+        onOpenOptions = onOpenOptions
+    ) { resolvedHeight ->
+        AndroidView(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(resolvedHeight)
+                .testTag("extension_popup_geckoview"),
+            factory = { context ->
+                GeckoView(context).apply {
+                    coverUntilFirstPaint(surfaceColorArgb)
+                    setOnTouchListener { view, event ->
+                        when (event.actionMasked) {
+                            MotionEvent.ACTION_DOWN,
+                            MotionEvent.ACTION_MOVE -> {
+                                view.parent?.requestDisallowInterceptTouchEvent(true)
+                            }
+                        }
+                        false
+                    }
+                    if (popupState.session.isOpen) {
+                        popupState.session.setActive(true)
+                        runCatching { popupState.session.setFocused(true) }
+                        setSession(popupState.session)
+                    }
+                }
+            },
+            update = { geckoView ->
+                if (geckoView.session !== popupState.session) {
+                    if (geckoView.session != null) {
+                        runCatching { geckoView.releaseSession() }
+                    }
+                    if (popupState.session.isOpen) {
+                        popupState.session.setActive(true)
+                        runCatching { popupState.session.setFocused(true) }
+                        geckoView.setSession(popupState.session)
+                    }
+                }
+            },
+            onRelease = { geckoView ->
+                runCatching { geckoView.releaseSession() }
+            }
+        )
+    }
+
+    BrowserJsDialogHost(
+        request = webChromeState.activeJsDialog,
+        onDismissed = webChromeState.dismissJsDialog
+    )
+}
+
+@Composable
+internal fun ExtensionPopupSheetContent(
+    title: String,
+    iconBitmap: android.graphics.Bitmap? = null,
+    hasOptionsPage: Boolean = false,
+    isLoading: Boolean = false,
+    progress: Int = 100,
+    onDismiss: () -> Unit,
+    onReload: () -> Unit = {},
+    onOpenOptions: (() -> Unit)? = null,
+    viewport: @Composable (Dp) -> Unit = { height ->
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+        )
+    }
 ) {
     BackHandler(onBack = onDismiss)
-    val surfaceColorArgb = MaterialTheme.colorScheme.surface.toArgb()
+    val resolvedBitmap = remember(iconBitmap) { iconBitmap?.asImageBitmap() }
 
     OrbitModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -42,9 +149,48 @@ fun ExtensionPopupSheet(
         modifier = Modifier.testTag("extension_popup_sheet")
     ) {
         OrbitSheetHeader(
-            title = popupState.title,
+            title = title,
             icon = Icons.Rounded.Extension,
+            leading = if (resolvedBitmap != null) {
+                {
+                    Image(
+                        bitmap = resolvedBitmap,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                    )
+                }
+            } else {
+                null
+            },
             trailing = {
+                if (hasOptionsPage && onOpenOptions != null) {
+                    IconButton(
+                        onClick = onOpenOptions,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("extension_popup_options_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = stringResource(R.string.extensions_open_options),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onReload,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("extension_popup_reload_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.extensions_popup_reload),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier
@@ -60,6 +206,16 @@ fun ExtensionPopupSheet(
             }
         )
 
+        if (isLoading) {
+            LinearProgressIndicator(
+                progress = { (progress / 100f).coerceIn(0.08f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .testTag("extension_popup_progress")
+            )
+        }
+
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -67,35 +223,11 @@ fun ExtensionPopupSheet(
                 .clip(RoundedCornerShape(14.dp))
         ) {
             val resolvedHeight = if (constraints.hasBoundedHeight && maxHeight.value.isFinite()) {
-                (maxHeight * 0.62f).coerceIn(300.dp, 500.dp)
+                (maxHeight * 0.72f).coerceIn(340.dp, 580.dp)
             } else {
-                440.dp
+                480.dp
             }
-            AndroidView(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(resolvedHeight)
-                    .testTag("extension_popup_geckoview"),
-                factory = { context ->
-                    GeckoView(context).apply {
-                        coverUntilFirstPaint(surfaceColorArgb)
-                        popupState.session.setActive(true)
-                        runCatching { popupState.session.setFocused(true) }
-                        setSession(popupState.session)
-                    }
-                },
-                update = { geckoView ->
-                    if (geckoView.session !== popupState.session) {
-                        geckoView.releaseSession()
-                        popupState.session.setActive(true)
-                        runCatching { popupState.session.setFocused(true) }
-                        geckoView.setSession(popupState.session)
-                    }
-                },
-                onRelease = { geckoView ->
-                    runCatching { geckoView.releaseSession() }
-                }
-            )
+            viewport(resolvedHeight)
         }
     }
 }

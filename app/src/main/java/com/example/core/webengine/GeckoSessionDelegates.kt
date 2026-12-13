@@ -10,7 +10,6 @@ import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.downloads.engine.DownloadUriHelper
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
 import org.mozilla.geckoview.AllowOrDeny
-import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebRequestError
@@ -420,31 +419,5 @@ internal object GeckoSessionDelegates {
             hasPasswordField = parsed.hasPass,
             isIncognito = isIncognito
         )
-    }
-
-    fun attachScrollTracking(
-        session: GeckoSession,
-        mainHandler: android.os.Handler,
-        onScrollChangedPx: (Int) -> Unit
-    ) {
-        session.scrollDelegate = object : GeckoSession.ScrollDelegate {
-            override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
-                onScrollChangedPx(scrollY.coerceAtLeast(0))
-            }
-        }
-        session.compositorScrollDelegate = object : GeckoSession.CompositorScrollDelegate {
-            override fun onScrollChanged(
-                session: GeckoSession,
-                update: GeckoSession.ScrollPositionUpdate
-            ) {
-                val zoom = if (update.zoom.isFinite() && update.zoom > 0.05f) update.zoom else 1f
-                val computedScrollY = (update.scrollY * zoom).toInt().coerceAtLeast(0)
-                if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-                    onScrollChangedPx(computedScrollY)
-                } else {
-                    mainHandler.post { onScrollChangedPx(computedScrollY) }
-                }
-            }
-        }
     }
 }

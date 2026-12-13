@@ -1,6 +1,6 @@
 # Orbit Browser — Beta Version Roadmap & Phase Checklists
 
-**Current Active Phase:** `Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support` (`v0.6.0-beta`, Build `22`)
+**Current Active Phase:** `Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support` (`v0.6.2-beta`, Build `24`)
 **Promoted From:** `Alpha 0.1 – 0.4` (see `docs/ALPHA_PHASES.md`) & `Beta 0.5` (`v0.5.3-beta`, Build `21`)
 
 ---
@@ -20,10 +20,12 @@
 
 ---
 
-## Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support (Active — `0.6.0-beta`, Build 22)
+## Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support (Active — `0.6.2-beta`, Build 24)
 - [x] **Full Engine Migration (`minSdk = 26`):** Replaced Android System `WebView` (`android.webkit` / `androidx.webkit`) with Mozilla `GeckoView` (`153.0.20260810162159`), unified via `GeckoRuntimeManager`, `GeckoWebEngineSession`, `GeckoSessionDelegates`, `OrbitSessionPool`, and `OrbitGeckoContainer`
 - [x] **Built-in Companion WebExtension (`orbit_companion`):** Bundled native background/content scripts (`OrbitCompanionBridge`) for Shield `webRequest` ad/tracker blocking, cosmetic & mobile-compat CSS injection, direct-image/favicon probes, password autofill/save prompts, `GeckoSiteDataExecutor`, and chunked `blob:` download staging (`GeckoBlobStagingHelper`)
 - [x] **Firefox / AMO WebExtensions Support (`feature/extensions/`):** Enabled `extensionsWebAPIEnabled = true` (`mozAddonManager` installs from `addons.mozilla.org`), `AddonManagerDelegate`/`DebuggerDelegate`/`ExtensionProcessDelegate` live list & recovery sync, local `.xpi` installation via zero-permission `ActivityResultContracts.OpenDocument` + stale temp cleanup, Extensions Manager UI (`ExtensionsScreen` — enable/disable, private-browsing toggle, options/popup, uninstall), interactive `ExtensionPermissionDialog`, and browser/tools-menu `ExtensionPopupSheet` (`window.close()`, external tab routing, & `imePadding()`)
+- [x] **Interactive Extension Popups, OAuth Tabs & Browser Menus (`0.6.1-beta`):** Added real unopened `GeckoSession` tab creation for `WebExtension.TabDelegate.onNewTab` (`browser.tabs.create`), popup JS dialogs (`alert`/`confirm`/`prompt`/file picker) & progress/reload/options controls inside `ExtensionPopupSheet`, async `WebExtension`/`Action` icon loading across `BrowserPageMoreMenu`, `ToolsMenuSheet`, and `ExtensionsScreen`, and fixed options-button routing
+- [x] **GeckoView Engine Reliability & Stability Hardening (`0.6.2-beta`):** Fixed `OrbitGeckoContainer` `releaseSession()` before session swap, added `ContentDelegate.onCrash`/`onKill` recovery with loop protection & background resume restore, attached `PermissionDelegate` (autoplay/DRM/storage with least-privilege checks), coalesced compositor/layout scroll streams in `GeckoSessionRuntimeSupport`, fixed deferred extension tab lifecycle & `browser.tabs.update` Start Page transitions, preserved `canGoBack`/`canGoForward`/`lastDispatchedUrl` across hibernation restore, cleared stale error masks & blank `onPageStop` spinners, hardened `OrbitCompanionBridge`/`GeckoCompanionSessionHost` listener/port queuing & cancellation, and kept global preferences synced cleanly across `OrbitSessionPool` & `GeckoRuntimeManager`
 - [x] **Isolated Contexts, DoH, Anti-DPI Proxy & PDF Offline Pages:** Migrated `SandboxProfileEngine` to GeckoView `contextId` isolation, wired DoH settings to GeckoView TRR (`TRR_MODE_FIRST` / `TRR_MODE_OFF`), routed GeckoView HTTP/HTTPS traffic through `OrbitLocalUnblockProxy` (`GeckoProxyConfigurator` + `GeckoPreferenceController`) when `DOH_AND_DPI` is active, and upgraded `OfflinePagesRepository` to `.pdf` snapshots via `GeckoSession.saveAsPdf`
 - [x] **ABI-Split Release Packaging & R8 Verification:** Configured `abi` splits (`arm64-v8a` ~190 MB & `armeabi-v7a` ~153 MB) without `ndk.abiFilters` conflicts, cleaned GeckoView/Moshi/JNI R8 rules in `proguard-rules.pro`, and verified signed `assembleRelease` R8/resource-shrunk APKs in Gradle & GitHub Actions CI/Release artifacts
 

@@ -1,5 +1,7 @@
 package com.example
 
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,22 +16,28 @@ import com.example.feature.browser.ui.BrowserPageMoreMenu
 import com.example.feature.browser.ui.ToolsMenuSheet
 import com.example.feature.extensions.engine.ExtensionActionStateHelper
 import com.example.feature.extensions.engine.ExtensionPopupNavigationHelper
+import com.example.feature.extensions.engine.ExtensionUiMapper
 import com.example.feature.extensions.model.ExtensionPermissionPromptUi
 import com.example.feature.extensions.model.ExtensionsUiState
 import com.example.feature.extensions.model.InstalledExtensionUi
 import com.example.feature.extensions.ui.ExtensionPermissionDialog
+import com.example.feature.extensions.ui.ExtensionPopupSheetContent
 import com.example.feature.extensions.ui.ExtensionsScreenContent
 import com.example.feature.settings.ui.SettingsEngineCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.WebExtension
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
@@ -473,5 +481,167 @@ class ExtensionsFeatureTest {
 
         composeRule.onNodeWithTag("extension_action_uBlock0@raymondhill.net").assertIsDisplayed().performClick()
         assertEquals("uBlock0@raymondhill.net", openedPopupId)
+    }
+
+    @Test
+    fun extensionsScreenContent_routesOptionsButtonToOnOpenOptions_evenWithoutToolbarAction() {
+        var openedPopupId: String? = null
+        var openedOptionsId: String? = null
+
+        val vpnNoActionYet = InstalledExtensionUi(
+            id = "vpn@example.com",
+            name = "Example VPN",
+            version = "1.2.0",
+            enabled = true,
+            optionsPageUrl = "moz-extension://vpn-uuid/options.html",
+            hasActionPopup = true,
+            hasToolbarAction = false
+        )
+
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.LIGHT) {
+                ExtensionsScreenContent(
+                    uiState = ExtensionsUiState(extensions = listOf(vpnNoActionYet)),
+                    onBrowseAmo = {},
+                    onPickXpi = {},
+                    onRefresh = {},
+                    onToggleEnabled = { _, _ -> },
+                    onTogglePrivateBrowsing = { _, _ -> },
+                    onOpenExtensionAction = { openedPopupId = it },
+                    onOpenExtensionOptions = { openedOptionsId = it },
+                    onUninstall = {},
+                    onClearStatusMessage = {},
+                    onBack = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("extension_options_vpn@example.com").assertIsDisplayed().performClick()
+        assertEquals("vpn@example.com", openedOptionsId)
+        assertNull(openedPopupId)
+        composeRule.onNodeWithTag("extension_action_vpn@example.com").assertDoesNotExist()
+    }
+
+    @Test
+    fun browserPageMoreMenu_listsEnabledExtensions_andDispatchesActionAndOptions() {
+        var clickedActionId: String? = null
+        var clickedOptionsId: String? = null
+
+        val vpn = InstalledExtensionUi(
+            id = "vpn@proton.me",
+            name = "Proton VPN",
+            version = "1.2.8",
+            enabled = true,
+            optionsPageUrl = "moz-extension://proton-uuid/options.html",
+            hasActionPopup = true,
+            hasToolbarAction = true,
+            badgeText = "ON"
+        )
+
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.DARK) {
+                BrowserPageMoreMenu(
+                    expanded = true,
+                    onDismiss = {},
+                    currentUrl = "https://example.org/",
+                    isBookmarked = false,
+                    isDesktopMode = false,
+                    lastShareComponent = "",
+                    lastShareAppLabel = "",
+                    enabledExtensions = listOf(vpn),
+                    callbacks = BrowserPageMenuCallbacks(
+                        onToggleBookmark = {},
+                        onShare = {},
+                        onQuickShare = {},
+                        onToggleDesktopMode = {},
+                        onAddToSpeedDial = {},
+                        onFindInPage = {},
+                        onSaveOffline = {},
+                        onOpenSiteData = {},
+                        onOpenExtensionAction = { clickedActionId = it },
+                        onOpenExtensionOptions = { clickedOptionsId = it }
+                    )
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("more_menu_extension_vpn@proton.me").assertIsDisplayed()
+        composeRule.onNodeWithText("ON").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("more_menu_extension_options_vpn@proton.me").assertIsDisplayed().performClick()
+        assertEquals("vpn@proton.me", clickedOptionsId)
+
+        composeRule.onNodeWithTag("more_menu_extension_vpn@proton.me").performClick()
+        assertEquals("vpn@proton.me", clickedActionId)
+    }
+
+    @Test
+    fun extensionPopupSheet_displaysControlsReloadOptionsAndProgress() {
+        var reloaded = false
+        var openedOptions = false
+        var dismissed = false
+
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.DARK) {
+                ExtensionPopupSheetContent(
+                    title = "Proton VPN",
+                    hasOptionsPage = true,
+                    isLoading = true,
+                    progress = 45,
+                    onDismiss = { dismissed = true },
+                    onReload = { reloaded = true },
+                    onOpenOptions = { openedOptions = true }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Proton VPN").assertIsDisplayed()
+        composeRule.onNodeWithTag("extension_popup_progress").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("extension_popup_options_button").assertIsDisplayed().performClick()
+        assertTrue(openedOptions)
+
+        composeRule.onNodeWithTag("extension_popup_reload_button").assertIsDisplayed().performClick()
+        assertTrue(reloaded)
+
+        composeRule.onNodeWithTag("extension_popup_close_button").assertIsDisplayed().performClick()
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun extensionUiMapper_onNewTab_returnsCreatedSessionResultWhenProvided() {
+        val mainHandler = Handler(Looper.getMainLooper())
+        val expectedSession = GeckoSession()
+        val details = object : WebExtension.CreateTabDetails() {}
+
+        val customResult = ExtensionUiMapper.resolveNewTabResult(
+            createDetails = details,
+            mainHandler = mainHandler,
+            onClosePopup = {},
+            onOpenTabUrl = {},
+            onCreateTab = { GeckoResult.fromValue(expectedSession) }
+        )
+
+        assertNotNull(customResult)
+        var resolved: GeckoSession? = null
+        customResult?.accept { resolved = it }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertSame(expectedSession, resolved)
+
+        var fallbackUrl: String? = null
+        var closedPopup = false
+        val fallbackResult = ExtensionUiMapper.resolveNewTabResult(
+            createDetails = details,
+            mainHandler = mainHandler,
+            onClosePopup = { closedPopup = true },
+            onOpenTabUrl = { fallbackUrl = it },
+            onCreateTab = null
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull(fallbackResult)
+        assertTrue(closedPopup)
+        assertEquals(com.example.core.common.UrlUtils.START_PAGE_URL, fallbackUrl)
     }
 }

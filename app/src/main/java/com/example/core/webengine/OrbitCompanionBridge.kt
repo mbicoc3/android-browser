@@ -33,7 +33,10 @@ object OrbitCompanionBridge {
     @Volatile
     private var latestShieldConfig: CompanionShieldConfig = CompanionShieldConfig()
 
-    private val extensionListeners = CopyOnWriteArrayList<(WebExtension) -> Unit>()
+    @Volatile
+    private var isInstalling: Boolean = false
+
+    private val extensionListeners = mutableListOf<(WebExtension) -> Unit>()
     private val trackerBlockedListeners = CopyOnWriteArrayList<(pageUrl: String) -> Unit>()
     private val pendingSiteDataCallbacks = ConcurrentHashMap<String, (String?) -> Unit>()
     private val lock = Any()
@@ -86,14 +89,20 @@ object OrbitCompanionBridge {
             onReady(it)
             return
         }
-        synchronized(lock) {
-            installedExtension?.let {
-                onReady(it)
+        val shouldStartInstall = synchronized(lock) {
+            installedExtension?.let { ext ->
+                onReady(ext)
                 return
             }
             extensionListeners.add(onReady)
-            if (extensionListeners.size > 1) return
+            if (isInstalling) {
+                false
+            } else {
+                isInstalling = true
+                true
+            }
         }
+        if (!shouldStartInstall) return
 
         runtime.webExtensionController
             .ensureBuiltIn(EXTENSION_URI, EXTENSION_ID)
@@ -101,15 +110,26 @@ object OrbitCompanionBridge {
                 { ext ->
                     if (ext != null) {
                         attachBackgroundDelegate(ext)
-                        installedExtension = ext
-                        extensionListeners.forEach { listener -> listener(ext) }
-                        extensionListeners.clear()
+                    }
+                    val listeners = drainInstallListeners(ext)
+                    if (ext != null) {
+                        listeners.forEach { listener -> runCatching { listener(ext) } }
                     }
                 },
                 { _err ->
-                    extensionListeners.clear()
+                    drainInstallListeners(null)
                 }
             )
+    }
+
+    private fun drainInstallListeners(ext: WebExtension?): List<(WebExtension) -> Unit> = synchronized(lock) {
+        isInstalling = false
+        if (ext != null) {
+            installedExtension = ext
+        }
+        val snapshot = extensionListeners.toList()
+        extensionListeners.clear()
+        snapshot
     }
 
     fun addTrackerBlockedListener(listener: (pageUrl: String) -> Unit): () -> Unit {
