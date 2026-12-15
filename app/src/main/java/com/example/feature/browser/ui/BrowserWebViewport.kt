@@ -85,6 +85,7 @@ internal fun BrowserWebStage(
     onContextMenuRequested: (WebContextMenuTarget) -> Unit,
     onDownloadRequested: (String, String?, String?) -> Unit,
     onScrollBarsVisibilityChanged: (Boolean) -> Unit = {},
+    onContainerChanged: (OrbitGeckoContainer?) -> Unit = {},
     topChrome: @Composable () -> Unit,
     bottomChrome: @Composable () -> Unit,
     onDownloadRequestDetailed: ((EngineDownloadRequest) -> Unit)? = null
@@ -244,7 +245,11 @@ internal fun BrowserWebStage(
                     isFullscreenVideo = isFullscreenVideo,
                     pullRefreshFraction = pullRefreshFraction,
                     isPullRefreshing = isPullRefreshing,
-                    onContainerReady = { geckoContainer = it },
+                    onContainerReady = {
+                        geckoContainer = it
+                        onContainerChanged(it)
+                    },
+                    onContainerReleased = { onContainerChanged(null) },
                     onContextMenuRequested = onContextMenuRequested,
                     onDownloadRequested = onDownloadRequested,
                     onScrollBarsVisibilityChanged = onScrollBarsVisibilityChanged,
@@ -377,6 +382,7 @@ internal fun BrowserWebViewport(
     pullRefreshFraction: Float,
     isPullRefreshing: Boolean,
     onContainerReady: (OrbitGeckoContainer) -> Unit = {},
+    onContainerReleased: () -> Unit = {},
     onContextMenuRequested: (WebContextMenuTarget) -> Unit,
     onDownloadRequested: (String, String?, String?) -> Unit,
     onScrollBarsVisibilityChanged: (Boolean) -> Unit,
@@ -442,6 +448,15 @@ internal fun BrowserWebViewport(
             container.currentScrollYProvider = {
                 (session as? GeckoWebEngineSession)?.lastKnownScrollY ?: 0
             }
+            container.syncAutofillPolicy(
+                enabled = preferences.systemAutofillEnabled,
+                isIncognito = activeTab.isIncognito,
+                allowInPrivate = preferences.systemAutofillInPrivateTabs,
+                url = if (isStartPage) null else activeTab.url
+            )
+            container.setOnSystemAutofillApplied {
+                sessionPool.markExternalSystemAutofillApplied(activeTab.id)
+            }
             container.bindSession(session)
 
             val pendingUrl = viewModel.consumePendingLoad(activeTab.id)
@@ -461,6 +476,7 @@ internal fun BrowserWebViewport(
             if (containerRef === container) {
                 containerRef = null
             }
+            onContainerReleased()
             container.unbindSession()
         }
     )

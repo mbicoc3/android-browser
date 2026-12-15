@@ -230,6 +230,48 @@ class ExtensionsAmoNavigationTest {
         assertTrue(decoded.contains("orbit-load-error-page"))
         assertTrue(decoded.contains("Try Again"))
         assertTrue(decoded.contains("&lt;test&gt;"))
+        assertTrue(decoded.contains("ERR_NAME_NOT_RESOLVED"))
+        assertTrue(decoded.contains("addons.mozilla.org"))
+    }
+
+    @Test
+    fun errorPageBuilder_respectsDarkIncognitoThemes_andMapsSecurityAndUnknownCodes() {
+        val unknownErr = WebRequestError(
+            WebRequestError.ERROR_UNKNOWN,
+            WebRequestError.ERROR_CATEGORY_UNKNOWN
+        )
+        val darkHtml = android.net.Uri.decode(
+            GeckoSessionDelegates.buildLoadErrorHtmlDataUri(
+                uri = "https://example.org/path",
+                error = unknownErr,
+                isDarkTheme = true,
+                isIncognito = true
+            ).removePrefix("data:text/html;charset=utf-8,")
+        )
+        assertTrue(darkHtml.contains("data-theme=\"dark\""))
+        assertTrue(darkHtml.contains("data-incognito=\"true\""))
+        assertTrue(darkHtml.contains("This site can&#39;t be reached"))
+        assertTrue(darkHtml.contains("ERR_LOAD_FAILED · 17"))
+        assertTrue(darkHtml.contains("--bg:#181622"))
+        assertTrue(darkHtml.contains("--fg:#F4F5F7"))
+
+        val certErr = WebRequestError(
+            WebRequestError.ERROR_SECURITY_BAD_CERT,
+            WebRequestError.ERROR_CATEGORY_SECURITY
+        )
+        val lightSecurityHtml = android.net.Uri.decode(
+            GeckoSessionDelegates.buildLoadErrorHtmlDataUri(
+                uri = "about:blank",
+                error = certErr,
+                isDarkTheme = false,
+                isIncognito = false
+            ).removePrefix("data:text/html;charset=utf-8,")
+        )
+        assertTrue(lightSecurityHtml.contains("data-theme=\"light\""))
+        assertTrue(lightSecurityHtml.contains("data-tone=\"danger\""))
+        assertTrue(lightSecurityHtml.contains("Connection isn&#39;t private"))
+        assertTrue(lightSecurityHtml.contains("ERR_CERT_AUTHORITY_INVALID"))
+        assertTrue(!lightSecurityHtml.contains("class=\"btn-primary\""))
     }
 
     @Test

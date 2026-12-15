@@ -10,6 +10,7 @@ import com.example.core.network.NetworkClientFactory
 import com.example.core.network.OrbitSiteUnblockManager
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.BrowserUiState
+import com.example.feature.browser.model.MiniWebCommand
 import com.example.feature.browser.model.TabGroupModel
 import com.example.feature.browser.model.WebCommand
 import com.example.core.webengine.EngineDownloadRequest
@@ -83,6 +84,15 @@ class BrowserViewModel(
         uiState = _uiState,
         onEmitWebCommand = { _webCommands.tryEmit(it) }
     )
+    private val miniBrowserHandler = BrowserMiniBrowserHandler(
+        scope = viewModelScope,
+        uiState = _uiState,
+        repository = repository,
+        onLoadUrlInActiveMainTab = ::loadUrlInActiveTab,
+        onOpenInNewMainTab = { url, isIncognito -> openUrlInNewTab(url, isIncognito = isIncognito) }
+    )
+    val miniCommands: SharedFlow<MiniWebCommand> = miniBrowserHandler.miniCommands
+    val miniSessionCallbacks: EngineSessionCallbacks get() = miniBrowserHandler.sessionCallbacks
 
     init {
         observePreferences()
@@ -224,6 +234,38 @@ class BrowserViewModel(
         viewModelScope.launch {
             repository.setSearchEngine(next)
             _uiState.update { it.copy(statusBanner = "Search engine: ${next.displayName}") }
+        }
+    }
+
+    fun setSearchEngine(engine: com.example.core.common.SearchEngine) {
+        if (_uiState.value.preferences.searchEngine == engine) return
+        viewModelScope.launch {
+            repository.setSearchEngine(engine)
+            _uiState.update { it.copy(statusBanner = "Search engine: ${engine.displayName}") }
+        }
+    }
+
+    fun toggleStartIncognito() {
+        val current = _uiState.value
+        val activeIsIncognito = current.activeTab?.isIncognito == true
+        if (activeIsIncognito) {
+            val standardTab = current.tabs
+                .filter { !it.isIncognito }
+                .maxByOrNull { it.lastActiveAt }
+            if (standardTab != null) {
+                selectTab(standardTab.id)
+            } else {
+                openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito = false)
+            }
+        } else {
+            val existingIncognitoStart = current.tabs
+                .filter { it.isIncognito && UrlUtils.isStartPage(it.url) }
+                .maxByOrNull { it.lastActiveAt }
+            if (existingIncognitoStart != null) {
+                selectTab(existingIncognitoStart.id)
+            } else {
+                openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito = true)
+            }
         }
     }
 
@@ -1390,6 +1432,41 @@ class BrowserViewModel(
         pendingLoadUrls[hint.tabId] = hint.url
         _webCommands.tryEmit(WebCommand.LoadUrl(hint.tabId, hint.url))
     }
+
+    fun openMiniBrowser(initialUrl: String? = null, isIncognito: Boolean? = null) =
+        miniBrowserHandler.openSheet(initialUrl, isIncognito)
+
+    fun minimizeMiniBrowser() = miniBrowserHandler.minimizeSheet()
+
+    fun closeMiniBrowser() = miniBrowserHandler.closeAndDestroy()
+
+    fun resetMiniBrowserToStart() = miniBrowserHandler.resetToStartWorkspace()
+
+    fun toggleMiniBrowserHeight() = miniBrowserHandler.toggleExpandedHeight()
+
+    fun setMiniBrowserIncognito(enabled: Boolean) = miniBrowserHandler.setIncognito(enabled)
+
+    fun submitMiniBrowserOmnibox(rawInput: String) = miniBrowserHandler.submitOmnibox(rawInput)
+
+    fun loadUrlInMiniBrowser(url: String) = miniBrowserHandler.loadUrl(url)
+
+    fun reloadOrStopMiniBrowser() = miniBrowserHandler.reloadOrStop()
+
+    fun goBackMiniBrowser() = miniBrowserHandler.goBack()
+
+    fun goForwardMiniBrowser() = miniBrowserHandler.goForward()
+
+    fun loadTabIntoMiniBrowser(tabId: String) = miniBrowserHandler.loadTabIntoMini(tabId)
+
+    fun pullActiveMainTabToMiniBrowser() = miniBrowserHandler.pullActiveMainTabToMini()
+
+    fun swapMainAndMiniBrowser() = miniBrowserHandler.swapWithActiveMainTab()
+
+    fun promoteMiniBrowserToMainTab() = miniBrowserHandler.promoteMiniToMainTab()
+
+    fun consumeMiniPendingLoad(): String? = miniBrowserHandler.consumePendingLoad()
+
+    fun clearMiniPendingLoad(expectedUrl: String) = miniBrowserHandler.clearPendingLoad(expectedUrl)
 
     private fun persistTabById(tabId: String) {
         val tabs = _uiState.value.tabs

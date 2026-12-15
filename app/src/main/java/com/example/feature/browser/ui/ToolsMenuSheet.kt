@@ -1,32 +1,37 @@
 package com.example.feature.browser.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -46,11 +51,9 @@ import com.example.core.ui.components.OrbitModalBottomSheet
 import com.example.core.ui.components.OrbitSheetBentoTile
 import com.example.core.ui.components.OrbitSheetHairlineDivider
 import com.example.core.ui.components.OrbitSheetHeader
-import com.example.core.ui.components.OrbitSheetPagerTabs
 import com.example.core.ui.components.OrbitSheetPanel
 import com.example.core.ui.components.OrbitSheetStatusPill
 import com.example.feature.extensions.model.InstalledExtensionUi
-import kotlinx.coroutines.launch
 
 @Composable
 fun ToolsMenuSheet(
@@ -67,42 +70,23 @@ fun ToolsMenuSheet(
     siteUnblockMode: SiteUnblockMode = SiteUnblockMode.DOH_AND_DPI,
     onToggleSiteUnblock: (Boolean) -> Unit = {},
     activePopupExtensions: List<InstalledExtensionUi> = emptyList(),
-    onOpenExtensionPopup: (String) -> Unit = {}
+    onOpenExtensionPopup: (String) -> Unit = {},
+    hasMinimizedMiniBrowser: Boolean = false,
+    onOpenMiniBrowser: (() -> Unit)? = null
 ) {
     val modules = remember { BrowserToolRegistry.getQuickSheetTools() }
     val extensionsModule = remember(modules) {
         modules.firstOrNull { it.id == "extensions" }
     }
-    val toolPages = remember(modules) {
-        if (modules.size <= 8) {
-            listOf(modules)
-        } else if (modules.size <= 20) {
-            listOf(modules.take(8), modules.drop(8))
-        } else {
-            listOf(modules.take(8)) + modules.drop(8).chunked(12)
-        }
+    val miniModule = remember(modules) {
+        modules.firstOrNull { it.id == BrowserToolRegistry.ACTION_OPEN_MINI_BROWSER }
     }
-    val maxToolRows = remember(toolPages) {
-        (toolPages.maxOfOrNull { (it.size + 3) / 4 } ?: 2).coerceAtLeast(2)
-    }
-    val pagerHeight = remember(maxToolRows) {
-        (maxToolRows * 62 + (maxToolRows - 1) * 8 + 4).dp.coerceAtLeast(136.dp)
-    }
-    val pageTitles = remember(toolPages.size) {
-        toolPages.indices.map { idx ->
-            when (idx) {
-                0 -> "Tools"
-                1 -> "More"
-                else -> "Page ${idx + 1}"
-            }
-        } + "Gestures"
-    }
-    val pagerState = rememberPagerState(pageCount = { pageTitles.size })
-    val coroutineScope = rememberCoroutineScope()
+    var showGesturesGuide by remember { mutableStateOf(false) }
 
     OrbitModalBottomSheet(
         onDismissRequest = onDismiss,
-        scrollable = true
+        scrollable = true,
+        verticalSpacing = 8.dp
     ) {
         OrbitSheetHeader(
             title = "Orbit",
@@ -114,6 +98,25 @@ fun ToolsMenuSheet(
                     OrbitSheetStatusPill(
                         text = "$blockedTrackersCount blocked",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (onOpenMiniBrowser != null || miniModule != null) {
+                    OrbitActionPill(
+                        label = stringResource(
+                            if (hasMinimizedMiniBrowser) R.string.mini_browser_resume_pill
+                            else R.string.mini_browser_quick_pill
+                        ),
+                        leadingIcon = Icons.Outlined.PictureInPictureAlt,
+                        selected = hasMinimizedMiniBrowser,
+                        onClick = {
+                            onDismiss()
+                            if (onOpenMiniBrowser != null) {
+                                onOpenMiniBrowser()
+                            } else if (miniModule != null) {
+                                onModuleClick(miniModule)
+                            }
+                        },
+                        modifier = Modifier.testTag("menu_quick_mini_browser_button")
                     )
                 }
                 if (isPageActive) {
@@ -231,92 +234,67 @@ fun ToolsMenuSheet(
             }
         }
 
-        OrbitSheetPagerTabs(
-            tabs = pageTitles,
-            selectedIndex = pagerState.currentPage,
-            onSelectTab = { index ->
-                coroutineScope.launch { pagerState.animateScrollToPage(index) }
-            },
-            testTagPrefix = "tools_sheet_tab"
-        )
-
-        HorizontalPager(
-            state = pagerState,
-            beyondViewportPageCount = (pageTitles.size - 1).coerceAtLeast(1),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(pagerHeight)
-                .testTag("tools_sheet_pager")
-        ) { pageIndex ->
-            if (pageIndex < toolPages.size) {
-                ToolGridSlide(
-                    modules = toolPages[pageIndex],
-                    isDesktopMode = isDesktopMode,
-                    isPageActive = isPageActive,
-                    blockTrackers = blockTrackers,
-                    onDismiss = onDismiss,
-                    onModuleClick = onModuleClick
-                )
-            } else {
-                GesturesGuideSlide()
-            }
-        }
-    }
-}
-
-@Composable
-private fun ToolGridSlide(
-    modules: List<BrowserFeatureModule>,
-    isDesktopMode: Boolean,
-    isPageActive: Boolean,
-    blockTrackers: Boolean,
-    onDismiss: () -> Unit,
-    onModuleClick: (BrowserFeatureModule) -> Unit
-) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        modules.chunked(4).forEach { rowModules ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+        OrbitSheetPanel(
+            modifier = Modifier.testTag("tools_sheet_unified_grid")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                rowModules.forEach { module ->
-                    val isHighlighted =
-                        (module.id == BrowserToolRegistry.ACTION_TOGGLE_DESKTOP && isDesktopMode) ||
-                            (module.id == "shield" && blockTrackers)
-                    val enabled = !module.isInPageAction ||
-                        module.id == BrowserToolRegistry.ACTION_TOGGLE_INCOGNITO ||
-                        isPageActive
+                modules.chunked(4).forEach { rowModules ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        rowModules.forEach { module ->
+                            val isHighlighted =
+                                (module.id == BrowserToolRegistry.ACTION_TOGGLE_DESKTOP && isDesktopMode) ||
+                                    (module.id == "shield" && blockTrackers) ||
+                                    (module.id == BrowserToolRegistry.ACTION_OPEN_MINI_BROWSER && hasMinimizedMiniBrowser)
+                            val enabled = !module.isInPageAction ||
+                                module.id == BrowserToolRegistry.ACTION_TOGGLE_INCOGNITO ||
+                                module.id == BrowserToolRegistry.ACTION_OPEN_MINI_BROWSER ||
+                                isPageActive
 
-                    OrbitSheetBentoTile(
-                        label = module.title,
-                        icon = module.icon,
-                        enabled = enabled,
-                        selected = isHighlighted,
-                        accentColor = MaterialTheme.colorScheme.onSurface,
-                        onClick = {
-                            if (enabled) {
-                                onDismiss()
-                                onModuleClick(module)
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("sheet_tool_${module.id}")
-                    )
-                }
-                repeat(4 - rowModules.size) {
-                    Spacer(modifier = Modifier.weight(1f))
+                            OrbitSheetBentoTile(
+                                label = module.title,
+                                icon = module.icon,
+                                enabled = enabled,
+                                selected = isHighlighted,
+                                accentColor = MaterialTheme.colorScheme.onSurface,
+                                onClick = {
+                                    if (enabled) {
+                                        onDismiss()
+                                        onModuleClick(module)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sheet_tool_${module.id}")
+                            )
+                        }
+                        repeat(4 - rowModules.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
+
+        GesturesQuickAccordion(
+            expanded = showGesturesGuide,
+            onToggle = { showGesturesGuide = !showGesturesGuide }
+        )
     }
 }
 
 @Composable
-private fun GesturesGuideSlide() {
+private fun GesturesQuickAccordion(
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
     val gestures = remember {
         listOf(
             "Swipe Tab icon L / R" to "Switch tab",
@@ -332,45 +310,76 @@ private fun GesturesGuideSlide() {
     }
 
     OrbitSheetPanel(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("menu_gestures_guide_card")
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 44.dp)
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .testTag("menu_gestures_toggle"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            gestures.forEachIndexed { idx, (gesture, action) ->
-                if (idx > 0) {
-                    OrbitSheetHairlineDivider(insetStart = false)
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 1.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = gesture,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = action,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1
-                    )
+            Icon(
+                imageVector = Icons.Outlined.TouchApp,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = stringResource(R.string.menu_gestures_title),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        AnimatedVisibility(visible = expanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .testTag("menu_gestures_guide_card"),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                OrbitSheetHairlineDivider(insetStart = false)
+                gestures.forEachIndexed { idx, (gesture, action) ->
+                    if (idx > 0) {
+                        OrbitSheetHairlineDivider(insetStart = false)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = gesture,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = action,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

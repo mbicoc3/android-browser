@@ -124,19 +124,20 @@ class BottomSheetAndTabSwipeTest {
         }
 
         composeRule.onNodeWithTag("menu_protection_reload_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_quick_mini_browser_button").assertIsDisplayed()
         composeRule.onNodeWithTag("menu_toggle_track_ad_blocker").assertIsDisplayed().performClick()
         assertTrue(toggledShield)
 
+        composeRule.onNodeWithTag("tools_sheet_unified_grid").assertIsDisplayed()
         composeRule.onNodeWithTag("sheet_tool_bookmarks").assertIsDisplayed().performClick()
         assertEquals("bookmarks", clickedModuleId)
 
-        composeRule.onNodeWithTag("tools_sheet_tab_more").assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("sheet_tool_passwords").assertIsDisplayed()
+        composeRule.onNodeWithTag("sheet_tool_action_open_mini_browser").assertIsDisplayed()
+        composeRule.onNodeWithTag("sheet_tool_passwords").performScrollTo().assertIsDisplayed()
 
-        composeRule.onNodeWithTag("tools_sheet_pager").performTouchInput { swipeLeft() }
+        composeRule.onNodeWithTag("menu_gestures_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("menu_gestures_guide_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_gestures_guide_card").performScrollTo().assertIsDisplayed()
     }
 
     @Test

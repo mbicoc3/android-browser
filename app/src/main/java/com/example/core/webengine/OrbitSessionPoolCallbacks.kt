@@ -42,6 +42,32 @@ internal object OrbitSessionPoolCallbacks {
         onScrollPositionChanged = onScrollPositionChanged
     )
 
+    fun createDetachedMiniSession(
+        context: Context,
+        sessionId: String,
+        isIncognito: Boolean,
+        preferencesProvider: () -> BrowserPreferences,
+        contentBlocker: ContentBlockerEngine,
+        callbacks: EngineSessionCallbacks,
+        passwordCoordinator: BrowserPasswordCoordinator?,
+        contextMenuProvider: () -> ((WebContextMenuTarget) -> Unit)?,
+        chromeHandlersProvider: () -> EngineChromeUiHandlers?,
+        downloadInterceptProvider: () -> ((EngineDownloadRequest) -> Unit)?
+    ): WebEngineSession = GeckoWebEngineSession(
+        context = context,
+        tabId = sessionId,
+        isIncognito = isIncognito,
+        sandboxProfileName = null,
+        initialDesktopMode = false,
+        preferencesProvider = preferencesProvider,
+        contentBlocker = contentBlocker,
+        callbacks = callbacks,
+        passwordCoordinator = passwordCoordinator,
+        contextMenuProvider = contextMenuProvider,
+        chromeHandlersProvider = chromeHandlersProvider,
+        downloadInterceptProvider = downloadInterceptProvider
+    )
+
     fun createPoolAwareCallbacks(
         callbacks: EngineSessionCallbacks,
         previewStore: TabPreviewStore,

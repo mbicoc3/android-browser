@@ -1,8 +1,10 @@
 package com.example.core.webengine
 
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Handler
 import com.example.core.common.UrlUtils
+import com.example.core.datastore.AppThemeMode
 import com.example.core.datastore.BrowserPreferences
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
@@ -132,7 +134,21 @@ internal object GeckoWebSessionDelegateBinder {
                         "Network error (${error.code})"
                     )
                 }
-                val dataUri = GeckoSessionDelegates.buildLoadErrorHtmlDataUri(failedUri, error)
+                val prefs = host.preferencesProvider()
+                val isSystemDark = (host.appContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES
+                val isDarkTheme = when {
+                    prefs.forceDarkWeb -> true
+                    prefs.themeMode == AppThemeMode.DARK -> true
+                    prefs.themeMode == AppThemeMode.LIGHT -> false
+                    else -> isSystemDark
+                }
+                val dataUri = GeckoSessionDelegates.buildLoadErrorHtmlDataUri(
+                    uri = failedUri,
+                    error = error,
+                    isDarkTheme = isDarkTheme,
+                    isIncognito = host.isIncognito
+                )
                 host.errorTargetUrl = failedUri
                 host.errorDataUri = dataUri
                 return GeckoResult.fromValue(dataUri)

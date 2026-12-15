@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +50,7 @@ import com.example.core.common.SearchEngine
 import com.example.core.common.UrlUtils
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSurfaceCard
+import com.example.core.ui.components.iconResId
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.browser.model.DirectImageInfo
 import com.example.feature.browser.model.OmniboxLocalMatch
@@ -204,6 +206,7 @@ fun OmniboxMultiPurposePanel(
                     OrbitSegmentPill(
                         label = engine.displayName,
                         selected = engine == activeSearchEngine,
+                        leadingPainter = painterResource(id = engine.iconResId()),
                         onClick = { callbacks.onSearchWithEngine(trimmedQuery, engine) },
                         modifier = Modifier.testTag("omnibox_engine_${engine.id}")
                     )

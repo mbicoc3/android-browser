@@ -59,6 +59,7 @@ import com.example.core.ui.theme.OrbitSpacing
 import com.example.core.webengine.WebEngineBackend
 import com.example.feature.browser.webview.PoolMemoryStats
 import com.example.feature.passwords.autofill.SystemAutofillHelper
+import com.example.feature.passwords.ui.BrowserAutofillSettingsSection
 import com.example.feature.settings.viewmodel.SettingsViewModel
 
 @Composable
@@ -223,23 +224,22 @@ fun SettingsScreen(
                             onClick = onOpenPasswords,
                             modifier = Modifier.fillMaxWidth().testTag("settings_open_passwords_button")
                         )
-                        if (systemAutofillStatus.isSupported) {
-                            OrbitSecondaryButton(
-                                text = if (systemAutofillStatus.isOrbitEnabled) {
-                                    "${stringResource(R.string.autofill_settings_title)} · ${stringResource(R.string.autofill_status_active)}"
-                                } else {
-                                    stringResource(R.string.autofill_action_enable)
-                                },
-                                icon = Icons.Outlined.Key,
-                                onClick = {
-                                    runCatching { context.startActivity(SystemAutofillHelper.buildRequestSetAutofillIntent(context)) }
-                                        .onFailure { viewModel.reportStatusMessage("System Autofill settings unavailable on this device") }
-                                },
-                                modifier = Modifier.fillMaxWidth().testTag("settings_system_autofill_button")
-                            )
-                        }
                     }
                 }
+            }
+            item {
+                BrowserAutofillSettingsSection(
+                    prefs = prefs,
+                    systemAutofillStatus = systemAutofillStatus,
+                    onSystemAutofillEnabledChange = viewModel::setSystemAutofillEnabled,
+                    onSystemAutofillInPrivateTabsChange = viewModel::setSystemAutofillInPrivateTabs,
+                    onBrowserAutofillModeChange = viewModel::setBrowserAutofillMode,
+                    onOpenSystemAutofillSettings = {
+                        if (!SystemAutofillHelper.openSystemAutofillSettings(context)) {
+                            viewModel.reportStatusMessage("System Autofill settings unavailable on this device")
+                        }
+                    }
+                )
             }
             item {
                 OrbitSectionHeader(title = "Site Unblock · DoH & Private DNS")

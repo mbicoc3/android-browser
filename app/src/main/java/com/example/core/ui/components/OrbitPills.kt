@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +46,8 @@ fun OrbitSegmentPill(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
-    leadingBitmap: Bitmap? = null
+    leadingBitmap: Bitmap? = null,
+    leadingPainter: Painter? = null
 ) {
     val palette = rememberOrbitSurfacePalette()
     val primary = MaterialTheme.colorScheme.primary
@@ -105,6 +107,14 @@ fun OrbitSegmentPill(
                             .clip(RoundedCornerShape(3.dp))
                     )
                     Spacer(modifier = Modifier.width(6.dp))
+                } else if (leadingPainter != null) {
+                    Icon(
+                        painter = leadingPainter,
+                        contentDescription = null,
+                        tint = iconColor,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
                 } else if (leadingIcon != null) {
                     Icon(
                         imageVector = leadingIcon,
@@ -135,13 +145,14 @@ fun OrbitActionPill(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    selected: Boolean = false,
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
     leadingBitmap: Bitmap? = null
 ) {
     OrbitSegmentPill(
         label = label,
-        selected = false,
+        selected = selected,
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,

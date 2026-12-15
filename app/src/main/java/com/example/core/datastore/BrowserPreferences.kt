@@ -184,6 +184,33 @@ enum class SiteUnblockMode(
     }
 }
 
+enum class BrowserAutofillMode(
+    val displayName: String,
+    val shortLabel: String,
+    val subtitle: String
+) {
+    SMART(
+        displayName = "Smart Hybrid",
+        shortLabel = "Smart",
+        subtitle = "Prefer OS Autofill when Orbit Vault has no saved logins for the site"
+    ),
+    SYSTEM_ONLY(
+        displayName = "System Autofill Only",
+        shortLabel = "System",
+        subtitle = "Always let your Android Autofill provider handle logins and saves"
+    ),
+    ORBIT_VAULT_FIRST(
+        displayName = "Orbit Vault First",
+        shortLabel = "Orbit Vault",
+        subtitle = "Show Orbit Vault prompt on every login form before OS Autofill"
+    );
+
+    companion object {
+        fun fromName(value: String?): BrowserAutofillMode =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: SMART
+    }
+}
+
 val DEFAULT_SPEED_DIAL_COLLECTIONS = listOf("Quick Access", "Work & Dev", "Media & Social", "Saved")
 
 data class BrowserPreferences(
@@ -220,5 +247,8 @@ data class BrowserPreferences(
     val keepMobileSitesInBrowser: Boolean = true,
     val shieldUpdateInterval: ShieldUpdateInterval = ShieldUpdateInterval.WEEKLY,
     val shieldSyncWifiOnly: Boolean = true,
-    val shieldUseNativeRust: Boolean = true
+    val shieldUseNativeRust: Boolean = true,
+    val systemAutofillEnabled: Boolean = true,
+    val systemAutofillInPrivateTabs: Boolean = false,
+    val browserAutofillMode: BrowserAutofillMode = BrowserAutofillMode.SMART
 )

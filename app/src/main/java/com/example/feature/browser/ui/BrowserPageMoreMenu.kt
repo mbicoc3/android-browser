@@ -22,8 +22,10 @@ import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FindInPage
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.OfflinePin
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Storage
@@ -68,9 +70,11 @@ data class BrowserPageMenuCallbacks(
     val onSaveOffline: () -> Unit,
     val onOpenSiteData: () -> Unit,
     val onOpenSandboxPicker: () -> Unit = {},
+    val onOpenMiniBrowser: () -> Unit = {},
     val onOpenExtensions: () -> Unit = {},
     val onOpenExtensionAction: (String) -> Unit = {},
-    val onOpenExtensionOptions: (String) -> Unit = {}
+    val onOpenExtensionOptions: (String) -> Unit = {},
+    val onTriggerSystemAutofill: () -> Unit = {}
 )
 
 @Composable
@@ -82,10 +86,12 @@ fun BrowserPageMoreMenu(
     isDesktopMode: Boolean,
     isDirectImage: Boolean = false,
     activeSandboxName: String? = null,
+    miniResumeHost: String? = null,
     lastShareComponent: String,
     lastShareAppLabel: String,
     callbacks: BrowserPageMenuCallbacks,
-    enabledExtensions: List<InstalledExtensionUi> = emptyList()
+    enabledExtensions: List<InstalledExtensionUi> = emptyList(),
+    showSystemAutofillAction: Boolean = false
 ) {
     val context = LocalContext.current
     val isOfflineArchive = UrlUtils.isOfflineArchiveUrl(currentUrl)
@@ -269,6 +275,18 @@ fun BrowserPageMoreMenu(
             modifier = Modifier.testTag("more_menu_save_offline")
         )
 
+        if (!isOfflineArchive && showSystemAutofillAction) {
+            OrbitPopupMenuItem(
+                text = stringResource(R.string.more_menu_system_autofill),
+                icon = Icons.Outlined.Key,
+                onClick = {
+                    onDismiss()
+                    callbacks.onTriggerSystemAutofill()
+                },
+                modifier = Modifier.testTag("more_menu_system_autofill")
+            )
+        }
+
         OrbitPopupMenuDivider()
 
         enabledExtensions.take(6).forEach { ext ->
@@ -328,6 +346,21 @@ fun BrowserPageMoreMenu(
                 callbacks.onOpenExtensions()
             },
             modifier = Modifier.testTag("more_menu_extensions")
+        )
+
+        OrbitPopupMenuItem(
+            text = if (!miniResumeHost.isNullOrBlank()) {
+                stringResource(R.string.more_menu_resume_mini, miniResumeHost)
+            } else {
+                stringResource(R.string.more_menu_mini_browser)
+            },
+            icon = Icons.Outlined.PictureInPictureAlt,
+            active = !miniResumeHost.isNullOrBlank(),
+            onClick = {
+                onDismiss()
+                callbacks.onOpenMiniBrowser()
+            },
+            modifier = Modifier.testTag("more_menu_mini_browser")
         )
 
         OrbitPopupMenuItem(

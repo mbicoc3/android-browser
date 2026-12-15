@@ -34,8 +34,10 @@ import com.example.core.registry.BrowserFeatureModule
 import com.example.core.ui.theme.isOrbitDarkTheme
 import com.example.core.webengine.EngineDownloadRequest
 import com.example.core.webengine.GeckoWebEngineSession
+import com.example.core.webengine.OrbitGeckoContainer
 import com.example.core.webengine.OrbitSessionPool
 import com.example.core.webengine.WebEngineSession
+import com.example.R
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.browser.viewmodel.BrowserViewModel
 import com.example.feature.browser.webview.PullRefreshCallbacks
@@ -121,6 +123,7 @@ fun BrowserScreen(
     var pendingDownload by remember { mutableStateOf<PendingDownloadRequest?>(null) }
     var pullRefreshFraction by remember { mutableFloatStateOf(0f) }
     var isPullRefreshing by remember { mutableStateOf(false) }
+    var activeWebContainer by remember { mutableStateOf<OrbitGeckoContainer?>(null) }
 
     val canAllowHideBars = state.preferences.hideBarsOnScroll &&
         !isStartPage &&
@@ -224,6 +227,23 @@ fun BrowserScreen(
         onOpenTabs = { captureActiveTabPreviewNow(); onOpenTabs() }
     )
 
+    val triggerSystemAutofill: () -> Unit = {
+        val container = activeWebContainer
+        val tab = activeTab
+        if (container != null && tab != null && !isStartPage) {
+            passwordCoordinator.suppressFormFocusTemporarily(tab.id)
+            container.requestSystemAutofillWhenFocused { triggered ->
+                if (!triggered) {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.autofill_trigger_unavailable)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     val pageMenuCallbacks = rememberBrowserPageMenuCallbacks(
         context = context, activeTab = activeTab, isStartPage = isStartPage,
         lastShareComponent = state.preferences.lastShareComponent, sessionPool = sessionPool,
@@ -231,7 +251,9 @@ fun BrowserScreen(
         onSaveOfflinePage = onSaveOfflinePage, onCollectImage = onCollectImage,
         onScrapeImages = { targetUrl -> captureActiveTabPreviewNow(); onScrapeImages(targetUrl) },
         onNavigateToRoute = { route -> captureActiveTabPreviewNow(); onNavigateToRoute(route) },
-        onOpenSandboxPicker = { showSandboxPicker = true }
+        onOpenSandboxPicker = { showSandboxPicker = true },
+        onOpenMiniBrowser = { viewModel.openMiniBrowser() },
+        onTriggerSystemAutofill = triggerSystemAutofill
     ).copy(
         onOpenExtensionAction = onOpenExtensionPopup,
         onOpenExtensionOptions = onOpenExtensionOptions
@@ -254,6 +276,7 @@ fun BrowserScreen(
     }
 
     BrowserWebCommandsEffect(viewModel = viewModel, sessionPool = sessionPool)
+    BrowserMiniCommandsEffect(viewModel = viewModel, sessionPool = sessionPool)
 
     BrowserPreviewSyncEffects(
         activeTab = activeTab,
@@ -364,6 +387,7 @@ fun BrowserScreen(
                 onDownloadRequested = handleDownloadRequest,
                 onDownloadRequestDetailed = handleDetailedDownload,
                 onScrollBarsVisibilityChanged = {},
+                onContainerChanged = { activeWebContainer = it },
                 topChrome = {
                     BrowserWebTopChrome(
                         activeTab = activeTab, state = state, omniboxPanelMaxHeight = omniboxPanelMaxHeight,
@@ -375,6 +399,7 @@ fun BrowserScreen(
                         onToggleQuickPanel = { isQuickPanelOpen = !isQuickPanelOpen },
                         onBeforeTabLeave = captureActiveTabPreviewNow, onOpenTabs = onOpenTabs,
                         onNavigateToRoute = onNavigateToRoute,
+                        onSelectSearchEngine = viewModel::setSearchEngine,
                         onDirectImageDownload = { url, mime -> handleInstantDownload(url, null, mime) }
                     )
                 },
@@ -406,6 +431,8 @@ fun BrowserScreen(
                         onOmniboxFocusChange = viewModel::onOmniboxFocusChanged,
                         onSubmitSearch = { input -> focusManager.clearFocus(); viewModel.submitOmnibox(input) },
                         onCycleSearchEngine = viewModel::cycleSearchEngine,
+                        onToggleIncognito = viewModel::toggleStartIncognito,
+                        onSelectSearchEngine = viewModel::setSearchEngine,
                         onShortcutClick = { url -> viewModel.loadUrlInActiveTab(url) },
                         onAddShortcut = viewModel::addSpeedDialShortcut,
                         onEditShortcut = viewModel::editSpeedDialShortcut,
@@ -450,7 +477,15 @@ fun BrowserScreen(
         localVaultRepository = localVaultRepository, biometricHelper = biometricHelper,
         protonPassIntegration = protonPassIntegration,
         activePopupExtensions = activePopupExtensions,
-        onOpenExtensionPopup = onOpenExtensionPopup
+        onOpenExtensionPopup = onOpenExtensionPopup,
+        tabs = state.tabs,
+        speedDialItems = state.speedDialItems,
+        miniBrowserState = state.miniBrowser,
+        onOpenMiniBrowser = { initialUrl -> viewModel.openMiniBrowser(initialUrl) },
+        onContextMenuRequested = { target -> contextMenuTarget = target },
+        onDownloadRequestDetailed = handleDetailedDownload,
+        onInstallExtensionFromUrl = onInstallExtensionFromUrl,
+        onTriggerSystemAutofill = triggerSystemAutofill
     )
 
     BrowserFullscreenSystemBarsEffect(

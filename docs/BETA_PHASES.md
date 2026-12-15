@@ -1,6 +1,6 @@
 # Orbit Browser — Beta Version Roadmap & Phase Checklists
 
-**Current Active Phase:** `Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support` (`v0.6.3-beta`, Build `25`)
+**Current Active Phase:** `Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support` (`v0.6.6-beta`, Build `28`)
 **Promoted From:** `Alpha 0.1 – 0.4` (see `docs/ALPHA_PHASES.md`) & `Beta 0.5` (`v0.5.3-beta`, Build `21`)
 
 ---
@@ -20,7 +20,7 @@
 
 ---
 
-## Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support (Active — `0.6.3-beta`, Build 25)
+## Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support (Active — `0.6.6-beta`, Build 28)
 - [x] **Full Engine Migration (`minSdk = 26`):** Replaced Android System `WebView` (`android.webkit` / `androidx.webkit`) with Mozilla `GeckoView` (`153.0.20260810162159`), unified via `GeckoRuntimeManager`, `GeckoWebEngineSession`, `GeckoSessionDelegates`, `OrbitSessionPool`, and `OrbitGeckoContainer`
 - [x] **Built-in Companion WebExtension (`orbit_companion`):** Bundled native background/content scripts (`OrbitCompanionBridge`) for Shield `webRequest` ad/tracker blocking, cosmetic & mobile-compat CSS injection, direct-image/favicon probes, password autofill/save prompts, `GeckoSiteDataExecutor`, and chunked `blob:` download staging (`GeckoBlobStagingHelper`)
 - [x] **Firefox / AMO WebExtensions Support (`feature/extensions/`):** Enabled `extensionsWebAPIEnabled = true` (`mozAddonManager` installs from `addons.mozilla.org`), `AddonManagerDelegate`/`DebuggerDelegate`/`ExtensionProcessDelegate` live list & recovery sync, local `.xpi` installation via zero-permission `ActivityResultContracts.OpenDocument` + stale temp cleanup, Extensions Manager UI (`ExtensionsScreen` — enable/disable, private-browsing toggle, options/popup, uninstall), interactive `ExtensionPermissionDialog`, and browser/tools-menu `ExtensionPopupSheet` (`window.close()`, external tab routing, & `imePadding()`)
@@ -29,6 +29,9 @@
 - [x] **Isolated Contexts, DoH, Anti-DPI Proxy & PDF Offline Pages:** Migrated `SandboxProfileEngine` to GeckoView `contextId` isolation, wired DoH settings to GeckoView TRR (`TRR_MODE_FIRST` / `TRR_MODE_OFF`), routed GeckoView HTTP/HTTPS traffic through `OrbitLocalUnblockProxy` (`GeckoProxyConfigurator` + `GeckoPreferenceController`) when `DOH_AND_DPI` is active, and upgraded `OfflinePagesRepository` to `.pdf` snapshots via `GeckoSession.saveAsPdf`
 - [x] **ABI-Split Release Packaging & R8 Verification:** Configured `abi` splits (`arm64-v8a` ~190 MB & `armeabi-v7a` ~153 MB) without `ndk.abiFilters` conflicts, cleaned GeckoView/Moshi/JNI R8 rules in `proguard-rules.pro`, and verified signed `assembleRelease` R8/resource-shrunk APKs in Gradle & GitHub Actions CI/Release artifacts
 - [x] **Visual & Iconography Polish (`0.6.3-beta`):** Migrated all app/UI iconography to outlined Material Symbols (`Icons.Outlined.*` / `Icons.AutoMirrored.Outlined.*` including `WarningAmber`, `StarBorder`/`StarOutline`, `BookmarkBorder`), removed decorative circular/tile backgrounds behind bottom-sheet, menu, and list icons, replaced blue/green icon and text tints with neutral monochrome `onSurface`/`onSurfaceVariant` hierarchy (reserving `error` for destructive/warning states), and softened Light Theme primary ink from harsh black to charcoal slate (`#2D3139`)
+- [x] **Unified Tools Menu & Multitasking Mini-Browser Sheet (`0.6.4-beta`):** Removed category tabs from `ToolsMenuSheet` into a single unified 4-column tool grid with a collapsible Quick Gestures accordion, and added the detached GeckoView `MiniBrowserSheet` (`44%` Split / `72%` Tall resize, live running-tabs strip to switch/new/pull/swap/promote tabs, Private Mini toggle, Start Workspace, and minimize/resume across 3-dot Tools, Top More Menu, & Web Link Context Menu)
+- [x] **Quick Start-Header Incognito Toggle & Active Search Engine Icons (`0.6.5-beta`):** Replaced the Start Page header search-engine pill beside the top user button with a 1-tap `Incognito` / `Private` mode toggle (`toggleStartIncognito`), and added custom offline vector `OrbitSearchEngineIcon` marks + inline 1-tap search engine chooser dropdown inside the Start Page search bar, focused Web Omnibox, and Omnibox quick-search chips
+- [x] **Android System Autofill GeckoView Integration (`0.6.6-beta`):** Built privacy- and crash-hardened `OrbitGeckoView` + `OrbitGeckoAutofillDelegate` (blocking OS `commit()` / virtual DOM leaks in Private tabs, guarding GeckoView `onNodeAdd` null-focus NPE, syncing `importantForAutofill` on web vs Start/Extension views, and exposing `requestSystemAutofillWhenFocused`), added Smart Hybrid / System Only / Orbit Vault First modes in `BrowserPasswordCoordinator` with focus/save suppression, wired Mini Browser & Extension popups, added 1-tap `Use System Autofill` in prompt sheet and `System Autofill` in Page More menu, and added browser autofill controls in Settings
 
 ---
 

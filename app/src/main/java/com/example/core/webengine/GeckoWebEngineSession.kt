@@ -9,6 +9,7 @@ import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
+import com.example.feature.passwords.autofill.SystemAutofillHelper
 import com.example.feature.passwords.domain.DomainMatcher
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
@@ -58,6 +59,7 @@ class GeckoWebEngineSession(
         passwordCoordinator = passwordCoordinator,
         blobStaging = blobStaging,
         urlProvider = { _currentUrl },
+        externalSystemAutofillProvider = { SystemAutofillHelper.isExternalProviderActive(appContext) },
         onDownloadRequested = ::dispatchDownloadRequest
     )
 

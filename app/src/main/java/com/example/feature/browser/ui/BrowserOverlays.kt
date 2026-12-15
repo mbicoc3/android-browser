@@ -14,13 +14,19 @@ import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
 import com.example.core.registry.BrowserFeatureModule
 import com.example.feature.browser.model.BrowserTabModel
+import com.example.feature.browser.model.MiniBrowserUiState
+import com.example.feature.browser.model.SpeedDialShortcut
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.browser.viewmodel.BrowserViewModel
+import com.example.core.webengine.EngineDownloadRequest
+import com.example.core.webengine.OrbitGeckoView
 import com.example.core.webengine.OrbitSessionPool
+import com.example.feature.browser.model.MINI_BROWSER_SESSION_ID
 import com.example.feature.downloads.model.PendingDownloadRequest
 import com.example.feature.downloads.ui.DownloadConfirmSheet
 import com.example.feature.extensions.model.InstalledExtensionUi
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
+import com.example.feature.passwords.autofill.SystemAutofillHelper
 import com.example.feature.passwords.crypto.VaultBiometricKeystoreHelper
 import com.example.feature.passwords.provider.ProtonPassIntegration
 import com.example.feature.passwords.repository.LocalVaultRepository
@@ -86,9 +92,18 @@ internal fun BrowserOverlaysHost(
     biometricHelper: VaultBiometricKeystoreHelper,
     protonPassIntegration: ProtonPassIntegration,
     activePopupExtensions: List<InstalledExtensionUi> = emptyList(),
-    onOpenExtensionPopup: (String) -> Unit = {}
+    onOpenExtensionPopup: (String) -> Unit = {},
+    tabs: List<BrowserTabModel> = emptyList(),
+    speedDialItems: List<SpeedDialShortcut> = emptyList(),
+    miniBrowserState: MiniBrowserUiState = MiniBrowserUiState(),
+    onOpenMiniBrowser: (String?) -> Unit = {},
+    onContextMenuRequested: (WebContextMenuTarget) -> Unit = {},
+    onDownloadRequestDetailed: (EngineDownloadRequest) -> Unit = {},
+    onInstallExtensionFromUrl: (String) -> Unit = {},
+    onTriggerSystemAutofill: () -> Unit = {}
 ) {
     var pendingWallpaperAdjust by remember { mutableStateOf<WallpaperAdjustInput?>(null) }
+    var miniGeckoView by remember { mutableStateOf<OrbitGeckoView?>(null) }
     val autofillPrompt by passwordCoordinator.autofillPrompt.collectAsStateWithLifecycle()
     val pendingSavePrompt by passwordCoordinator.pendingSavePrompt.collectAsStateWithLifecycle()
     val vaultSecuritySettings by localVaultRepository.securitySettings.collectAsStateWithLifecycle()
@@ -108,7 +123,26 @@ internal fun BrowserOverlaysHost(
             siteUnblockMode = preferences.siteUnblockMode,
             onToggleSiteUnblock = viewModel::toggleSiteUnblockQuick,
             activePopupExtensions = activePopupExtensions,
-            onOpenExtensionPopup = onOpenExtensionPopup
+            onOpenExtensionPopup = onOpenExtensionPopup,
+            hasMinimizedMiniBrowser = miniBrowserState.hasActiveSession && !miniBrowserState.isSheetVisible,
+            onOpenMiniBrowser = { onOpenMiniBrowser(null) }
+        )
+    }
+
+    if (miniBrowserState.isSheetVisible) {
+        MiniBrowserSheet(
+            context = context,
+            miniState = miniBrowserState,
+            tabs = tabs,
+            activeTabId = activeTab?.id.orEmpty(),
+            speedDialItems = speedDialItems,
+            preferences = preferences,
+            viewModel = viewModel,
+            sessionPool = sessionPool,
+            onContextMenuRequested = onContextMenuRequested,
+            onDownloadRequestDetailed = onDownloadRequestDetailed,
+            onInstallExtensionFromUrl = onInstallExtensionFromUrl,
+            onGeckoViewChanged = { miniGeckoView = it }
         )
     }
 
@@ -120,6 +154,7 @@ internal fun BrowserOverlaysHost(
                 val inheritedGroupId = if (activeTab?.isIncognito == isIncognito) activeTab.groupId else null
                 viewModel.openUrlInNewTab(url, isIncognito, groupId = inheritedGroupId)
             },
+            onOpenInMiniBrowser = { url -> onOpenMiniBrowser(url) },
             onSelectText = {
                 val clip = target.linkText?.takeIf { it.isNotBlank() }
                     ?: target.imageAlt?.takeIf { it.isNotBlank() }
@@ -271,12 +306,24 @@ internal fun BrowserOverlaysHost(
 
     autofillPrompt?.let { prompt ->
         val protonStatus = remember(prompt.pageUrl) { protonPassIntegration.getStatus() }
+        val systemAutofillStatus = remember(prompt.tabId, preferences.systemAutofillEnabled) {
+            SystemAutofillHelper.getStatus(context)
+        }
+        val allowSystemTrigger = preferences.systemAutofillEnabled &&
+            systemAutofillStatus.isExternalProviderActive &&
+            (!prompt.isIncognito || preferences.systemAutofillInPrivateTabs)
         val activeSandbox = remember(activeTab?.sandboxId, sandboxes) {
             activeTab?.sandboxId?.let { id -> sandboxes.firstOrNull { it.id == id } }
         }
         BrowserAutofillPromptSheet(
             request = prompt,
-            sessionProvider = { sessionPool.getSessionIfPresent(prompt.tabId) },
+            sessionProvider = {
+                if (prompt.tabId == MINI_BROWSER_SESSION_ID) {
+                    sessionPool.getMiniSessionIfPresent()
+                } else {
+                    sessionPool.getSessionIfPresent(prompt.tabId)
+                }
+            },
             coordinator = passwordCoordinator,
             localVaultRepository = localVaultRepository,
             biometricHelper = biometricHelper,
@@ -286,6 +333,24 @@ internal fun BrowserOverlaysHost(
             activeSandbox = activeSandbox,
             onCredentialSelectedInSandbox = { sandboxId, credId ->
                 viewModel.bindSandboxPreferredCredential(sandboxId, credId)
+            },
+            showSystemAutofillAction = allowSystemTrigger,
+            onUseSystemAutofill = {
+                passwordCoordinator.suppressFormFocusTemporarily(prompt.tabId)
+                passwordCoordinator.dismissAutofillPrompt()
+                if (prompt.tabId == MINI_BROWSER_SESSION_ID) {
+                    miniGeckoView?.requestSystemAutofillWhenFocused { triggered ->
+                        if (!triggered) {
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar(
+                                    context.getString(R.string.autofill_trigger_unavailable)
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    onTriggerSystemAutofill()
+                }
             }
         )
     }

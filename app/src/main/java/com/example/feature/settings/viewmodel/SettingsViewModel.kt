@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import android.net.Uri
+import com.example.core.datastore.BrowserAutofillMode
 import com.example.core.datastore.RamSaverLevel
 import com.example.core.datastore.SiteUnblockMode
 import com.example.core.datastore.StartBackgroundMode
@@ -206,6 +207,18 @@ class SettingsViewModel(
 
     fun setHideBarsOnScroll(enabled: Boolean) {
         viewModelScope.launch { preferencesDataStore.setHideBarsOnScroll(enabled) }
+    }
+
+    fun setSystemAutofillEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesDataStore.setSystemAutofillEnabled(enabled) }
+    }
+
+    fun setSystemAutofillInPrivateTabs(enabled: Boolean) {
+        viewModelScope.launch { preferencesDataStore.setSystemAutofillInPrivateTabs(enabled) }
+    }
+
+    fun setBrowserAutofillMode(mode: BrowserAutofillMode) {
+        viewModelScope.launch { preferencesDataStore.setBrowserAutofillMode(mode) }
     }
 
     fun setRamSaverEnabled(enabled: Boolean) {

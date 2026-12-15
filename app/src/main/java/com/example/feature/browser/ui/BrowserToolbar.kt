@@ -32,7 +32,6 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -74,6 +73,8 @@ import com.example.core.common.SearchEngine
 import com.example.core.common.UrlUtils
 import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitControlTokens
+import com.example.core.ui.components.OrbitSearchEngineIcon
+import com.example.core.ui.components.OrbitSearchEngineMenu
 import com.example.core.ui.components.OrbitSearchPillSurface
 import com.example.core.ui.components.rememberOrbitSurfacePalette
 import com.example.core.ui.components.rememberSynchronizedTextFieldState
@@ -112,8 +113,11 @@ fun BrowserOmniboxBar(
     multiPurposeCallbacks: OmniboxMultiPurposeCallbacks,
     pageMenuCallbacks: BrowserPageMenuCallbacks,
     enabledExtensions: List<InstalledExtensionUi> = emptyList(),
+    miniResumeHost: String? = null,
     applyStatusBarPadding: Boolean = true,
     showProgressBar: Boolean = true,
+    showSystemAutofillAction: Boolean = false,
+    onSelectSearchEngine: ((SearchEngine) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val currentUrl = activeTab?.url.orEmpty()
@@ -135,6 +139,7 @@ fun BrowserOmniboxBar(
     val currentOnOpenTabs by rememberUpdatedState(onOpenTabs)
     val currentOnSwitchTab by rememberUpdatedState(onSwitchTab)
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showEngineMenu by remember { mutableStateOf(false) }
     val pillScope = rememberCoroutineScope()
     val pillOffsetX = remember { Animatable(0f) }
 
@@ -198,40 +203,65 @@ fun BrowserOmniboxBar(
                             selectAllOnFocusGain = true,
                             syncKey = activeTab?.id
                         )
-                        val inspectAction = if (!isStartPage) onInspectSiteData else null
-                        Box(
-                            modifier = Modifier
-                                .size(width = 34.dp, height = 40.dp)
-                                .clip(CircleShape)
-                                .then(
-                                    if (inspectAction != null) {
-                                        Modifier
-                                            .clickable(onClick = inspectAction)
-                                            .testTag("omnibox_site_data_button")
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = when {
-                                    isIncognito -> Icons.Outlined.Security
-                                    isStartPage -> Icons.Outlined.Search
-                                    isSecure -> Icons.Outlined.Lock
-                                    else -> Icons.Outlined.Public
-                                },
-                                contentDescription = if (inspectAction != null) {
-                                    stringResource(R.string.site_data_inspect_icon_desc)
+                        val showSearchEngineIcon = isOmniboxFocused || isStartPage
+                        val inspectAction = if (!isStartPage && !isOmniboxFocused) onInspectSiteData else null
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 34.dp, height = 40.dp)
+                                    .clip(CircleShape)
+                                    .then(
+                                        when {
+                                            showSearchEngineIcon && onSelectSearchEngine != null -> Modifier
+                                                .clickable { showEngineMenu = true }
+                                                .testTag("omnibox_search_engine_button")
+                                            inspectAction != null -> Modifier
+                                                .clickable(onClick = inspectAction)
+                                                .testTag("omnibox_site_data_button")
+                                            else -> Modifier
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (showSearchEngineIcon) {
+                                    OrbitSearchEngineIcon(
+                                        searchEngine = activeSearchEngine,
+                                        tint = if (isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        contentDescription = stringResource(
+                                            R.string.search_engine_selector_desc,
+                                            activeSearchEngine.displayName
+                                        ),
+                                        modifier = Modifier
+                                            .size(17.dp)
+                                            .testTag("omnibox_search_engine_icon")
+                                    )
                                 } else {
-                                    null
-                                },
-                                tint = when {
-                                    isIncognito -> OrbitIncognitoPurple
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(16.dp)
-                            )
+                                    Icon(
+                                        imageVector = when {
+                                            isIncognito -> Icons.Outlined.Security
+                                            isSecure -> Icons.Outlined.Lock
+                                            else -> Icons.Outlined.Public
+                                        },
+                                        contentDescription = if (inspectAction != null) {
+                                            stringResource(R.string.site_data_inspect_icon_desc)
+                                        } else {
+                                            null
+                                        },
+                                        tint = if (isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            if (showSearchEngineIcon && onSelectSearchEngine != null) {
+                                OrbitSearchEngineMenu(
+                                    expanded = showEngineMenu,
+                                    activeEngine = activeSearchEngine,
+                                    onDismissRequest = { showEngineMenu = false },
+                                    onSelectEngine = onSelectSearchEngine,
+                                    menuTestTag = "omnibox_search_engine_menu",
+                                    optionTagPrefix = "omnibox_search_engine_option_"
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.width(4.dp))
 
@@ -442,10 +472,12 @@ fun BrowserOmniboxBar(
                             isDesktopMode = activeTab?.isDesktopMode == true,
                             isDirectImage = directImage != null,
                             activeSandboxName = activeTab?.sandboxName,
+                            miniResumeHost = miniResumeHost,
                             lastShareComponent = lastShareComponent,
                             lastShareAppLabel = lastShareAppLabel,
                             callbacks = pageMenuCallbacks,
-                            enabledExtensions = enabledExtensions
+                            enabledExtensions = enabledExtensions,
+                            showSystemAutofillAction = showSystemAutofillAction
                         )
                     }
                 }

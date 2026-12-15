@@ -32,6 +32,7 @@ internal fun BrowserWebTopChrome(
     onBeforeTabLeave: () -> Unit,
     onOpenTabs: () -> Unit,
     onNavigateToRoute: (String) -> Unit,
+    onSelectSearchEngine: ((com.example.core.common.SearchEngine) -> Unit)? = null,
     onDirectImageDownload: (url: String, mimeType: String?) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -92,8 +93,14 @@ internal fun BrowserWebTopChrome(
             multiPurposeCallbacks = multiPurposeCallbacks,
             pageMenuCallbacks = pageMenuCallbacks,
             enabledExtensions = enabledExtensions,
+            miniResumeHost = state.miniBrowser.takeIf { it.hasActiveSession && !it.isSheetVisible }
+                ?.url
+                ?.let { UrlUtils.extractHost(it).ifBlank { "Mini" } },
             applyStatusBarPadding = false,
-            showProgressBar = false
+            showProgressBar = false,
+            showSystemAutofillAction = state.preferences.systemAutofillEnabled &&
+                (!activeTab.isIncognito || state.preferences.systemAutofillInPrivateTabs),
+            onSelectSearchEngine = onSelectSearchEngine
         )
         AnimatedVisibility(visible = state.findInPageVisible) {
             FindInPageBar(

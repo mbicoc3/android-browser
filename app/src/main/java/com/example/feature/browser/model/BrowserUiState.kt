@@ -129,6 +129,7 @@ data class BrowserUiState(
     val findMatchIndex: Int = 0,
     val findTotalMatches: Int = 0,
     val blockedSiteHint: BlockedSiteHint? = null,
+    val miniBrowser: MiniBrowserUiState = MiniBrowserUiState(),
     val preferences: BrowserPreferences = BrowserPreferences(),
     val statusBanner: String? = null
 ) {

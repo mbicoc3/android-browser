@@ -107,6 +107,8 @@ fun StartPageContent(
     onOmniboxFocusChange: (Boolean) -> Unit,
     onSubmitSearch: (String) -> Unit,
     onCycleSearchEngine: () -> Unit,
+    onToggleIncognito: () -> Unit = {},
+    onSelectSearchEngine: ((SearchEngine) -> Unit)? = null,
     onShortcutClick: (String) -> Unit,
     onAddShortcut: (title: String, url: String, collectionIndex: Int) -> Unit,
     onEditShortcut: (id: Long, title: String, url: String, collectionIndex: Int) -> Unit,
@@ -223,10 +225,8 @@ fun StartPageContent(
                 isIncognito = isIncognito,
                 isDarkTheme = isDarkTheme,
                 isLightSolidSurface = isLightSolidSurface,
-                searchEngine = searchEngine,
-                blockTrackers = blockTrackers,
                 onAvatarClick = { onNavigateToRoute(BrowserRoutes.PRIVACY_VAULT) },
-                onStatusPillClick = onCycleSearchEngine,
+                onToggleIncognito = onToggleIncognito,
                 onCustomizeClick = { onNavigateToRoute(BrowserRoutes.CUSTOMIZE_HOME) }
             )
 
@@ -256,6 +256,7 @@ fun StartPageContent(
                         onFocusChange = onOmniboxFocusChange,
                         onSubmit = onSubmitSearch,
                         onEngineIconClick = onCycleSearchEngine,
+                        onSelectSearchEngine = onSelectSearchEngine,
                         onPasteAndGo = {
                             val clip = OrbitClipboardHelper.readClipboardText(context, clipboardManager)
                             if (clip.isNotBlank()) {

@@ -16,14 +16,12 @@ import org.mozilla.geckoview.GeckoView
 import kotlin.math.abs
 
 /**
- * Container hosting a [GeckoView] and coordinating:
- * 1) Pull-down-to-refresh at `scrollY == 0` with clean child touch handoff on reversal
- * 2) Smooth finger-scrubbed and fling-aware chrome bar transitions
- * 3) Compositor-driven dynamic toolbar insets without resizing the underlying surface
+ * Container hosting an [OrbitGeckoView] and coordinating pull-to-refresh,
+ * scroll-linked chrome transitions, dynamic toolbar insets, and system autofill policies.
  */
 class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
 
-    val geckoView: GeckoView = GeckoView(context).apply {
+    val geckoView: OrbitGeckoView = OrbitGeckoView(context).apply {
         layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     }
 
@@ -140,12 +138,18 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
         boundWrapper?.detachGeckoView(geckoView)
         boundWrapper = null
         runCatching { geckoView.releaseSession() }
-        chromeScrollCoordinator = null
-        pullRefreshCallbacks = null
-        onScrollBarsVisibilityChanged = null
-        appliedMaxToolbarHeightPx = Int.MIN_VALUE
-        appliedVerticalClippingPx = Int.MIN_VALUE
+        geckoView.onSystemAutofillApplied = null
+        chromeScrollCoordinator = null; pullRefreshCallbacks = null; onScrollBarsVisibilityChanged = null
+        appliedMaxToolbarHeightPx = Int.MIN_VALUE; appliedVerticalClippingPx = Int.MIN_VALUE
     }
+
+    fun syncAutofillPolicy(enabled: Boolean, isIncognito: Boolean, allowInPrivate: Boolean, url: String?) =
+        geckoView.syncAutofillPolicy(enabled, isIncognito, allowInPrivate, url)
+
+    fun setOnSystemAutofillApplied(listener: (() -> Unit)?) { geckoView.onSystemAutofillApplied = listener }
+
+    fun requestSystemAutofillWhenFocused(onResult: ((Boolean) -> Unit)? = null) =
+        geckoView.requestSystemAutofillWhenFocused(onResult = onResult)
 
     fun updateDynamicToolbarInsets(maxToolbarHeightPx: Int, verticalClippingPx: Int) {
         requestedMaxToolbarHeightPx = maxToolbarHeightPx.coerceAtLeast(0)

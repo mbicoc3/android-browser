@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -52,6 +53,9 @@ fun OrbitModalBottomSheet(
     modifier: Modifier = Modifier,
     skipPartiallyExpanded: Boolean = true,
     scrollable: Boolean = true,
+    horizontalPadding: Dp = 16.dp,
+    bottomPadding: Dp = 16.dp,
+    verticalSpacing: Dp = 10.dp,
     content: @Composable ColumnScope.(OrbitSheetPalette) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded)
@@ -95,9 +99,9 @@ fun OrbitModalBottomSheet(
                 .fillMaxWidth()
                 .then(scrollModifier)
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(top = 2.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = horizontalPadding)
+                .padding(top = 2.dp, bottom = bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(verticalSpacing)
         ) {
             content(palette)
         }

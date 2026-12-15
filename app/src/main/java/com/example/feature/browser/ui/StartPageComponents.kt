@@ -27,11 +27,9 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPasteGo
-import androidx.compose.material.icons.outlined.NightsStay
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,7 +48,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
@@ -59,6 +56,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -73,6 +74,8 @@ import com.example.R
 import com.example.core.common.SearchEngine
 import com.example.core.network.FaviconHtmlParser
 import com.example.core.ui.components.OrbitControlTokens
+import com.example.core.ui.components.OrbitSearchEngineIcon
+import com.example.core.ui.components.OrbitSearchEngineMenu
 import com.example.core.ui.components.OrbitSearchPillSurface
 import com.example.core.ui.components.rememberSynchronizedTextFieldState
 import com.example.core.ui.theme.OrbitDarkOnSurface
@@ -95,10 +98,8 @@ internal fun StartPageHeaderRow(
     isIncognito: Boolean,
     isDarkTheme: Boolean,
     isLightSolidSurface: Boolean,
-    searchEngine: SearchEngine,
-    blockTrackers: Boolean,
     onAvatarClick: () -> Unit,
-    onStatusPillClick: () -> Unit,
+    onToggleIncognito: () -> Unit,
     onCustomizeClick: () -> Unit
 ) {
     val pillForeground = if (isDarkTheme || isIncognito) OrbitDarkOnSurface else OrbitLightOnSurface
@@ -109,10 +110,11 @@ internal fun StartPageHeaderRow(
         else -> OrbitLightSurfaceVariant
     }
     val pillBorder = when {
-        isIncognito -> OrbitIncognitoPurple.copy(alpha = 0.55f)
+        isIncognito -> OrbitIncognitoPurple.copy(alpha = 0.68f)
         isDarkTheme -> OrbitDarkOutline
         else -> OrbitLightOutline
     }
+    val toggleDesc = stringResource(R.string.start_toggle_incognito_desc)
 
     Row(
         modifier = Modifier
@@ -145,31 +147,36 @@ internal fun StartPageHeaderRow(
             }
 
             Surface(
-                onClick = onStatusPillClick,
+                onClick = onToggleIncognito,
                 shape = RoundedCornerShape(20.dp),
-                color = pillBg,
-                border = BorderStroke(1.dp, pillBorder),
-                modifier = Modifier.testTag("start_status_pill")
+                color = if (isIncognito) OrbitIncognitoPurple.copy(alpha = 0.18f) else pillBg,
+                border = BorderStroke(if (isIncognito) 1.3.dp else 1.dp, pillBorder),
+                modifier = Modifier
+                    .semantics {
+                        contentDescription = toggleDesc
+                        role = Role.Switch
+                    }
+                    .testTag("start_status_pill")
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = when {
-                            isIncognito -> Icons.Outlined.NightsStay
-                            blockTrackers -> Icons.Outlined.Shield
-                            else -> Icons.Outlined.Public
-                        },
+                        imageVector = Icons.Outlined.Security,
                         contentDescription = null,
-                        tint = if (isIncognito) OrbitIncognitoPurple else pillForeground,
+                        tint = if (isIncognito) OrbitIncognitoPurple else pillForeground.copy(alpha = 0.78f),
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isIncognito) "Private" else searchEngine.displayName,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = pillForeground
+                        text = stringResource(
+                            if (isIncognito) R.string.start_incognito_on else R.string.start_incognito_off
+                        ),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (isIncognito) FontWeight.SemiBold else FontWeight.Medium
+                        ),
+                        color = if (isIncognito) OrbitDarkOnSurface else pillForeground
                     )
                 }
             }
@@ -201,6 +208,7 @@ internal fun FloatingStartSearchPill(
     onFocusChange: (Boolean) -> Unit,
     onSubmit: (String) -> Unit,
     onEngineIconClick: () -> Unit,
+    onSelectSearchEngine: ((SearchEngine) -> Unit)? = null,
     onPasteAndGo: () -> Unit
 ) {
     val useDarkPill = isDarkTheme || isIncognito
@@ -221,6 +229,7 @@ internal fun FloatingStartSearchPill(
         isDarkTheme -> OrbitDarkOnSurface
         else -> OrbitLightOnSurface
     }
+    var showEngineMenu by remember { mutableStateOf(false) }
 
     val textSync = rememberSynchronizedTextFieldState(
         externalText = query,
@@ -246,35 +255,51 @@ internal fun FloatingStartSearchPill(
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
-                onClick = onEngineIconClick,
-                modifier = Modifier.size(40.dp)
-            ) {
-                Box(
+            Box {
+                val engineDesc = stringResource(R.string.search_engine_selector_desc, searchEngine.displayName)
+                Row(
                     modifier = Modifier
-                        .size(28.dp)
+                        .height(40.dp)
                         .clip(CircleShape)
-                        .background(
-                            if (isIncognito) {
-                                Brush.linearGradient(
-                                    colors = listOf(OrbitIncognitoPurple, OrbitIncognitoPurple.copy(alpha = 0.72f))
-                                )
+                        .clickable {
+                            if (onSelectSearchEngine != null) {
+                                showEngineMenu = true
                             } else {
-                                SolidColor(if (useDarkPill) OrbitDarkOutline else OrbitLightOutline)
+                                onEngineIconClick()
                             }
-                        ),
-                    contentAlignment = Alignment.Center
+                        }
+                        .padding(horizontal = 8.dp)
+                        .testTag("start_search_engine_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    OrbitSearchEngineIcon(
+                        searchEngine = searchEngine,
+                        tint = if (isIncognito) OrbitIncognitoPurple else textColor,
+                        contentDescription = engineDesc,
+                        modifier = Modifier.size(19.dp)
+                    )
                     Icon(
-                        imageVector = if (isIncognito) Icons.Outlined.Security else Icons.Outlined.Public,
-                        contentDescription = searchEngine.displayName,
-                        tint = if (isIncognito) Color.White else textColor,
-                        modifier = Modifier.size(16.dp)
+                        imageVector = Icons.Outlined.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = hintColor.copy(alpha = 0.8f),
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+
+                if (onSelectSearchEngine != null) {
+                    OrbitSearchEngineMenu(
+                        expanded = showEngineMenu,
+                        activeEngine = searchEngine,
+                        onDismissRequest = { showEngineMenu = false },
+                        onSelectEngine = onSelectSearchEngine,
+                        menuTestTag = "start_search_engine_menu",
+                        optionTagPrefix = "start_search_engine_option_"
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(2.dp))
 
             Box(
                 modifier = Modifier.weight(1f),

@@ -152,7 +152,10 @@ class MainActivity : FragmentActivity() {
                 uiState.preferences.siteUnblockMode,
                 uiState.preferences.javaScriptEnabled,
                 uiState.preferences.forceDarkWeb,
-                uiState.preferences.cosmeticFilteringEnabled
+                uiState.preferences.cosmeticFilteringEnabled,
+                uiState.preferences.systemAutofillEnabled,
+                uiState.preferences.systemAutofillInPrivateTabs,
+                uiState.preferences.browserAutofillMode
             ) {
                 sessionPool.applyGlobalPreferences(uiState.preferences)
             }

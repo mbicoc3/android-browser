@@ -42,12 +42,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitModalBottomSheet
 import com.example.core.ui.components.OrbitSheetActionRow
@@ -83,7 +85,9 @@ fun BrowserAutofillPromptSheet(
     protonStatus: ProtonPassStatus,
     biometricEnabled: Boolean,
     activeSandbox: SandboxModel? = null,
-    onCredentialSelectedInSandbox: ((sandboxId: String, credentialId: String) -> Unit)? = null
+    onCredentialSelectedInSandbox: ((sandboxId: String, credentialId: String) -> Unit)? = null,
+    showSystemAutofillAction: Boolean = false,
+    onUseSystemAutofill: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findFragmentActivity() }
@@ -362,6 +366,17 @@ fun BrowserAutofillPromptSheet(
                     }
                 }
             }
+        }
+
+        if (showSystemAutofillAction && onUseSystemAutofill != null) {
+            OrbitSheetSecondaryButton(
+                text = stringResource(R.string.autofill_use_system_provider),
+                icon = Icons.Outlined.Key,
+                onClick = onUseSystemAutofill,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("autofill_use_system_autofill")
+            )
         }
 
         if (protonStatus.isInstalled) {

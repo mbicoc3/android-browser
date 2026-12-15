@@ -36,10 +36,10 @@ import com.example.R
 import com.example.core.ui.components.OrbitModalBottomSheet
 import com.example.core.ui.components.OrbitSheetHeader
 import com.example.core.webengine.EngineChromeUiHandlers
+import com.example.core.webengine.OrbitGeckoView
 import com.example.feature.browser.ui.BrowserJsDialogHost
 import com.example.feature.browser.ui.rememberBrowserWebChromeState
 import com.example.feature.extensions.model.ExtensionPopupState
-import org.mozilla.geckoview.GeckoView
 
 @SuppressLint("ClickableViewAccessibility")
 @Composable
@@ -80,8 +80,9 @@ fun ExtensionPopupSheet(
                 .height(resolvedHeight)
                 .testTag("extension_popup_geckoview"),
             factory = { context ->
-                GeckoView(context).apply {
+                OrbitGeckoView(context).apply {
                     coverUntilFirstPaint(surfaceColorArgb)
+                    syncAutofillPolicy(enabled = false, isIncognito = false, allowInPrivate = false, url = null)
                     setOnTouchListener { view, event ->
                         when (event.actionMasked) {
                             MotionEvent.ACTION_DOWN,
@@ -109,6 +110,7 @@ fun ExtensionPopupSheet(
                         geckoView.setSession(popupState.session)
                     }
                 }
+                geckoView.syncAutofillPolicy(enabled = false, isIncognito = false, allowInPrivate = false, url = null)
             },
             onRelease = { geckoView ->
                 runCatching { geckoView.releaseSession() }

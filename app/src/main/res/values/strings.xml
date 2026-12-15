@@ -451,4 +451,41 @@
     <string name="more_menu_installed_extensions">Add-ons</string>
     <string name="settings_manage_extensions">Manage Extensions (AMO &amp; .xpi)</string>
     <string name="extensions_prompt_allow">Add Extension</string>
+
+    <!-- Multitask Mini Browser Sheet & Unified Tools Sheet -->
+    <string name="menu_gestures_title">Quick Touch Gestures</string>
+    <string name="mini_browser_title">Mini Browser</string>
+    <string name="mini_browser_quick_pill">Mini</string>
+    <string name="mini_browser_resume_pill">Resume Mini</string>
+    <string name="mini_browser_omnibox_placeholder">Search or enter URL in Mini Sheet</string>
+    <string name="mini_browser_expand_tall">Expand sheet</string>
+    <string name="mini_browser_shrink_split">Split view height</string>
+    <string name="mini_browser_minimize">Minimize sheet</string>
+    <string name="mini_browser_close_end">End mini session</string>
+    <string name="mini_browser_promote_tab">Open in Full Tab</string>
+    <string name="mini_browser_swap_tabs">Swap with Main Tab</string>
+    <string name="mini_browser_pull_main">Load Main Tab</string>
+    <string name="mini_browser_running_tabs">Running Tabs</string>
+    <string name="mini_browser_new_main_tab">New Main Tab</string>
+    <string name="mini_browser_start_subtitle">Browse a second website while keeping all running tabs in reach</string>
+    <string name="mini_browser_private_mode">Private Mini</string>
+    <string name="mini_browser_open_current">Load Current Page</string>
+    <string name="mini_browser_speed_dial">Quick Launch</string>
+    <string name="more_menu_mini_browser">Open Mini Browser</string>
+    <string name="more_menu_resume_mini">Resume Mini: %1$s</string>
+    <string name="ctx_open_mini_browser">Open in Mini Sheet</string>
+    <string name="start_incognito_off">Incognito</string>
+    <string name="start_incognito_on">Private</string>
+    <string name="start_toggle_incognito_desc">Toggle incognito mode</string>
+    <string name="search_engine_selector_desc">Search engine: %1$s</string>
+    <string name="more_menu_system_autofill">System Autofill</string>
+    <string name="autofill_use_system_provider">Use System Autofill</string>
+    <string name="autofill_trigger_unavailable">Focus a login field and enable Android Autofill to fill</string>
+    <string name="autofill_browser_enabled_title">System Autofill in Browser</string>
+    <string name="autofill_browser_enabled_subtitle">Allow Android autofill services like Google, Bitwarden, or Proton Pass inside web pages</string>
+    <string name="autofill_private_tabs_title">Autofill in Private Tabs</string>
+    <string name="autofill_private_tabs_subtitle">Block OS autofill and save prompts during Incognito sessions when off</string>
+    <string name="autofill_priority_title">Browser Autofill Priority</string>
+    <string name="autofill_provider_active">Active OS service: %1$s</string>
+    <string name="autofill_provider_none">No Android Autofill service selected</string>
 </resources>

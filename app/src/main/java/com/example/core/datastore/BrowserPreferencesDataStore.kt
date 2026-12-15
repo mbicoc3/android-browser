@@ -63,7 +63,10 @@ class BrowserPreferencesDataStore(context: Context) {
             keepMobileSitesInBrowser = prefs[KEY_KEEP_MOBILE_SITES_IN_BROWSER] ?: true,
             shieldUpdateInterval = ShieldUpdateInterval.fromName(prefs[KEY_SHIELD_UPDATE_INTERVAL]),
             shieldSyncWifiOnly = prefs[KEY_SHIELD_SYNC_WIFI_ONLY] ?: true,
-            shieldUseNativeRust = prefs[KEY_SHIELD_USE_NATIVE_RUST] ?: true
+            shieldUseNativeRust = prefs[KEY_SHIELD_USE_NATIVE_RUST] ?: true,
+            systemAutofillEnabled = prefs[KEY_SYSTEM_AUTOFILL_ENABLED] ?: true,
+            systemAutofillInPrivateTabs = prefs[KEY_SYSTEM_AUTOFILL_IN_PRIVATE_TABS] ?: false,
+            browserAutofillMode = BrowserAutofillMode.fromName(prefs[KEY_BROWSER_AUTOFILL_MODE])
         )
     }
 
@@ -267,6 +270,18 @@ class BrowserPreferencesDataStore(context: Context) {
         dataStore.edit { it[KEY_SHIELD_USE_NATIVE_RUST] = enabled }
     }
 
+    suspend fun setSystemAutofillEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_SYSTEM_AUTOFILL_ENABLED] = enabled }
+    }
+
+    suspend fun setSystemAutofillInPrivateTabs(enabled: Boolean) {
+        dataStore.edit { it[KEY_SYSTEM_AUTOFILL_IN_PRIVATE_TABS] = enabled }
+    }
+
+    suspend fun setBrowserAutofillMode(mode: BrowserAutofillMode) {
+        dataStore.edit { it[KEY_BROWSER_AUTOFILL_MODE] = mode.name }
+    }
+
     private fun parseCollectionNames(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return DEFAULT_SPEED_DIAL_COLLECTIONS
         val parts = raw.split("|")
@@ -321,6 +336,9 @@ class BrowserPreferencesDataStore(context: Context) {
         private val KEY_SHIELD_UPDATE_INTERVAL = stringPreferencesKey("shield_update_interval")
         private val KEY_SHIELD_SYNC_WIFI_ONLY = booleanPreferencesKey("shield_sync_wifi_only")
         private val KEY_SHIELD_USE_NATIVE_RUST = booleanPreferencesKey("shield_use_native_rust")
+        private val KEY_SYSTEM_AUTOFILL_ENABLED = booleanPreferencesKey("system_autofill_enabled")
+        private val KEY_SYSTEM_AUTOFILL_IN_PRIVATE_TABS = booleanPreferencesKey("system_autofill_in_private_tabs")
+        private val KEY_BROWSER_AUTOFILL_MODE = stringPreferencesKey("browser_autofill_mode")
 
         internal fun parseRecentWallpapers(raw: String?): List<String> {
             if (raw.isNullOrBlank()) return emptyList()

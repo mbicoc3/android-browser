@@ -9,7 +9,10 @@ import android.view.autofill.AutofillManager
 
 data class SystemAutofillStatus(
     val isSupported: Boolean,
-    val isOrbitEnabled: Boolean
+    val isOrbitEnabled: Boolean,
+    val isSystemAutofillEnabled: Boolean = false,
+    val isExternalProviderActive: Boolean = false,
+    val servicePackageName: String? = null
 )
 
 /**
@@ -23,8 +26,34 @@ object SystemAutofillHelper {
         }
         val afm = runCatching { context.getSystemService(AutofillManager::class.java) }.getOrNull()
         val supported = runCatching { afm?.isAutofillSupported == true }.getOrDefault(false)
-        val enabled = runCatching { afm?.hasEnabledAutofillServices() == true }.getOrDefault(false)
-        return SystemAutofillStatus(isSupported = supported, isOrbitEnabled = enabled)
+        val orbitEnabled = runCatching { afm?.hasEnabledAutofillServices() == true }.getOrDefault(false)
+        val systemEnabled = runCatching { afm?.isEnabled == true }.getOrDefault(false)
+        val servicePkg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { afm?.autofillServiceComponentName?.packageName }.getOrNull()
+        } else {
+            null
+        }
+        val externalActive = supported && systemEnabled && !orbitEnabled
+        return SystemAutofillStatus(
+            isSupported = supported,
+            isOrbitEnabled = orbitEnabled,
+            isSystemAutofillEnabled = systemEnabled,
+            isExternalProviderActive = externalActive,
+            servicePackageName = servicePkg
+        )
+    }
+
+    fun isExternalProviderActive(context: Context): Boolean =
+        getStatus(context).isExternalProviderActive
+
+    fun resolveProviderLabel(context: Context, status: SystemAutofillStatus): String? {
+        if (status.isOrbitEnabled) return "Orbit Password Autofill"
+        val pkg = status.servicePackageName?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching {
+            val pm = context.packageManager
+            val appInfo = pm.getApplicationInfo(pkg, 0)
+            pm.getApplicationLabel(appInfo).toString().takeIf { it.isNotBlank() }
+        }.getOrNull()
     }
 
     fun buildRequestSetAutofillIntent(context: Context): Intent {
@@ -38,5 +67,12 @@ object SystemAutofillHelper {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
+    }
+
+    fun openSystemAutofillSettings(context: Context): Boolean {
+        return runCatching {
+            context.startActivity(buildRequestSetAutofillIntent(context))
+            true
+        }.getOrDefault(false)
     }
 }

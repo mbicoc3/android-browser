@@ -8,6 +8,7 @@ import android.os.Looper
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
 import com.example.feature.browser.model.BrowserTabModel
+import com.example.feature.browser.model.MINI_BROWSER_SESSION_ID
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.browser.webview.PoolMemoryStats
 import com.example.feature.browser.webview.WebTabHibernationStore
@@ -60,6 +61,16 @@ class OrbitSessionPool(
     private var totalHibernatedCount = 0
     @Volatile
     private var currentActiveTabId: String? = null
+    @Volatile
+    private var miniSession: WebEngineSession? = null
+    @Volatile
+    private var miniIncognito: Boolean = false
+    @Volatile
+    private var miniSettingsSignature: String = ""
+    private val miniPrefRef = AtomicReference<BrowserPreferences?>(null)
+    private val miniContextRef = AtomicReference<((WebContextMenuTarget) -> Unit)?>(null)
+    private val miniChromeRef = AtomicReference<EngineChromeUiHandlers?>(null)
+    private val miniDetailedDownloadRef = AtomicReference<((EngineDownloadRequest) -> Unit)?>(null)
 
     val previewStore = TabPreviewStore()
     val hibernationStore = WebTabHibernationStore()
@@ -209,6 +220,11 @@ class OrbitSessionPool(
             session.applyRuntimeSettings(desktop, preferences)
             lastSettingsSignature[tabId] = buildSettingsSignature(isIncognito, desktop, preferences, profile)
         }
+        miniPrefRef.set(preferences)
+        (miniSession as? GeckoWebEngineSession)?.let { activeMini ->
+            activeMini.applyRuntimeSettings(false, preferences)
+            miniSettingsSignature = buildSettingsSignature(miniIncognito, false, preferences, "")
+        }
     }
 
     fun consumeJustRestoredFlag(tabId: String): Boolean = hibernationStore.consumeJustRestored(tabId)
@@ -234,6 +250,7 @@ class OrbitSessionPool(
 
     fun onAppBackgrounded() {
         sessions.values.forEach { it.pauseSession() }
+        miniSession?.pauseSession()
     }
 
     fun onAppForegrounded(
@@ -420,7 +437,68 @@ class OrbitSessionPool(
         publishMemoryStats()
     }
 
+    fun getOrCreateMiniSession(
+        context: Context,
+        isIncognito: Boolean,
+        preferences: BrowserPreferences,
+        callbacks: EngineSessionCallbacks,
+        onContextMenuRequested: ((WebContextMenuTarget) -> Unit)? = null,
+        chromeUiHandlers: EngineChromeUiHandlers? = null,
+        onDownloadRequestDetailed: ((EngineDownloadRequest) -> Unit)? = null
+    ): WebEngineSession {
+        miniPrefRef.set(preferences)
+        if (onContextMenuRequested != null) miniContextRef.set(onContextMenuRequested)
+        if (chromeUiHandlers != null) miniChromeRef.set(chromeUiHandlers)
+        if (onDownloadRequestDetailed != null) miniDetailedDownloadRef.set(onDownloadRequestDetailed)
+        var existing = miniSession
+        if (existing != null && miniIncognito != isIncognito) {
+            destroyMiniSession()
+            existing = null
+        }
+        val sig = buildSettingsSignature(isIncognito, false, preferences, "")
+        if (existing != null) {
+            if (miniSettingsSignature != sig) {
+                (existing as? GeckoWebEngineSession)?.applyRuntimeSettings(false, preferences)
+                miniSettingsSignature = sig
+            }
+            return existing
+        }
+        val created = OrbitSessionPoolCallbacks.createDetachedMiniSession(
+            context = context,
+            sessionId = MINI_BROWSER_SESSION_ID,
+            isIncognito = isIncognito,
+            preferencesProvider = { miniPrefRef.get() ?: preferences },
+            contentBlocker = contentBlocker,
+            callbacks = callbacks,
+            passwordCoordinator = passwordCoordinator,
+            contextMenuProvider = { miniContextRef.get() },
+            chromeHandlersProvider = { miniChromeRef.get() },
+            downloadInterceptProvider = { miniDetailedDownloadRef.get() }
+        )
+        miniIncognito = isIncognito
+        miniSettingsSignature = sig
+        miniSession = created
+        return created
+    }
+
+    fun getMiniSessionIfPresent(): WebEngineSession? = miniSession
+
+    fun markExternalSystemAutofillApplied(tabId: String) {
+        passwordCoordinator?.markExternalSystemAutofillApplied(tabId)
+    }
+
+    fun destroyMiniSession() {
+        miniSession?.destroySession()
+        miniSession = null
+        miniSettingsSignature = ""
+        miniContextRef.set(null)
+        miniChromeRef.set(null)
+        miniDetailedDownloadRef.set(null)
+        passwordCoordinator?.clearTabState(MINI_BROWSER_SESSION_ID)
+    }
+
     fun destroyAll() {
+        destroyMiniSession()
         pendingCaptureRunnables.values.forEach { mainHandler.removeCallbacks(it) }
         pendingCaptureRunnables.clear()
         sessions.values.forEach { it.destroySession() }
@@ -483,7 +561,8 @@ class OrbitSessionPool(
     ): String {
         return "${isIncognito}_${isDesktopMode}_${preferences.javaScriptEnabled}_" +
             "${preferences.forceDarkWeb}_${preferences.blockTrackers}_${preferences.cosmeticFilteringEnabled}_" +
-            "${preferences.keepMobileSitesInBrowser}_$normalizedProfile"
+            "${preferences.keepMobileSitesInBrowser}_${preferences.systemAutofillEnabled}_" +
+            "${preferences.systemAutofillInPrivateTabs}_${preferences.browserAutofillMode.name}_$normalizedProfile"
     }
 
     private fun createPoolAwareCallbacks(callbacks: EngineSessionCallbacks): EngineSessionCallbacks =

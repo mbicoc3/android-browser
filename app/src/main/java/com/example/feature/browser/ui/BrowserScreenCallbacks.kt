@@ -198,7 +198,9 @@ internal fun rememberBrowserPageMenuCallbacks(
     onCollectImage: (title: String, imageUrl: String, sourcePageUrl: String) -> Unit = { _, _, _ -> },
     onScrapeImages: (String) -> Unit = {},
     onNavigateToRoute: (String) -> Unit,
-    onOpenSandboxPicker: () -> Unit = {}
+    onOpenSandboxPicker: () -> Unit = {},
+    onOpenMiniBrowser: () -> Unit = {},
+    onTriggerSystemAutofill: () -> Unit = {}
 ): BrowserPageMenuCallbacks = remember(
     activeTab?.id,
     activeTab?.url,
@@ -206,7 +208,8 @@ internal fun rememberBrowserPageMenuCallbacks(
     activeTab?.directImage,
     activeTab?.sandboxId,
     isStartPage,
-    lastShareComponent
+    lastShareComponent,
+    onTriggerSystemAutofill
 ) {
     BrowserPageMenuCallbacks(
         onToggleBookmark = viewModel::toggleCurrentBookmark,
@@ -273,7 +276,9 @@ internal fun rememberBrowserPageMenuCallbacks(
             onNavigateToRoute(BrowserRoutes.siteDataRoute(activeOrigin))
         },
         onOpenSandboxPicker = onOpenSandboxPicker,
-        onOpenExtensions = { onNavigateToRoute(BrowserRoutes.EXTENSIONS) }
+        onOpenMiniBrowser = onOpenMiniBrowser,
+        onOpenExtensions = { onNavigateToRoute(BrowserRoutes.EXTENSIONS) },
+        onTriggerSystemAutofill = onTriggerSystemAutofill
     )
 }
 
@@ -380,6 +385,7 @@ internal fun dispatchBrowserModuleAction(
         }
         module.id == BrowserToolRegistry.ACTION_FIND_IN_PAGE -> viewModel.toggleFindInPage(true)
         module.id == BrowserToolRegistry.ACTION_TOGGLE_DESKTOP -> viewModel.toggleDesktopModeForActiveTab()
+        module.id == BrowserToolRegistry.ACTION_OPEN_MINI_BROWSER -> viewModel.openMiniBrowser()
         module.id == BrowserToolRegistry.ACTION_TOGGLE_INCOGNITO -> {
             onBeforeTabChange()
             viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito = true)

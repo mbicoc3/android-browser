@@ -1,5 +1,6 @@
 package com.example.feature.passwords.autofill
 
+import com.example.core.datastore.BrowserAutofillMode
 import com.example.core.webengine.WebEngineSession
 import com.example.feature.passwords.domain.DomainMatchQuality
 import com.example.feature.passwords.domain.DomainMatcher
@@ -48,6 +49,16 @@ class BrowserPasswordCoordinator(
     private val lastObservedUsernames = ConcurrentHashMap<Pair<String, String>, String>()
     private val sessionNeverSaveDomains = ConcurrentHashMap.newKeySet<String>()
     private val incognitoTabIds = ConcurrentHashMap.newKeySet<String>()
+    private val focusSuppressUntilMs = ConcurrentHashMap<String, Long>()
+    private val externalAutofillCooldownUntilMs = ConcurrentHashMap<String, Long>()
+
+    fun suppressFormFocusTemporarily(tabId: String, durationMs: Long = 4_000L) {
+        focusSuppressUntilMs[tabId] = System.currentTimeMillis() + durationMs.coerceAtLeast(500L)
+    }
+
+    fun markExternalSystemAutofillApplied(tabId: String, cooldownMs: Long = 25_000L) {
+        externalAutofillCooldownUntilMs[tabId] = System.currentTimeMillis() + cooldownMs.coerceAtLeast(1_000L)
+    }
 
     fun onLoginFieldFocused(
         tabId: String,
@@ -55,18 +66,38 @@ class BrowserPasswordCoordinator(
         formType: WebFormType,
         hasUsernameField: Boolean,
         hasPasswordField: Boolean,
-        isIncognito: Boolean = false
+        isIncognito: Boolean = false,
+        systemAutofillEnabled: Boolean = true,
+        autofillMode: BrowserAutofillMode = BrowserAutofillMode.SMART,
+        externalSystemAutofillActive: Boolean = false
     ) {
         if (isIncognito) {
             incognitoTabIds.add(tabId)
         } else {
             incognitoTabIds.remove(tabId)
         }
+        if ((focusSuppressUntilMs[tabId] ?: 0L) > System.currentTimeMillis()) return
+        if (autofillMode == BrowserAutofillMode.SYSTEM_ONLY && systemAutofillEnabled) {
+            if (_autofillPrompt.value?.tabId == tabId) {
+                _autofillPrompt.value = null
+            }
+            return
+        }
         val originInfo = DomainMatcher.parseOrigin(pageUrl) ?: return
+        val isPasswordCreationOrChange = formType != WebFormType.LOGIN && hasPasswordField
         scope.launch {
             val lockState = localVaultRepository.lockState.value
             if (lockState == VaultLockState.UNINITIALIZED) {
-                if (formType != WebFormType.LOGIN && hasPasswordField) {
+                if (shouldPresentOrbitPrompt(
+                        autofillMode = autofillMode,
+                        systemAutofillEnabled = systemAutofillEnabled,
+                        externalSystemAutofillActive = externalSystemAutofillActive,
+                        hasUsableMatches = false,
+                        hasBlockedHttp = false,
+                        vaultLockedWithMatches = false,
+                        isPasswordCreationOrChange = isPasswordCreationOrChange
+                    )
+                ) {
                     _autofillPrompt.value = AutofillPromptRequest(
                         tabId = tabId,
                         pageUrl = pageUrl,
@@ -94,7 +125,16 @@ class BrowserPasswordCoordinator(
                     val blockedHttp = allMatches.any {
                         it.matchQuality == DomainMatchQuality.BLOCKED_INSECURE_HTTP
                     }
-                    if (usableMatches.isNotEmpty() || blockedHttp || (formType != WebFormType.LOGIN && hasPasswordField)) {
+                    if (shouldPresentOrbitPrompt(
+                            autofillMode = autofillMode,
+                            systemAutofillEnabled = systemAutofillEnabled,
+                            externalSystemAutofillActive = externalSystemAutofillActive,
+                            hasUsableMatches = usableMatches.isNotEmpty(),
+                            hasBlockedHttp = blockedHttp,
+                            vaultLockedWithMatches = false,
+                            isPasswordCreationOrChange = isPasswordCreationOrChange
+                        )
+                    ) {
                         _autofillPrompt.value = AutofillPromptRequest(
                             tabId = tabId,
                             pageUrl = pageUrl,
@@ -112,7 +152,16 @@ class BrowserPasswordCoordinator(
                 }
 
                 val hasLocked = localVaultRepository.hasLockedCredentialsForUrl(pageUrl)
-                if (hasLocked || (formType != WebFormType.LOGIN && hasPasswordField)) {
+                if (shouldPresentOrbitPrompt(
+                        autofillMode = autofillMode,
+                        systemAutofillEnabled = systemAutofillEnabled,
+                        externalSystemAutofillActive = externalSystemAutofillActive,
+                        hasUsableMatches = false,
+                        hasBlockedHttp = false,
+                        vaultLockedWithMatches = hasLocked,
+                        isPasswordCreationOrChange = isPasswordCreationOrChange
+                    )
+                ) {
                     _autofillPrompt.value = AutofillPromptRequest(
                         tabId = tabId,
                         pageUrl = pageUrl,
@@ -137,7 +186,16 @@ class BrowserPasswordCoordinator(
                 it.matchQuality == DomainMatchQuality.BLOCKED_INSECURE_HTTP
             }
 
-            if (usableMatches.isNotEmpty() || blockedHttp || (formType != WebFormType.LOGIN && hasPasswordField)) {
+            if (shouldPresentOrbitPrompt(
+                    autofillMode = autofillMode,
+                    systemAutofillEnabled = systemAutofillEnabled,
+                    externalSystemAutofillActive = externalSystemAutofillActive,
+                    hasUsableMatches = usableMatches.isNotEmpty(),
+                    hasBlockedHttp = blockedHttp,
+                    vaultLockedWithMatches = false,
+                    isPasswordCreationOrChange = isPasswordCreationOrChange
+                )
+            ) {
                 _autofillPrompt.value = AutofillPromptRequest(
                     tabId = tabId,
                     pageUrl = pageUrl,
@@ -284,9 +342,13 @@ class BrowserPasswordCoordinator(
         formType: WebFormType,
         username: String,
         password: String,
-        isIncognito: Boolean = false
+        isIncognito: Boolean = false,
+        systemAutofillEnabled: Boolean = true,
+        autofillMode: BrowserAutofillMode = BrowserAutofillMode.SMART
     ) {
         if (isIncognito || tabId in incognitoTabIds) return
+        if (autofillMode == BrowserAutofillMode.SYSTEM_ONLY && systemAutofillEnabled) return
+        if ((externalAutofillCooldownUntilMs[tabId] ?: 0L) > System.currentTimeMillis()) return
         if (password.isBlank()) return
         val domain = DomainMatcher.normalizeDomain(pageUrl)
         if (domain.isBlank()) return
@@ -427,6 +489,8 @@ class BrowserPasswordCoordinator(
 
     fun clearTabState(tabId: String) {
         incognitoTabIds.remove(tabId)
+        focusSuppressUntilMs.remove(tabId)
+        externalAutofillCooldownUntilMs.remove(tabId)
         if (_autofillPrompt.value?.tabId == tabId) _autofillPrompt.value = null
         if (_pendingSavePrompt.value?.tabId == tabId) _pendingSavePrompt.value = null
         if (queuedSubmission?.tabId == tabId) queuedSubmission = null
@@ -461,5 +525,29 @@ class BrowserPasswordCoordinator(
             return null
         }
         return if (unlockedMatches.size == 1) unlockedMatches.first() else null
+    }
+
+    internal companion object {
+        internal fun shouldPresentOrbitPrompt(
+            autofillMode: BrowserAutofillMode,
+            systemAutofillEnabled: Boolean,
+            externalSystemAutofillActive: Boolean,
+            hasUsableMatches: Boolean,
+            hasBlockedHttp: Boolean,
+            vaultLockedWithMatches: Boolean,
+            isPasswordCreationOrChange: Boolean
+        ): Boolean {
+            if (autofillMode == BrowserAutofillMode.SYSTEM_ONLY && systemAutofillEnabled) {
+                return false
+            }
+            if (autofillMode == BrowserAutofillMode.SMART &&
+                systemAutofillEnabled &&
+                externalSystemAutofillActive
+            ) {
+                // Only interrupt focus with Orbit's sheet when Orbit Vault actually has entries for this domain.
+                return hasUsableMatches || hasBlockedHttp || vaultLockedWithMatches
+            }
+            return hasUsableMatches || hasBlockedHttp || vaultLockedWithMatches || isPasswordCreationOrChange
+        }
     }
 }

@@ -24,6 +24,7 @@ internal class GeckoCompanionSessionHost(
     private val passwordCoordinator: BrowserPasswordCoordinator?,
     private val blobStaging: GeckoBlobStagingHelper,
     private val urlProvider: () -> String?,
+    private val externalSystemAutofillProvider: () -> Boolean = { false },
     private val onDownloadRequested: (EngineDownloadRequest) -> Unit
 ) {
 
@@ -147,8 +148,15 @@ internal class GeckoCompanionSessionHost(
             when (json.optString("type")) {
                 "content_ready" -> pushSessionConfig(json.optString("pageUrl"))
                 "pwd_focus" -> OrbitCompanionBridge.parsePasswordFocus(json)?.let {
+                    val prefs = preferencesProvider()
                     GeckoSessionDelegates.notifyPasswordCoordinatorFocus(
-                        passwordCoordinator, tabId, isIncognito, it
+                        coordinator = passwordCoordinator,
+                        tabId = tabId,
+                        isIncognito = isIncognito,
+                        parsed = it,
+                        systemAutofillEnabled = prefs.systemAutofillEnabled,
+                        autofillMode = prefs.browserAutofillMode,
+                        externalSystemAutofillActive = externalSystemAutofillProvider()
                     )
                 }
                 "pwd_user" -> if (!isIncognito) {
@@ -160,8 +168,16 @@ internal class GeckoCompanionSessionHost(
                 }
                 "pwd_submit" -> if (!isIncognito) {
                     OrbitCompanionBridge.parsePasswordSubmit(json)?.let {
+                        val prefs = preferencesProvider()
                         passwordCoordinator?.onCredentialFormSubmitted(
-                            tabId, it.pageUrl, it.formType, it.username, it.password, isIncognito = false
+                            tabId = tabId,
+                            pageUrl = it.pageUrl,
+                            formType = it.formType,
+                            username = it.username,
+                            password = it.password,
+                            isIncognito = false,
+                            systemAutofillEnabled = prefs.systemAutofillEnabled,
+                            autofillMode = prefs.browserAutofillMode
                         )
                     }
                 }

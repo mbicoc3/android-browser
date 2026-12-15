@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
@@ -71,6 +72,7 @@ fun WebContextMenuSheet(
     target: WebContextMenuTarget,
     onOpenInCurrentTab: (String) -> Unit,
     onOpenInNewTab: (url: String, isIncognito: Boolean) -> Unit,
+    onOpenInMiniBrowser: (String) -> Unit = {},
     onSelectText: () -> Unit,
     onSearchText: (String) -> Unit,
     onDownloadUrl: (String) -> Unit,
@@ -289,6 +291,16 @@ fun WebContextMenuSheet(
                 }
                 if (isWebUrl) {
                     if (needsDivider) OrbitSheetHairlineDivider()
+                    OrbitSheetActionRow(
+                        title = stringResource(R.string.ctx_open_mini_browser),
+                        icon = Icons.Outlined.PictureInPictureAlt,
+                        modifier = Modifier.testTag("ctx_open_mini_browser"),
+                        onClick = {
+                            onDismiss()
+                            onOpenInMiniBrowser(linkUrl)
+                        }
+                    )
+                    OrbitSheetHairlineDivider()
                     OrbitSheetActionRow(
                         title = stringResource(R.string.ctx_download_link),
                         icon = Icons.Outlined.Download,

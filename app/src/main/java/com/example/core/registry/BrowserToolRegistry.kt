@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.OfflinePin
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.RestorePage
 import androidx.compose.material.icons.outlined.Security
@@ -34,6 +35,7 @@ object BrowserToolRegistry {
     const val ACTION_TOGGLE_DESKTOP = "action_toggle_desktop"
     const val ACTION_SHARE_PAGE = "action_share_page"
     const val ACTION_TOGGLE_INCOGNITO = "action_toggle_incognito"
+    const val ACTION_OPEN_MINI_BROWSER = "action_open_mini_browser"
 
     private val builtInModules: List<BrowserFeatureModule> = listOf(
         BrowserFeatureModule(
@@ -85,13 +87,13 @@ object BrowserToolRegistry {
             category = ToolCategory.NAVIGATION
         ),
         BrowserFeatureModule(
-            id = "shield",
-            title = "Ad & Tracker Shield",
-            subtitle = "EasyPrivacy, AdGuard & cosmetic CSS",
-            route = BrowserRoutes.SHIELD,
-            icon = Icons.Outlined.Shield,
-            category = ToolCategory.PRIVACY,
-            badgeText = "ABP"
+            id = ACTION_OPEN_MINI_BROWSER,
+            title = "Mini Browser",
+            subtitle = "Multitask in floating bottom sheet",
+            route = null,
+            icon = Icons.Outlined.PictureInPictureAlt,
+            category = ToolCategory.UTILITIES,
+            badgeText = "MULTI"
         ),
         BrowserFeatureModule(
             id = "extensions",
@@ -101,6 +103,15 @@ object BrowserToolRegistry {
             icon = Icons.Outlined.Extension,
             category = ToolCategory.UTILITIES,
             badgeText = "XPI"
+        ),
+        BrowserFeatureModule(
+            id = "shield",
+            title = "Ad & Tracker Shield",
+            subtitle = "EasyPrivacy, AdGuard & cosmetic CSS",
+            route = BrowserRoutes.SHIELD,
+            icon = Icons.Outlined.Shield,
+            category = ToolCategory.PRIVACY,
+            badgeText = "ABP"
         ),
         BrowserFeatureModule(
             id = "tabs",
