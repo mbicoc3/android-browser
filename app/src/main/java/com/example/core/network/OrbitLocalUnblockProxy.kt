@@ -9,6 +9,8 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadFactory
@@ -56,6 +58,7 @@ class OrbitLocalUnblockProxy(
     private val bypassedRequests = AtomicLong(0L)
     private val activeConnections = AtomicInteger(0)
     private val threadSeq = AtomicInteger(1)
+    private val plainFallbackHosts = ConcurrentHashMap<String, Long>()
 
     @Volatile
     private var serverSocket: ServerSocket? = null
@@ -116,8 +119,8 @@ class OrbitLocalUnblockProxy(
             }
         }
         return ThreadPoolExecutor(
-            8,
-            256,
+            16,
+            1024,
             30L,
             TimeUnit.SECONDS,
             SynchronousQueue(),
@@ -191,11 +194,13 @@ class OrbitLocalUnblockProxy(
                 clientOut.flush()
 
                 recordBypass(host)
-                relayConnectTunnel(
+                upstreamSocket = relayConnectTunnel(
                     clientSocket = clientSocket,
                     clientIn = clientIn,
                     clientOut = clientOut,
-                    upstreamSocket = connected
+                    initialUpstream = connected,
+                    host = host,
+                    port = port
                 )
             } else {
                 val rewritten = AntiDpiSocketStrategy.rewriteProxyHttpRequest(headerText)
@@ -280,25 +285,61 @@ class OrbitLocalUnblockProxy(
         clientSocket: Socket,
         clientIn: InputStream,
         clientOut: OutputStream,
-        upstreamSocket: Socket
-    ) {
-        val upstreamOut = upstreamSocket.getOutputStream()
+        initialUpstream: Socket,
+        host: String,
+        port: Int
+    ): Socket {
+        var activeUpstream = initialUpstream
         val firstChunk = ByteArray(RELAY_BUFFER_BYTES)
         val firstLen = clientIn.read(firstChunk)
         if (firstLen <= 0) {
-            runCatching { upstreamSocket.shutdownOutput() }
-            return
+            runCatching { activeUpstream.shutdownOutput() }
+            return activeUpstream
         }
         clientSocket.soTimeout = 0
 
-        if (mode == SiteUnblockMode.DOH_AND_DPI && AntiDpiSocketStrategy.isTlsClientHello(firstChunk, firstLen)) {
-            AntiDpiSocketStrategy.writeClientHelloWithDpiBypass(
-                output = upstreamOut,
-                data = firstChunk,
-                length = firstLen,
-                delayBetweenSegmentsMs = segmentDelayMs
-            )
+        val canFragmentTls = mode == SiteUnblockMode.DOH_AND_DPI &&
+            !isPlainFallbackCached(host) &&
+            AntiDpiSocketStrategy.fragmentTlsClientHelloRecord(firstChunk, firstLen) != null
+
+        if (canFragmentTls) {
+            val probeOutcome = runCatching {
+                val upstreamOut = activeUpstream.getOutputStream()
+                AntiDpiSocketStrategy.writeClientHelloWithDpiBypass(
+                    output = upstreamOut,
+                    data = firstChunk,
+                    length = firstLen,
+                    delayBetweenSegmentsMs = segmentDelayMs
+                )
+                activeUpstream.soTimeout = minOf(firstByteTimeoutMs, TLS_FRAGMENT_PROBE_TIMEOUT_MS)
+                val probeBuf = ByteArray(RELAY_BUFFER_BYTES)
+                val probeRead = activeUpstream.getInputStream().read(probeBuf)
+                if (probeRead <= 0 || isFatalTlsAlert(probeBuf, probeRead)) {
+                    throw IOException("Fragmented ClientHello rejected by upstream")
+                }
+                clientOut.write(probeBuf, 0, probeRead)
+                clientOut.flush()
+                activeUpstream.soTimeout = 0
+            }
+
+            if (probeOutcome.isFailure) {
+                val err = probeOutcome.exceptionOrNull()
+                if (err !is SocketTimeoutException) {
+                    recordPlainFallbackHost(host)
+                }
+                closeQuietly(activeUpstream)
+                val retryDial = dialTarget(host, port)
+                if (retryDial !is DialResult.Connected) {
+                    return activeUpstream
+                }
+                activeUpstream = retryDial.socket
+                activeUpstream.soTimeout = firstByteTimeoutMs
+                val retryOut = activeUpstream.getOutputStream()
+                retryOut.write(firstChunk, 0, firstLen)
+                retryOut.flush()
+            }
         } else {
+            val upstreamOut = activeUpstream.getOutputStream()
             upstreamOut.write(firstChunk, 0, firstLen)
             upstreamOut.flush()
         }
@@ -307,8 +348,35 @@ class OrbitLocalUnblockProxy(
             clientSocket = clientSocket,
             clientIn = clientIn,
             clientOut = clientOut,
-            upstreamSocket = upstreamSocket
+            upstreamSocket = activeUpstream
         )
+        return activeUpstream
+    }
+
+    private fun isFatalTlsAlert(buf: ByteArray, length: Int): Boolean {
+        return length >= 7 &&
+            buf[0] == 0x15.toByte() &&
+            buf[1] == 0x03.toByte() &&
+            buf[5] == 0x02.toByte()
+    }
+
+    private fun isPlainFallbackCached(host: String): Boolean {
+        val key = host.trim().lowercase()
+        val expiresAt = plainFallbackHosts[key] ?: return false
+        if (expiresAt > System.currentTimeMillis()) return true
+        plainFallbackHosts.remove(key, expiresAt)
+        return false
+    }
+
+    private fun recordPlainFallbackHost(host: String) {
+        if (plainFallbackHosts.size >= MAX_FALLBACK_CACHE) {
+            val now = System.currentTimeMillis()
+            plainFallbackHosts.entries.removeIf { it.value <= now }
+            if (plainFallbackHosts.size >= MAX_FALLBACK_CACHE) {
+                plainFallbackHosts.clear()
+            }
+        }
+        plainFallbackHosts[host.trim().lowercase()] = System.currentTimeMillis() + PLAIN_FALLBACK_TTL_MS
     }
 
     private fun relayBidirectional(
@@ -344,6 +412,8 @@ class OrbitLocalUnblockProxy(
 
         if (!submitted) {
             downstreamDone.countDown()
+            closeQuietly(upstreamSocket)
+            closeQuietly(clientSocket)
             return
         }
 
@@ -354,7 +424,7 @@ class OrbitLocalUnblockProxy(
             closeQuietly(upstreamSocket)
             closeQuietly(clientSocket)
         }
-        runCatching { downstreamDone.await(5, TimeUnit.SECONDS) }
+        runCatching { downstreamDone.await(60, TimeUnit.SECONDS) }
     }
 
     private fun pumpStream(
@@ -443,8 +513,11 @@ class OrbitLocalUnblockProxy(
 
     companion object {
         private const val HEADER_READ_TIMEOUT_MS = 10_000
-        private const val CONNECT_TIMEOUT_MS = 3_500
-        private const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 8_000
+        private const val CONNECT_TIMEOUT_MS = 6_000
+        private const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 25_000
+        private const val TLS_FRAGMENT_PROBE_TIMEOUT_MS = 6_000
+        private const val PLAIN_FALLBACK_TTL_MS = 10 * 60 * 1_000L
+        private const val MAX_FALLBACK_CACHE = 512
         private const val MAX_DIAL_CANDIDATES = 4
         private const val MAX_HEADER_BYTES = 32 * 1024
         private const val RELAY_BUFFER_BYTES = 16 * 1024

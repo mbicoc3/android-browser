@@ -38,6 +38,7 @@ import com.example.core.ui.components.OrbitSheetHeader
 import com.example.core.webengine.EngineChromeUiHandlers
 import com.example.core.webengine.OrbitGeckoView
 import com.example.feature.browser.ui.BrowserJsDialogHost
+import com.example.feature.browser.ui.BrowserWebPromptHost
 import com.example.feature.browser.ui.rememberBrowserWebChromeState
 import com.example.feature.extensions.model.ExtensionPopupState
 
@@ -55,7 +56,10 @@ fun ExtensionPopupSheet(
     onRegisterChromeHandlers: (EngineChromeUiHandlers?) -> Unit = {}
 ) {
     val surfaceColorArgb = MaterialTheme.colorScheme.surface.toArgb()
-    val webChromeState = rememberBrowserWebChromeState(activeTabId = popupState.extensionId)
+    val webChromeState = rememberBrowserWebChromeState(
+        activeTabId = popupState.extensionId,
+        onCloseTabRequested = onDismiss
+    )
 
     DisposableEffect(popupState.extensionId, webChromeState.handlers) {
         onRegisterChromeHandlers(webChromeState.handlers)
@@ -121,6 +125,11 @@ fun ExtensionPopupSheet(
     BrowserJsDialogHost(
         request = webChromeState.activeJsDialog,
         onDismissed = webChromeState.dismissJsDialog
+    )
+
+    BrowserWebPromptHost(
+        request = webChromeState.activeWebPrompt,
+        onDismissed = webChromeState.dismissWebPrompt
     )
 }
 

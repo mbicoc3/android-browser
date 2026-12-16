@@ -57,6 +57,20 @@
     } catch (_e) {}
   }
 
+  function isAppNagHost(hostname) {
+    if (!hostname) return false;
+    const h = hostname.toLowerCase();
+    const bases = [
+      "x.com", "twitter.com", "reddit.com", "instagram.com",
+      "threads.net", "quora.com", "pinterest.com", "tiktok.com",
+      "medium.com", "facebook.com"
+    ];
+    for (let i = 0; i < bases.length; i++) {
+      if (h === bases[i] || h.endsWith("." + bases[i])) return true;
+    }
+    return false;
+  }
+
   function applyMobileCompatGuards() {
     if (!sessionConfig.keepMobileSitesInBrowser) return;
     applyStyleTag("__orbit_mobile_compat_css", sessionConfig.mobileCompatCss);
@@ -78,8 +92,9 @@
       );
     }
     try {
-      const hasModal = !!document.querySelector('[role="dialog"],[aria-modal="true"]');
-      if (!hasModal) {
+      const host = window.location ? window.location.hostname : "";
+      const hasModal = !!document.querySelector('[role="dialog"],[aria-modal="true"],[data-radix-portal],[data-headlessui-portal]');
+      if (isAppNagHost(host) && !hasModal) {
         if (document.documentElement && getComputedStyle(document.documentElement).overflow === "hidden") {
           document.documentElement.style.setProperty("overflow", "auto", "important");
         }

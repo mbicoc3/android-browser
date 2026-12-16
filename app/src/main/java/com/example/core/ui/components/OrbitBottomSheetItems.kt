@@ -49,7 +49,7 @@ fun OrbitSheetBentoTile(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.defaultMinSize(minHeight = 60.dp),
+        modifier = modifier.defaultMinSize(minHeight = 68.dp),
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
         border = null
@@ -57,12 +57,12 @@ fun OrbitSheetBentoTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 6.dp),
+                .padding(horizontal = 3.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Box(
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(26.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -80,6 +80,7 @@ fun OrbitSheetBentoTile(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 11.sp,
+                    lineHeight = 13.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                 ),
                 color = if (enabled) {
@@ -87,7 +88,7 @@ fun OrbitSheetBentoTile(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
                 },
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )

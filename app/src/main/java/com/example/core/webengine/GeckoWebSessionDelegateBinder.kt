@@ -118,8 +118,13 @@ internal object GeckoWebSessionDelegateBinder {
             }
 
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                val handlers = host.chromeHandlersProvider() ?: return GeckoResult.fromValue(null)
+                val popupSession = handlers.onOpenPopupSession?.invoke(uri)
+                if (popupSession != null) {
+                    return GeckoResult.fromValue(popupSession)
+                }
                 if (uri.isNotBlank()) {
-                    host.mainHandler.post { host.chromeHandlersProvider()?.onOpenPopupUrl?.invoke(uri) }
+                    host.mainHandler.post { handlers.onOpenPopupUrl?.invoke(uri) }
                 }
                 return GeckoResult.fromValue(null)
             }
@@ -243,6 +248,10 @@ internal object GeckoWebSessionDelegateBinder {
                     },
                     onDownloadRequest = host::dispatchDownloadRequest
                 )
+            }
+
+            override fun onCloseRequest(session: GeckoSession) {
+                host.mainHandler.post { host.chromeHandlersProvider()?.onCloseTabRequested?.invoke() }
             }
 
             override fun onCrash(session: GeckoSession) = host.onContentProcessLost()

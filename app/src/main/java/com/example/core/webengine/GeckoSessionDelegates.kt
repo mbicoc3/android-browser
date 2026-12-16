@@ -122,6 +122,7 @@ internal object GeckoSessionDelegates {
     }
 
     fun isLikelyBlockedNetworkError(error: WebRequestError): Boolean {
+        if (error.code == WebRequestError.ERROR_UNKNOWN) return true
         return when (error.category) {
             WebRequestError.ERROR_CATEGORY_NETWORK,
             WebRequestError.ERROR_CATEGORY_PROXY,
@@ -153,100 +154,15 @@ internal object GeckoSessionDelegates {
         tabId: String,
         urlProvider: () -> String,
         chromeHandlersProvider: () -> EngineChromeUiHandlers?
-    ): GeckoSession.PromptDelegate = object : GeckoSession.PromptDelegate {
-        override fun onAlertPrompt(
-            session: GeckoSession,
-            prompt: GeckoSession.PromptDelegate.AlertPrompt
-        ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
-            val handler = chromeHandlersProvider()?.onJsDialog ?: return null
-            val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
-            handler(
-                EngineJsDialogRequest.Alert(
-                    tabId = tabId,
-                    url = urlProvider(),
-                    message = prompt.message.orEmpty(),
-                    onConfirm = { result.complete(prompt.dismiss()) },
-                    onCancel = { result.complete(prompt.dismiss()) }
-                )
-            )
-            return result
-        }
+    ): GeckoSession.PromptDelegate = GeckoPromptDelegateFactory.build(
+        tabId = tabId,
+        urlProvider = urlProvider,
+        appContextProvider = { GeckoRuntimeManager.getOrNull()?.let { appContextRef } },
+        chromeHandlersProvider = chromeHandlersProvider
+    )
 
-        override fun onButtonPrompt(
-            session: GeckoSession,
-            prompt: GeckoSession.PromptDelegate.ButtonPrompt
-        ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
-            val handler = chromeHandlersProvider()?.onJsDialog ?: return null
-            val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
-            handler(
-                EngineJsDialogRequest.Confirm(
-                    tabId = tabId,
-                    url = urlProvider(),
-                    message = prompt.message.orEmpty(),
-                    onConfirm = {
-                        result.complete(prompt.confirm(GeckoSession.PromptDelegate.ButtonPrompt.Type.POSITIVE))
-                    },
-                    onCancel = {
-                        result.complete(prompt.confirm(GeckoSession.PromptDelegate.ButtonPrompt.Type.NEGATIVE))
-                    }
-                )
-            )
-            return result
-        }
-
-        override fun onTextPrompt(
-            session: GeckoSession,
-            prompt: GeckoSession.PromptDelegate.TextPrompt
-        ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
-            val handler = chromeHandlersProvider()?.onJsDialog ?: return null
-            val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
-            handler(
-                EngineJsDialogRequest.Prompt(
-                    tabId = tabId,
-                    url = urlProvider(),
-                    message = prompt.message.orEmpty(),
-                    defaultValue = prompt.defaultValue.orEmpty(),
-                    onConfirm = { text -> result.complete(prompt.confirm(text)) },
-                    onCancel = { result.complete(prompt.dismiss()) }
-                )
-            )
-            return result
-        }
-
-        override fun onFilePrompt(
-            session: GeckoSession,
-            prompt: GeckoSession.PromptDelegate.FilePrompt
-        ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
-            val handler = chromeHandlersProvider()?.onShowFileChooser ?: return null
-            val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
-            val allowMultiple = prompt.type == GeckoSession.PromptDelegate.FilePrompt.Type.MULTIPLE
-            val mimeTypes = prompt.mimeTypes?.toList().orEmpty()
-            val handled = handler(
-                EngineFileChooserRequest(
-                    allowMultiple = allowMultiple,
-                    acceptTypes = mimeTypes,
-                    captureEnabled = prompt.capture != GeckoSession.PromptDelegate.FilePrompt.Capture.NONE,
-                    onResult = { uris ->
-                        if (uris.isNullOrEmpty()) {
-                            result.complete(prompt.dismiss())
-                        } else {
-                            result.complete(prompt.confirm(session.getContextOrFallback(), uris))
-                        }
-                    }
-                )
-            )
-            if (!handled) {
-                result.complete(prompt.dismiss())
-            }
-            return result
-        }
-
-        private fun GeckoSession.getContextOrFallback(): Context {
-            return checkNotNull(GeckoRuntimeManager.getOrNull()?.let { appContextRef }) {
-                "Application context unavailable for file prompt"
-            }
-        }
-    }
+    internal const val MAX_HTTP_STAGE_BYTES = 25L * 1024L * 1024L
+    private const val STALE_STAGE_MAX_AGE_MS = 24L * 60L * 60L * 1000L
 
     @Volatile
     private var appContextRef: Context? = null
@@ -255,17 +171,39 @@ internal object GeckoSessionDelegates {
         appContextRef = context.applicationContext
     }
 
+    fun pruneStaleDownloadStagingFiles(context: Context, maxAgeMs: Long = STALE_STAGE_MAX_AGE_MS) {
+        val stagingDir = File(context.cacheDir, "download_staging")
+        val cutoff = System.currentTimeMillis() - maxAgeMs
+        stagingDir.listFiles()?.forEach { f ->
+            if (f.isFile && f.name.endsWith(".part") && f.lastModified() < cutoff) {
+                runCatching { f.delete() }
+            }
+        }
+    }
+
     fun stageExternalResponseBodyIfNeeded(
         context: Context,
-        response: WebResponse
+        response: WebResponse,
+        maxBytes: Long = Long.MAX_VALUE
     ): File? {
         val body = response.body ?: return null
+        pruneStaleDownloadStagingFiles(context)
         val stagingDir = File(context.cacheDir, "download_staging").apply { mkdirs() }
         val file = File(stagingDir, "orbit_gecko_${UUID.randomUUID()}.part")
         return runCatching {
             body.use { input ->
                 FileOutputStream(file).use { output ->
-                    input.copyTo(output, bufferSize = 32 * 1024)
+                    val buffer = ByteArray(32 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        total += read
+                        if (total > maxBytes) {
+                            throw IllegalStateException("Response stream exceeded staging limit ($maxBytes)")
+                        }
+                        output.write(buffer, 0, read)
+                    }
                 }
             }
             file
@@ -334,9 +272,13 @@ internal object GeckoSessionDelegates {
         val contentLength = extractHeaderCaseInsensitive(response.headers, "Content-Length")
             ?.toLongOrNull() ?: -1L
         val guessed = DownloadUriHelper.safeGuessFileName(uri, disp, mime)
-        if (DownloadUriHelper.isBlobUrl(uri) || DownloadUriHelper.isDataUrl(uri)) {
+        val isBlobOrData = DownloadUriHelper.isBlobUrl(uri) || DownloadUriHelper.isDataUrl(uri)
+        val shouldStageHttpStream = response.body != null &&
+            (contentLength in 0L..MAX_HTTP_STAGE_BYTES || contentLength == -1L)
+        if (isBlobOrData || shouldStageHttpStream) {
+            val cap = if (isBlobOrData) Long.MAX_VALUE else MAX_HTTP_STAGE_BYTES
             executeIo {
-                val staged = stageExternalResponseBodyIfNeeded(appContext, response)
+                val staged = stageExternalResponseBodyIfNeeded(appContext, response, maxBytes = cap)
                 onDownloadRequest(
                     EngineDownloadRequest(
                         url = uri,

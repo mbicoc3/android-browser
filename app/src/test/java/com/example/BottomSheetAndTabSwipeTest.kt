@@ -129,11 +129,26 @@ class BottomSheetAndTabSwipeTest {
         assertTrue(toggledShield)
 
         composeRule.onNodeWithTag("tools_sheet_unified_grid").assertIsDisplayed()
+        composeRule.onNodeWithTag("tools_sheet_slider_pager").assertIsDisplayed()
+        composeRule.onNodeWithTag("tools_slider_dot_0").assertIsDisplayed()
+        composeRule.onNodeWithTag("tools_slider_dot_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("tools_slider_dot_2").assertIsDisplayed()
+
+        // Page 1 everyday essentials are immediately reachable with one hand
         composeRule.onNodeWithTag("sheet_tool_bookmarks").assertIsDisplayed().performClick()
         assertEquals("bookmarks", clickedModuleId)
-
         composeRule.onNodeWithTag("sheet_tool_action_open_mini_browser").assertIsDisplayed()
-        composeRule.onNodeWithTag("sheet_tool_passwords").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("sheet_tool_passwords").assertIsDisplayed()
+
+        // Tap dot 1 -> slides to Page 2 (page actions like Find in Page)
+        composeRule.onNodeWithTag("tools_slider_dot_1").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sheet_tool_action_find_in_page").assertIsDisplayed()
+
+        // Tap dot 2 -> slides to Page 3 (privacy & registry tools)
+        composeRule.onNodeWithTag("tools_slider_dot_2").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sheet_tool_tools_hub").assertIsDisplayed()
 
         composeRule.onNodeWithTag("menu_gestures_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()

@@ -45,7 +45,11 @@ object OrbitCompanionBridge {
         val enabled: Boolean = true,
         val blockDomains: List<String> = emptyList(),
         val exceptionDomains: List<String> = emptyList(),
-        val pathPatterns: List<String> = emptyList()
+        val pathPatterns: List<String> = emptyList(),
+        val thirdPartyBlockDomains: List<String> = emptyList(),
+        val nonImageBlockDomains: List<String> = emptyList(),
+        val thirdPartyNonImageBlockDomains: List<String> = emptyList(),
+        val nonImagePathPatterns: List<String> = emptyList()
     )
 
     data class ParsedPasswordFocus(
@@ -199,6 +203,10 @@ object OrbitCompanionBridge {
             put("blockDomains", JSONArray(config.blockDomains))
             put("exceptionDomains", JSONArray(config.exceptionDomains))
             put("pathPatterns", JSONArray(config.pathPatterns))
+            put("thirdPartyBlockDomains", JSONArray(config.thirdPartyBlockDomains))
+            put("nonImageBlockDomains", JSONArray(config.nonImageBlockDomains))
+            put("thirdPartyNonImageBlockDomains", JSONArray(config.thirdPartyNonImageBlockDomains))
+            put("nonImagePathPatterns", JSONArray(config.nonImagePathPatterns))
         }
     }
 

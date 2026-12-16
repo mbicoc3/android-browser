@@ -113,6 +113,26 @@ fun BrowserScreen(
                 groupId = activeTab?.groupId
             )
         },
+        onOpenPopupSession = { popupUri ->
+            val initialUrl = popupUri.trim()
+                .takeIf { it.isNotBlank() && !UrlUtils.isStartPage(it) }
+                ?: UrlUtils.POPUP_BLANK_URL
+            val createdTab = viewModel.openExtensionCreatedTab(
+                url = initialUrl,
+                selectTab = true,
+                isIncognito = activeTab?.isIncognito == true
+            )
+            sessionPool.createDeferredExtensionTabSession(
+                context = context,
+                tab = createdTab,
+                preferences = state.preferences,
+                callbacks = viewModel,
+                initialDispatchedUrl = initialUrl.takeIf { it != UrlUtils.POPUP_BLANK_URL }
+            )
+        },
+        onCloseTabRequested = {
+            activeTab?.id?.let(viewModel::closeTab)
+        },
         onInstallExtensionFromUrl = onInstallExtensionFromUrl
     )
     var showToolsSheet by remember { mutableStateOf(false) }
@@ -296,10 +316,8 @@ fun BrowserScreen(
             pullRefreshFraction = 0f
             isPullRefreshing = false
         } else if (isPullRefreshing) {
-            delay(if (activeTab?.isLoading == true) 900L else 450L)
-            if (activeTab?.isLoading != true || isPullRefreshing) {
-                isPullRefreshing = false
-            }
+            delay(if (activeTab?.isLoading == true) 2_400L else 350L)
+            isPullRefreshing = false
         }
     }
 
@@ -501,5 +519,10 @@ fun BrowserScreen(
     BrowserJsDialogHost(
         request = webChromeState.activeJsDialog,
         onDismissed = webChromeState.dismissJsDialog
+    )
+
+    BrowserWebPromptHost(
+        request = webChromeState.activeWebPrompt,
+        onDismissed = webChromeState.dismissWebPrompt
     )
 }

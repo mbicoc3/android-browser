@@ -424,6 +424,65 @@ class SystemAutofillGeckoIntegrationTest {
         assertTrue(triggeredFromMenu)
     }
 
+    @Test
+    fun browserAutofillSettings_showsGoogleCompatibilityNoteOnlyWhenGmsActive() {
+        val gmsStatus = SystemAutofillStatus(
+            isSupported = true,
+            isOrbitEnabled = false,
+            isSystemAutofillEnabled = true,
+            isExternalProviderActive = true,
+            servicePackageName = "com.google.android.gms"
+        )
+        val nonGmsStatus = gmsStatus.copy(servicePackageName = "com.x8bit.bitwarden")
+        var currentStatus by mutableStateOf(gmsStatus)
+
+        assertTrue(com.example.feature.passwords.autofill.SystemAutofillHelper.isGooglePasswordManagerActive(gmsStatus))
+        assertFalse(com.example.feature.passwords.autofill.SystemAutofillHelper.isGooglePasswordManagerActive(nonGmsStatus))
+
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.LIGHT) {
+                BrowserAutofillSettingsSection(
+                    prefs = BrowserPreferences(),
+                    systemAutofillStatus = currentStatus,
+                    onSystemAutofillEnabledChange = {},
+                    onSystemAutofillInPrivateTabsChange = {},
+                    onBrowserAutofillModeChange = {},
+                    onOpenSystemAutofillSettings = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("setting_autofill_google_note").assertIsDisplayed()
+        currentStatus = nonGmsStatus
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithTag("setting_autofill_google_note").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun orbitGeckoView_syncAutofillPolicy_updatesPolicyAndImportanceFlags() {
+        val geckoView = com.example.core.webengine.OrbitGeckoView(context)
+        geckoView.syncAutofillPolicy(
+            enabled = true,
+            isIncognito = false,
+            allowInPrivate = false,
+            url = "about:blank"
+        )
+        assertFalse(geckoView.activePolicyForTesting.allowed)
+        assertEquals(
+            android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS,
+            geckoView.importantForAutofill
+        )
+
+        geckoView.syncAutofillPolicy(
+            enabled = true,
+            isIncognito = false,
+            allowInPrivate = false,
+            url = "https://github.com/login"
+        )
+        assertTrue(geckoView.activePolicyForTesting.allowed)
+        assertEquals(android.view.View.IMPORTANT_FOR_AUTOFILL_YES, geckoView.importantForAutofill)
+    }
+
     private suspend fun waitUntil(timeoutMs: Long = 5_000L, predicate: suspend () -> Boolean) {
         val start = System.currentTimeMillis()
         while (!predicate()) {

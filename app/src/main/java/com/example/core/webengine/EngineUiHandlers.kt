@@ -19,7 +19,10 @@ data class EngineChromeUiHandlers(
     val onShowFileChooser: ((EngineFileChooserRequest) -> Boolean)? = null,
     val onFullscreenChanged: ((Boolean) -> Unit)? = null,
     val onJsDialog: ((EngineJsDialogRequest) -> Unit)? = null,
+    val onWebPrompt: ((EngineWebPromptRequest) -> Unit)? = null,
     val onOpenPopupUrl: ((String) -> Unit)? = null,
+    val onOpenPopupSession: ((String) -> org.mozilla.geckoview.GeckoSession?)? = null,
+    val onCloseTabRequested: (() -> Unit)? = null,
     val onInstallExtensionFromUrl: ((String) -> Unit)? = null
 )
 

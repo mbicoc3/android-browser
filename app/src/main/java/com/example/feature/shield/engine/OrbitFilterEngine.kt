@@ -2,22 +2,9 @@ package com.example.feature.shield.engine
 
 import com.example.core.webengine.BlockDecision
 import com.example.core.webengine.ContentBlockerEngine
+import com.example.core.webengine.OrbitCompanionBridge
 import com.example.core.webengine.WebResourceCategory
 import com.example.feature.shield.model.ShieldEngineStats
-
-private data class NetworkMatcherEntry(
-    val rawRule: String,
-    val listSource: String,
-    val thirdPartyOnly: Boolean = false,
-    val requiredCategory: WebResourceCategory? = null
-)
-
-private data class PathRuleEntry(
-    val patternLower: String,
-    val rawRule: String,
-    val listSource: String,
-    val thirdPartyOnly: Boolean = false
-)
 
 private data class CosmeticSelectorEntry(
     val selector: String,
@@ -41,8 +28,8 @@ private data class CompiledShieldSnapshot(
 
 /**
  * High-speed ABP / EasyPrivacy / AdGuard rule & CSS cosmetic filter engine.
- * Compiles rules into an immutable domain map snapshot for O(label-depth) sub-resource lookups
- * on WebView's background IO thread, with bounded cosmetic CSS caching and optional native JNI delegation.
+ * Compiles rules via [AbpRuleParser] into an immutable snapshot for O(label-depth) lookups
+ * and safeCompanion WebExtension export without false-positive image blocking.
  */
 class OrbitFilterEngine(
     private val nativeBackend: NativeAdblockBackend = NativeAdblockBridge
@@ -130,13 +117,75 @@ class OrbitFilterEngine(
         enabled: Boolean,
         maxDomains: Int = 15_000,
         maxPaths: Int = 250
-    ): com.example.core.webengine.OrbitCompanionBridge.CompanionShieldConfig {
+    ): OrbitCompanionBridge.CompanionShieldConfig {
         val current = snapshot
-        return com.example.core.webengine.OrbitCompanionBridge.CompanionShieldConfig(
+        val globalBlock = ArrayList<String>()
+        val thirdPartyBlock = ArrayList<String>()
+        val nonImageBlock = ArrayList<String>()
+        val thirdPartyNonImageBlock = ArrayList<String>()
+
+        for ((domain, entry) in current.blockDomains) {
+            // Never export document-scoped ($domain=) or $first-party-only rules as unscoped globals.
+            if (entry.includedDocDomains.isNotEmpty() ||
+                entry.excludedDocDomains.isNotEmpty() ||
+                entry.firstPartyOnly
+            ) {
+                continue
+            }
+            val imageBit = AbpRuleParser.categoryBit(WebResourceCategory.IMAGE)
+            val appliesToImages = !entry.excludeImage &&
+                (entry.requiredCategoryMask == 0 || (entry.requiredCategoryMask and imageBit) != 0)
+            when {
+                appliesToImages && !entry.thirdPartyOnly -> if (globalBlock.size < maxDomains) globalBlock.add(domain)
+                appliesToImages && entry.thirdPartyOnly -> if (thirdPartyBlock.size < maxDomains) thirdPartyBlock.add(domain)
+                !appliesToImages && !entry.thirdPartyOnly -> if (nonImageBlock.size < maxDomains) nonImageBlock.add(domain)
+                !appliesToImages && entry.thirdPartyOnly -> {
+                    if (thirdPartyNonImageBlock.size < maxDomains) thirdPartyNonImageBlock.add(domain)
+                }
+            }
+        }
+
+        val unscopedExceptions = current.exceptionDomains.entries
+            .asSequence()
+            .filter { (_, entry) ->
+                entry.includedDocDomains.isEmpty() &&
+                    entry.excludedDocDomains.isEmpty() &&
+                    !entry.thirdPartyOnly &&
+                    !entry.firstPartyOnly &&
+                    entry.requiredCategoryMask == 0
+            }
+            .map { it.key }
+            .take(maxDomains)
+            .toList()
+
+        val imageSafePaths = ArrayList<String>()
+        val nonImagePaths = ArrayList<String>()
+        for (rule in current.blockPathRules) {
+            if (rule.includedDocDomains.isNotEmpty() ||
+                rule.excludedDocDomains.isNotEmpty() ||
+                rule.firstPartyOnly
+            ) {
+                continue
+            }
+            val imageBit = AbpRuleParser.categoryBit(WebResourceCategory.IMAGE)
+            val appliesToImages = !rule.excludeImage &&
+                (rule.requiredCategoryMask == 0 || (rule.requiredCategoryMask and imageBit) != 0)
+            if (appliesToImages && !rule.thirdPartyOnly) {
+                if (imageSafePaths.size < maxPaths) imageSafePaths.add(rule.patternLower)
+            } else {
+                if (nonImagePaths.size < maxPaths) nonImagePaths.add(rule.patternLower)
+            }
+        }
+
+        return OrbitCompanionBridge.CompanionShieldConfig(
             enabled = enabled,
-            blockDomains = current.blockDomains.keys.take(maxDomains),
-            exceptionDomains = current.exceptionDomains.keys.take(maxDomains),
-            pathPatterns = current.blockPathRules.take(maxPaths).map { it.patternLower }
+            blockDomains = globalBlock,
+            exceptionDomains = unscopedExceptions,
+            pathPatterns = imageSafePaths,
+            thirdPartyBlockDomains = thirdPartyBlock,
+            nonImageBlockDomains = nonImageBlock,
+            thirdPartyNonImageBlockDomains = thirdPartyNonImageBlock,
+            nonImagePathPatterns = nonImagePaths
         )
     }
 
@@ -170,7 +219,13 @@ class OrbitFilterEngine(
         val isThirdParty = normalizedDocHost != null &&
             baseDomain(requestHost) != baseDomain(normalizedDocHost)
 
-        val exceptionMatch = findMatchingDomain(requestHost, current.exceptionDomains, isThirdParty, category)
+        val exceptionMatch = findMatchingDomain(
+            host = requestHost,
+            table = current.exceptionDomains,
+            isThirdParty = isThirdParty,
+            documentHost = normalizedDocHost,
+            category = category
+        )
         if (exceptionMatch != null) {
             return BlockDecision(
                 shouldBlock = false,
@@ -179,7 +234,13 @@ class OrbitFilterEngine(
             )
         }
 
-        val domainMatch = findMatchingDomain(requestHost, current.blockDomains, isThirdParty, category)
+        val domainMatch = findMatchingDomain(
+            host = requestHost,
+            table = current.blockDomains,
+            isThirdParty = isThirdParty,
+            documentHost = normalizedDocHost,
+            category = category
+        )
         if (domainMatch != null) {
             return BlockDecision(
                 shouldBlock = true,
@@ -193,7 +254,18 @@ class OrbitFilterEngine(
             val rules = current.blockPathRules
             for (i in 0 until rules.size) {
                 val rule = rules[i]
-                if ((!rule.thirdPartyOnly || isThirdParty) && lowerUrl.contains(rule.patternLower)) {
+                val matchesScope = AbpRuleParser.matchesCategoryAndParty(
+                    thirdPartyOnly = rule.thirdPartyOnly,
+                    firstPartyOnly = rule.firstPartyOnly,
+                    excludeImage = rule.excludeImage,
+                    requiredCategoryMask = rule.requiredCategoryMask,
+                    includedDocDomains = rule.includedDocDomains,
+                    excludedDocDomains = rule.excludedDocDomains,
+                    isThirdParty = isThirdParty,
+                    documentHost = normalizedDocHost,
+                    category = category
+                )
+                if (matchesScope && lowerUrl.contains(rule.patternLower)) {
                     return BlockDecision(
                         shouldBlock = true,
                         matchedRule = rule.rawRule,
@@ -262,6 +334,7 @@ class OrbitFilterEngine(
         host: String,
         table: Map<String, NetworkMatcherEntry>,
         isThirdParty: Boolean,
+        documentHost: String?,
         category: WebResourceCategory
     ): NetworkMatcherEntry? {
         if (table.isEmpty()) return null
@@ -269,8 +342,17 @@ class OrbitFilterEngine(
         visitHostChain(host) { candidate ->
             val entry = table[candidate]
             if (entry != null &&
-                (!entry.thirdPartyOnly || isThirdParty) &&
-                (entry.requiredCategory == null || entry.requiredCategory == category)
+                AbpRuleParser.matchesCategoryAndParty(
+                    thirdPartyOnly = entry.thirdPartyOnly,
+                    firstPartyOnly = entry.firstPartyOnly,
+                    excludeImage = entry.excludeImage,
+                    requiredCategoryMask = entry.requiredCategoryMask,
+                    includedDocDomains = entry.includedDocDomains,
+                    excludedDocDomains = entry.excludedDocDomains,
+                    isThirdParty = isThirdParty,
+                    documentHost = documentHost,
+                    category = category
+                )
             ) {
                 matched = entry
                 true
@@ -323,78 +405,19 @@ class OrbitFilterEngine(
 
         fun ingest(sourceName: String, lines: List<String>) {
             for (i in 0 until lines.size) {
-                val line = lines[i].trim()
-                if (line.isEmpty() ||
-                    line[0] == '!' ||
-                    line.startsWith("[Adblock", ignoreCase = true) ||
-                    line.startsWith("# ") ||
-                    line == "#"
-                ) {
-                    continue
-                }
-                if (line.contains("#?#") || line.contains("#$#") || line.contains("#@#") || line.contains("+js(")) {
-                    continue
-                }
-                val cosmeticIdx = line.indexOf("##")
-                if (cosmeticIdx >= 0) {
-                    val domainPart = line.substring(0, cosmeticIdx).trim()
-                    val selector = line.substring(cosmeticIdx + 2).trim()
-                    if (isSafeCssSelector(selector)) {
-                        parseCosmeticRule(domainPart, selector, globalCosmetic, hostCosmetic)
+                when (val parsed = AbpRuleParser.parseLine(lines[i], sourceName)) {
+                    is ParsedAbpLine.Cosmetic -> {
+                        parseCosmeticRule(parsed.domainPart, parsed.selector, globalCosmetic, hostCosmetic)
                     }
-                    continue
-                }
-
-                val isException = line.startsWith("@@")
-                val bodyStart = if (isException) 2 else 0
-                val dollarIdx = line.indexOf('$', bodyStart)
-                val patternPart = (if (dollarIdx >= 0) line.substring(bodyStart, dollarIdx) else line.substring(bodyStart)).trim()
-
-                var thirdPartyOnly = false
-                var categoryHint: WebResourceCategory? = null
-                if (dollarIdx >= 0 && dollarIdx + 1 < line.length) {
-                    var optStart = dollarIdx + 1
-                    while (optStart <= line.length) {
-                        val comma = line.indexOf(',', optStart)
-                        val optEnd = if (comma >= 0) comma else line.length
-                        val token = line.substring(optStart, optEnd).trim().lowercase()
-                        when (token) {
-                            "third-party", "3p" -> thirdPartyOnly = true
-                            "script" -> if (categoryHint == null) categoryHint = WebResourceCategory.SCRIPT
-                            "image" -> if (categoryHint == null) categoryHint = WebResourceCategory.IMAGE
-                            "stylesheet" -> if (categoryHint == null) categoryHint = WebResourceCategory.STYLESHEET
-                            "xmlhttprequest", "xhr" -> if (categoryHint == null) categoryHint = WebResourceCategory.XHR_FETCH
+                    is ParsedAbpLine.DomainRule -> {
+                        if (parsed.isException) {
+                            exceptionDomains.putIfAbsent(parsed.domain, parsed.entry)
+                        } else {
+                            blockDomains.putIfAbsent(parsed.domain, parsed.entry)
                         }
-                        if (comma < 0) break
-                        optStart = comma + 1
                     }
-                }
-
-                val domainCandidate = extractDomainCandidate(patternPart)
-                if (domainCandidate != null) {
-                    val entry = NetworkMatcherEntry(
-                        rawRule = line,
-                        listSource = sourceName,
-                        thirdPartyOnly = thirdPartyOnly,
-                        requiredCategory = categoryHint
-                    )
-                    if (isException) {
-                        exceptionDomains.putIfAbsent(domainCandidate, entry)
-                    } else {
-                        blockDomains.putIfAbsent(domainCandidate, entry)
-                    }
-                } else if (!isException && patternPart.length >= 6 && !patternPart.startsWith("/")) {
-                    val cleanPattern = patternPart.trim('*').lowercase()
-                    if (cleanPattern.length >= 6 && !cleanPattern.contains('*')) {
-                        blockPaths.add(
-                            PathRuleEntry(
-                                patternLower = cleanPattern,
-                                rawRule = line,
-                                listSource = sourceName,
-                                thirdPartyOnly = thirdPartyOnly
-                            )
-                        )
-                    }
+                    is ParsedAbpLine.PathRule -> blockPaths.add(parsed.entry)
+                    null -> Unit
                 }
             }
         }
@@ -455,39 +478,6 @@ class OrbitFilterEngine(
         }
     }
 
-    private fun extractDomainCandidate(pattern: String): String? {
-        var clean = pattern.trim()
-        if (clean.startsWith("0.0.0.0 ") || clean.startsWith("127.0.0.1 ")) {
-            clean = clean.substringAfter(' ').trim()
-        }
-        if (clean.startsWith("||")) {
-            clean = clean.removePrefix("||")
-        } else if (clean.startsWith("https://") || clean.startsWith("http://")) {
-            clean = clean.substringAfter("://")
-        }
-        clean = clean.removePrefix("www.")
-        val isPureDomainAnchor = clean.endsWith("^") || (!clean.contains('/') && !clean.contains('*'))
-        if (!isPureDomainAnchor) return null
-
-        val domain = clean.trimEnd('^', '/').lowercase()
-        if (domain.isBlank() ||
-            domain.contains('*') ||
-            domain.contains('/') ||
-            domain.contains(' ') ||
-            !domain.contains('.')
-        ) {
-            return null
-        }
-        return domain
-    }
-
-    private fun isSafeCssSelector(selector: String): Boolean {
-        if (selector.isBlank() || selector.length > 180) return false
-        return !selector.contains('{') &&
-            !selector.contains('}') &&
-            !selector.contains("</style", ignoreCase = true)
-    }
-
     private fun normalizeHost(rawHost: String?): String? =
         ShieldDomainUtils.normalizeHost(rawHost)
 
@@ -513,4 +503,3 @@ class OrbitFilterEngine(
             ShieldDomainUtils.baseDomain(host)
     }
 }
-

@@ -1,0 +1,403 @@
+package com.example.feature.browser.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ListAlt
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.core.common.UrlUtils
+import com.example.core.ui.components.OrbitDialog
+import com.example.core.ui.components.OrbitModalBottomSheet
+import com.example.core.ui.components.OrbitPrimaryButton
+import com.example.core.ui.components.OrbitSecondaryButton
+import com.example.core.ui.components.OrbitSheetHeader
+import com.example.core.ui.components.OrbitTextField
+import com.example.core.webengine.EngineConfirmActionKind
+import com.example.core.webengine.EngineWebPromptRequest
+
+@Composable
+internal fun BrowserWebPromptHost(
+    request: EngineWebPromptRequest?,
+    onDismissed: () -> Unit
+) {
+    if (request == null) return
+
+    var responded by remember(request) { mutableStateOf(false) }
+
+    val cancelPrompt: () -> Unit = {
+        if (!responded) {
+            responded = true
+            when (request) {
+                is EngineWebPromptRequest.Choice -> request.onCancel()
+                is EngineWebPromptRequest.DateTime -> request.onCancel()
+                is EngineWebPromptRequest.Color -> request.onCancel()
+                is EngineWebPromptRequest.Auth -> request.onCancel()
+                is EngineWebPromptRequest.ConfirmAction -> request.onCancel()
+            }
+            onDismissed()
+        }
+    }
+
+    DisposableEffect(request) {
+        onDispose {
+            if (!responded) {
+                responded = true
+                when (request) {
+                    is EngineWebPromptRequest.Choice -> request.onCancel()
+                    is EngineWebPromptRequest.DateTime -> request.onCancel()
+                    is EngineWebPromptRequest.Color -> request.onCancel()
+                    is EngineWebPromptRequest.Auth -> request.onCancel()
+                    is EngineWebPromptRequest.ConfirmAction -> request.onCancel()
+                }
+            }
+        }
+    }
+
+    when (request) {
+        is EngineWebPromptRequest.Choice -> ChoicePromptSheet(
+            request = request,
+            onConfirm = { pickedIds ->
+                if (!responded) {
+                    responded = true
+                    request.onConfirm(pickedIds)
+                    onDismissed()
+                }
+            },
+            onCancel = cancelPrompt
+        )
+        is EngineWebPromptRequest.DateTime -> DateTimePromptDialog(
+            request = request,
+            onConfirm = { formatted ->
+                if (!responded) {
+                    responded = true
+                    request.onConfirm(formatted)
+                    onDismissed()
+                }
+            },
+            onCancel = cancelPrompt
+        )
+        is EngineWebPromptRequest.Color -> ColorPromptDialog(
+            request = request,
+            onConfirm = { hex ->
+                if (!responded) {
+                    responded = true
+                    request.onConfirm(hex)
+                    onDismissed()
+                }
+            },
+            onCancel = cancelPrompt
+        )
+        is EngineWebPromptRequest.Auth -> AuthPromptDialog(
+            request = request,
+            onConfirm = { user, pass ->
+                if (!responded) {
+                    responded = true
+                    request.onConfirm(user, pass)
+                    onDismissed()
+                }
+            },
+            onCancel = cancelPrompt
+        )
+        is EngineWebPromptRequest.ConfirmAction -> ConfirmActionPromptDialog(
+            request = request,
+            onConfirm = {
+                if (!responded) {
+                    responded = true
+                    request.onConfirm()
+                    onDismissed()
+                }
+            },
+            onCancel = cancelPrompt
+        )
+    }
+}
+
+@Composable
+private fun ChoicePromptSheet(
+    request: EngineWebPromptRequest.Choice,
+    onConfirm: (List<String>) -> Unit,
+    onCancel: () -> Unit
+) {
+    val selectedIds = remember(request) {
+        mutableStateListOf<String>().apply {
+            addAll(request.items.filter { !it.isGroupHeader && !it.separator && it.selected }.map { it.id })
+        }
+    }
+    val sheetTitle = request.title.ifBlank {
+        stringResource(if (request.isMultiple) R.string.web_prompt_choice_multiple_title else R.string.web_prompt_choice_title)
+    }
+    val hostSubtitle = UrlUtils.extractHost(request.url).takeIf { it.isNotBlank() && it != "Start Page" }
+
+    OrbitModalBottomSheet(
+        onDismissRequest = onCancel,
+        scrollable = false,
+        modifier = Modifier.testTag("web_choice_prompt_sheet")
+    ) { palette ->
+        OrbitSheetHeader(
+            title = sheetTitle,
+            subtitle = hostSubtitle,
+            icon = Icons.Outlined.ListAlt
+        )
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 380.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(palette.tile)
+        ) {
+            items(request.items) { option ->
+                when {
+                    option.separator -> HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        color = palette.hairline
+                    )
+                    option.isGroupHeader -> Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                    else -> {
+                        val isSelected = selectedIds.contains(option.id)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .alpha(if (option.disabled) 0.45f else 1f)
+                                .clickable(enabled = !option.disabled) {
+                                    if (request.isMultiple) {
+                                        if (isSelected) selectedIds.remove(option.id)
+                                        else selectedIds.add(option.id)
+                                    } else {
+                                        onConfirm(listOf(option.id))
+                                    }
+                                }
+                                .padding(
+                                    start = if (option.isIndented) 28.dp else 14.dp,
+                                    end = 14.dp,
+                                    top = 8.dp,
+                                    bottom = 8.dp
+                                )
+                                .testTag("choice_option_${option.id}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (request.isMultiple) {
+                                Checkbox(checked = isSelected, onCheckedChange = null, enabled = !option.disabled)
+                            } else {
+                                RadioButton(selected = isSelected, onClick = null, enabled = !option.disabled)
+                            }
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (request.isMultiple) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OrbitSecondaryButton(
+                    text = stringResource(R.string.action_cancel),
+                    onClick = onCancel,
+                    modifier = Modifier.weight(1f)
+                )
+                OrbitPrimaryButton(
+                    text = stringResource(R.string.web_prompt_done),
+                    onClick = { onConfirm(selectedIds.toList()) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("choice_prompt_done")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuthPromptDialog(
+    request: EngineWebPromptRequest.Auth,
+    onConfirm: (username: String?, password: String) -> Unit,
+    onCancel: () -> Unit
+) {
+    var username by remember(request) { mutableStateOf(request.defaultUsername) }
+    var password by remember(request) { mutableStateOf("") }
+    val hostLabel = UrlUtils.extractHost(request.url).ifBlank { request.url }
+
+    OrbitDialog(
+        onDismissRequest = onCancel,
+        title = stringResource(if (request.isProxy) R.string.web_prompt_auth_proxy_title else R.string.web_prompt_auth_title),
+        subtitle = hostLabel,
+        icon = Icons.Outlined.Lock,
+        actions = {
+            OrbitSecondaryButton(
+                text = stringResource(R.string.action_cancel),
+                onClick = onCancel,
+                modifier = Modifier.weight(1f)
+            )
+            OrbitPrimaryButton(
+                text = stringResource(R.string.js_dialog_ok),
+                onClick = { onConfirm(if (request.onlyPassword) null else username, password) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    ) {
+        if (request.message.isNotBlank()) {
+            Text(text = request.message, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (request.previousFailed) {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
+            ) {
+                Text(
+                    text = stringResource(R.string.web_prompt_auth_failed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
+        if (!request.onlyPassword) {
+            OrbitTextField(
+                value = username,
+                onValueChange = { username = it },
+                placeholder = stringResource(R.string.web_prompt_auth_username)
+            )
+        }
+        OrbitTextField(
+            value = password,
+            onValueChange = { password = it },
+            placeholder = stringResource(R.string.web_prompt_auth_password),
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+        )
+    }
+}
+
+@Composable
+private fun ConfirmActionPromptDialog(
+    request: EngineWebPromptRequest.ConfirmAction,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val hostLabel = UrlUtils.extractHost(request.url).ifBlank { request.url }
+    val (titleRes, msgRes, actionRes, icon) = when (request.kind) {
+        EngineConfirmActionKind.REPOST -> ConfirmUiMeta(
+            R.string.web_prompt_repost_title,
+            R.string.web_prompt_repost_message,
+            R.string.web_prompt_repost_confirm,
+            Icons.Outlined.Refresh
+        )
+        EngineConfirmActionKind.BEFORE_UNLOAD -> ConfirmUiMeta(
+            R.string.web_prompt_before_unload_title,
+            R.string.web_prompt_before_unload_message,
+            R.string.web_prompt_before_unload_confirm,
+            Icons.Outlined.WarningAmber
+        )
+        EngineConfirmActionKind.POPUP -> ConfirmUiMeta(
+            R.string.web_prompt_popup_title,
+            R.string.web_prompt_popup_message,
+            R.string.web_prompt_popup_allow,
+            Icons.Outlined.OpenInNew
+        )
+    }
+
+    OrbitDialog(
+        onDismissRequest = onCancel,
+        title = stringResource(titleRes),
+        subtitle = hostLabel,
+        icon = icon,
+        actions = {
+            OrbitSecondaryButton(
+                text = stringResource(R.string.action_cancel),
+                onClick = onCancel,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("confirm_prompt_cancel")
+            )
+            OrbitPrimaryButton(
+                text = stringResource(actionRes),
+                onClick = onConfirm,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("confirm_prompt_allow")
+            )
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(text = stringResource(msgRes), style = MaterialTheme.typography.bodyMedium)
+            if (request.targetUrl.isNotBlank()) {
+                Text(
+                    text = request.targetUrl,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.size(2.dp))
+        }
+    }
+}
+
+private data class ConfirmUiMeta(
+    val titleRes: Int,
+    val msgRes: Int,
+    val actionRes: Int,
+    val icon: ImageVector
+)

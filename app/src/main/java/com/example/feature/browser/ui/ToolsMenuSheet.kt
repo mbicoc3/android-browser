@@ -6,7 +6,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,11 +47,11 @@ import com.example.core.registry.BrowserToolRegistry
 import com.example.core.ui.components.OrbitActionPill
 import com.example.core.ui.components.OrbitCompactSwitchTile
 import com.example.core.ui.components.OrbitModalBottomSheet
+import com.example.core.ui.components.OrbitPagedActionSlider
 import com.example.core.ui.components.OrbitSheetBentoTile
 import com.example.core.ui.components.OrbitSheetHairlineDivider
 import com.example.core.ui.components.OrbitSheetHeader
 import com.example.core.ui.components.OrbitSheetPanel
-import com.example.core.ui.components.OrbitSheetStatusPill
 import com.example.feature.extensions.model.InstalledExtensionUi
 
 @Composable
@@ -83,6 +82,14 @@ fun ToolsMenuSheet(
     }
     var showGesturesGuide by remember { mutableStateOf(false) }
 
+    val headerSubtitle = remember(isPageActive, blockTrackers, blockedTrackersCount) {
+        if (isPageActive && blockTrackers) {
+            "v${BuildConfig.VERSION_NAME} · $blockedTrackersCount blocked"
+        } else {
+            "v${BuildConfig.VERSION_NAME}"
+        }
+    }
+
     OrbitModalBottomSheet(
         onDismissRequest = onDismiss,
         scrollable = true,
@@ -90,16 +97,10 @@ fun ToolsMenuSheet(
     ) {
         OrbitSheetHeader(
             title = "Orbit",
-            subtitle = "v${BuildConfig.VERSION_NAME}",
+            subtitle = headerSubtitle,
             icon = Icons.Outlined.Tune,
             iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
             trailing = {
-                if (isPageActive && blockTrackers) {
-                    OrbitSheetStatusPill(
-                        text = "$blockedTrackersCount blocked",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 if (onOpenMiniBrowser != null || miniModule != null) {
                     OrbitActionPill(
                         label = stringResource(
@@ -173,7 +174,7 @@ fun ToolsMenuSheet(
                 enabled = true,
                 testTag = "menu_toggle_site_unblock",
                 onCheckedChange = onToggleSiteUnblock,
-                modifier = Modifier.weight(1.48f)
+                modifier = Modifier.weight(1.32f)
             )
             extensionsModule?.let { extMod ->
                 OrbitSheetPanel(
@@ -182,7 +183,7 @@ fun ToolsMenuSheet(
                         onModuleClick(extMod)
                     },
                     modifier = Modifier
-                        .weight(0.92f)
+                        .weight(1f)
                         .testTag("menu_quick_extensions_button")
                 ) {
                     Row(
@@ -237,49 +238,41 @@ fun ToolsMenuSheet(
         OrbitSheetPanel(
             modifier = Modifier.testTag("tools_sheet_unified_grid")
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                modules.chunked(4).forEach { rowModules ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        rowModules.forEach { module ->
-                            val isHighlighted =
-                                (module.id == BrowserToolRegistry.ACTION_TOGGLE_DESKTOP && isDesktopMode) ||
-                                    (module.id == "shield" && blockTrackers) ||
-                                    (module.id == BrowserToolRegistry.ACTION_OPEN_MINI_BROWSER && hasMinimizedMiniBrowser)
-                            val enabled = !module.isInPageAction ||
-                                module.id == BrowserToolRegistry.ACTION_TOGGLE_INCOGNITO ||
-                                module.id == BrowserToolRegistry.ACTION_OPEN_MINI_BROWSER ||
-                                isPageActive
+            OrbitPagedActionSlider(
+                items = modules,
+                columns = 4,
+                rowsPerPage = 2,
+                rowHeight = 72.dp,
+                rowSpacing = 4.dp,
+                columnSpacing = 4.dp,
+                pagerTestTag = "tools_sheet_slider_pager",
+                dotTestTagPrefix = "tools_slider_dot_",
+                itemKey = { it.id },
+                modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 6.dp)
+            ) { module, itemModifier ->
+                val isHighlighted =
+                    (module.id == BrowserToolRegistry.ACTION_TOGGLE_DESKTOP && isDesktopMode) ||
+                        (module.id == "shield" && blockTrackers) ||
+                        (module.id == BrowserToolRegistry.ACTION_OPEN_MINI_BROWSER && hasMinimizedMiniBrowser)
+                val enabled = !module.isInPageAction ||
+                    module.id == BrowserToolRegistry.ACTION_TOGGLE_INCOGNITO ||
+                    module.id == BrowserToolRegistry.ACTION_OPEN_MINI_BROWSER ||
+                    isPageActive
 
-                            OrbitSheetBentoTile(
-                                label = module.title,
-                                icon = module.icon,
-                                enabled = enabled,
-                                selected = isHighlighted,
-                                accentColor = MaterialTheme.colorScheme.onSurface,
-                                onClick = {
-                                    if (enabled) {
-                                        onDismiss()
-                                        onModuleClick(module)
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("sheet_tool_${module.id}")
-                            )
+                OrbitSheetBentoTile(
+                    label = module.title,
+                    icon = module.icon,
+                    enabled = enabled,
+                    selected = isHighlighted,
+                    accentColor = MaterialTheme.colorScheme.onSurface,
+                    onClick = {
+                        if (enabled) {
+                            onDismiss()
+                            onModuleClick(module)
                         }
-                        repeat(4 - rowModules.size) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
+                    },
+                    modifier = itemModifier.testTag("sheet_tool_${module.id}")
+                )
             }
         }
 

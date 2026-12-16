@@ -102,6 +102,14 @@ fun BrowserAutofillSettingsSection(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (SystemAutofillHelper.isGooglePasswordManagerActive(systemAutofillStatus)) {
+                            Text(
+                                text = stringResource(R.string.autofill_google_restriction_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("setting_autofill_google_note")
+                            )
+                        }
                         OrbitSecondaryButton(
                             text = if (systemAutofillStatus.isOrbitEnabled) {
                                 "${stringResource(R.string.autofill_settings_title)} · ${stringResource(R.string.autofill_status_active)}"

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
@@ -34,8 +35,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlin.math.roundToInt
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
 import com.example.core.datastore.SiteUnblockMode
@@ -222,12 +225,13 @@ internal fun BrowserWebStage(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = topInsetDp, bottom = bottomInsetDp)
-                    .graphicsLayer {
-                        translationY = if (!pinBarsInLayout && !isFullscreenVideo) {
-                            scrollCoordinator.topHeaderHeightPx * scrollCoordinator.overlayProgress
+                    .offset {
+                        val dyPx = if (!pinBarsInLayout && !isFullscreenVideo) {
+                            (scrollCoordinator.topHeaderHeightPx * scrollCoordinator.overlayProgress).roundToInt()
                         } else {
-                            0f
+                            0
                         }
+                        IntOffset(0, dyPx)
                     }
                     .testTag("browser_web_viewport_container")
             ) {
@@ -448,18 +452,25 @@ internal fun BrowserWebViewport(
             container.currentScrollYProvider = {
                 (session as? GeckoWebEngineSession)?.lastKnownScrollY ?: 0
             }
+            val pendingUrl = if (isStartPage) null else viewModel.consumePendingLoad(activeTab.id)
+            val effectiveAutofillUrl = if (isStartPage) {
+                null
+            } else {
+                pendingUrl?.takeIf { !UrlUtils.isStartPage(it) }
+                    ?: session.currentUrl?.takeIf { !UrlUtils.isStartPage(it) }
+                    ?: activeTab.url
+            }
             container.syncAutofillPolicy(
                 enabled = preferences.systemAutofillEnabled,
                 isIncognito = activeTab.isIncognito,
                 allowInPrivate = preferences.systemAutofillInPrivateTabs,
-                url = if (isStartPage) null else activeTab.url
+                url = effectiveAutofillUrl
             )
             container.setOnSystemAutofillApplied {
                 sessionPool.markExternalSystemAutofillApplied(activeTab.id)
             }
             container.bindSession(session)
 
-            val pendingUrl = viewModel.consumePendingLoad(activeTab.id)
             val justRestored = sessionPool.consumeJustRestoredFlag(activeTab.id)
             if (pendingUrl != null && !UrlUtils.isStartPage(pendingUrl)) {
                 session.loadUrl(pendingUrl)
@@ -467,6 +478,7 @@ internal fun BrowserWebViewport(
                 session.currentUrl.isNullOrBlank() &&
                 !session.canGoBack &&
                 !UrlUtils.isStartPage(activeTab.url) &&
+                activeTab.url != UrlUtils.POPUP_BLANK_URL &&
                 session.lastDispatchedUrl != activeTab.url
             ) {
                 session.loadUrl(activeTab.url)

@@ -50,6 +50,7 @@ enum class SearchEngine(
 
 object UrlUtils {
     const val START_PAGE_URL = "orbit://start"
+    const val POPUP_BLANK_URL = "about:blank#orbit-popup"
 
     fun isStartPage(url: String?): Boolean =
         url.isNullOrBlank() || url == START_PAGE_URL || url == "about:blank"

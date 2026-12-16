@@ -94,6 +94,7 @@ internal fun MiniBrowserSheet(
         onOpenPopupUrl = { popupUrl ->
             viewModel.loadUrlInMiniBrowser(popupUrl)
         },
+        onCloseTabRequested = viewModel::closeMiniBrowser,
         onInstallExtensionFromUrl = onInstallExtensionFromUrl
     )
     val latestContextMenu = rememberUpdatedState(onContextMenuRequested)
@@ -164,6 +165,20 @@ internal fun MiniBrowserSheet(
                     onDownloadRequestDetailed = stableDownloadDetailed
                 )
                 session.resumeSession()
+                val pendingUrl = viewModel.consumeMiniPendingLoad()
+                val effectiveAutofillUrl = pendingUrl?.takeIf { !UrlUtils.isStartPage(it) }
+                    ?: session.currentUrl?.takeIf { !UrlUtils.isStartPage(it) }
+                    ?: miniState.url
+                geckoView.syncAutofillPolicy(
+                    enabled = preferences.systemAutofillEnabled,
+                    isIncognito = miniState.isIncognito,
+                    allowInPrivate = preferences.systemAutofillInPrivateTabs,
+                    url = effectiveAutofillUrl
+                )
+                geckoView.onSystemAutofillApplied = {
+                    sessionPool.markExternalSystemAutofillApplied(MINI_BROWSER_SESSION_ID)
+                }
+
                 val geckoWrapper = session as? GeckoWebEngineSession
                 if (geckoWrapper != null) {
                     if (geckoView.session !== geckoWrapper.geckoSession) {
@@ -174,17 +189,7 @@ internal fun MiniBrowserSheet(
                     }
                     geckoWrapper.attachGeckoView(geckoView)
                 }
-                geckoView.syncAutofillPolicy(
-                    enabled = preferences.systemAutofillEnabled,
-                    isIncognito = miniState.isIncognito,
-                    allowInPrivate = preferences.systemAutofillInPrivateTabs,
-                    url = miniState.url
-                )
-                geckoView.onSystemAutofillApplied = {
-                    sessionPool.markExternalSystemAutofillApplied(MINI_BROWSER_SESSION_ID)
-                }
 
-                val pendingUrl = viewModel.consumeMiniPendingLoad()
                 if (pendingUrl != null && !UrlUtils.isStartPage(pendingUrl)) {
                     session.loadUrl(pendingUrl)
                 } else if (session.currentUrl.isNullOrBlank() &&
@@ -208,6 +213,11 @@ internal fun MiniBrowserSheet(
     BrowserJsDialogHost(
         request = webChromeState.activeJsDialog,
         onDismissed = webChromeState.dismissJsDialog
+    )
+
+    BrowserWebPromptHost(
+        request = webChromeState.activeWebPrompt,
+        onDismissed = webChromeState.dismissWebPrompt
     )
 }
 

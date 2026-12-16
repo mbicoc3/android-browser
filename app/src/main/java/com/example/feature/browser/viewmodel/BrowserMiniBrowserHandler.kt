@@ -205,6 +205,23 @@ internal class BrowserMiniBrowserHandler(
                 recordVisitIfNew(current.isIncognito, nextTitle ?: UrlUtils.extractHost(url), url)
             }
         }
+
+        override fun onMainFrameNetworkError(
+            tabId: String,
+            url: String,
+            errorCode: Int,
+            description: String
+        ) {
+            uiState.update { state ->
+                val cur = state.miniBrowser
+                if (!cur.hasActiveSession) return@update state
+                val host = UrlUtils.extractHost(url).ifBlank { url }
+                state.copy(
+                    miniBrowser = cur.copy(isLoading = false, progress = 100),
+                    statusBanner = "Unable to load $host (error $errorCode)"
+                )
+            }
+        }
     }
 
     fun openSheet(initialUrl: String? = null, isIncognitoOverride: Boolean? = null) {

@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
 import android.util.SparseArray
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewStructure
 import android.view.ViewTreeObserver
@@ -15,6 +16,7 @@ import android.view.autofill.AutofillValue
 import org.mozilla.geckoview.Autofill
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.PanZoomController
 
 /**
  * [GeckoView] subclass with explicit Android System Autofill policy synchronization,
@@ -37,6 +39,24 @@ class OrbitGeckoView @JvmOverloads constructor(
 
     var onSystemAutofillApplied: (() -> Unit)? = null
     var onAutofillFocusStateChanged: ((Boolean) -> Unit)? = null
+    var onTouchInputDetail: ((PanZoomController.InputResultDetail) -> Unit)? = null
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val listener = onTouchInputDetail
+        if (listener == null || session == null) {
+            return super.onTouchEvent(event)
+        }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            requestFocus()
+        }
+        onTouchEventForDetailResult(event).accept { detail ->
+            if (detail != null) {
+                listener(detail)
+            }
+        }
+        return true
+    }
 
     private val wrappedAutofillDelegate = OrbitGeckoAutofillDelegate(
         delegateProvider = { platformAutofillDelegate },
@@ -66,6 +86,7 @@ class OrbitGeckoView @JvmOverloads constructor(
         allowInPrivate: Boolean,
         url: String?
     ) {
+        val wasAllowed = currentPolicy.allowed
         val next = OrbitAutofillPolicy.forSession(
             enabled = enabled,
             isIncognito = isIncognito,
@@ -75,7 +96,7 @@ class OrbitGeckoView @JvmOverloads constructor(
         if (next != currentPolicy) {
             currentPolicy = next
         }
-        applyPolicyFlags()
+        applyPolicyFlags(becameAllowed = !wasAllowed && next.allowed)
     }
 
     override fun onProvideAutofillVirtualStructure(structure: ViewStructure, flags: Int) {
@@ -115,7 +136,11 @@ class OrbitGeckoView @JvmOverloads constructor(
         val afSession = runCatching { activeSession.autofillSession }.getOrNull() ?: return false
         val target = resolveAutofillTarget(afSession) ?: return false
         val (virtualId, bounds) = target
+        if (!isFocused) {
+            requestFocus()
+        }
         return runCatching {
+            afm.notifyViewEntered(this, virtualId, bounds)
             afm.requestAutofill(this, virtualId, bounds)
             true
         }.getOrDefault(false)
@@ -178,7 +203,7 @@ class OrbitGeckoView @JvmOverloads constructor(
         }
     }
 
-    private fun applyPolicyFlags() {
+    private fun applyPolicyFlags(becameAllowed: Boolean = false) {
         val allowed = currentPolicy.allowed
         if (autofillEnabled != allowed) {
             super.setAutofillEnabled(allowed)
@@ -192,6 +217,19 @@ class OrbitGeckoView @JvmOverloads constructor(
         if (importantForAutofill != desiredImportance) {
             importantForAutofill = desiredImportance
         }
+        if (becameAllowed && isAttachedToWindow && hasWindowFocus()) {
+            renotifyFocusedNodeForAutofill()
+        }
+    }
+
+    private fun renotifyFocusedNodeForAutofill() {
+        val activeSession = session ?: return
+        val afSession = runCatching { activeSession.autofillSession }.getOrNull() ?: return
+        val focusedNode = afSession.focused ?: return
+        val focusedData = afSession.focusedData ?: return
+        val delegate = platformAutofillDelegate ?: return
+        onAutofillFocusStateChanged?.invoke(true)
+        runCatching { delegate.onNodeFocus(activeSession, focusedNode, focusedData) }
     }
 
     private fun resolveAutofillTarget(afSession: Autofill.Session): Pair<Int, Rect>? {

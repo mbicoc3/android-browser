@@ -79,6 +79,78 @@ data class EngineFileChooserRequest(
     val onResult: (Array<Uri>?) -> Unit
 )
 
+data class EngineChoiceOption(
+    val id: String,
+    val label: String,
+    val selected: Boolean = false,
+    val disabled: Boolean = false,
+    val separator: Boolean = false,
+    val isGroupHeader: Boolean = false,
+    val isIndented: Boolean = false
+)
+
+enum class EngineDateTimeMode { DATE, TIME, DATETIME_LOCAL, MONTH, WEEK }
+
+enum class EngineConfirmActionKind { REPOST, BEFORE_UNLOAD, POPUP }
+
+sealed interface EngineWebPromptRequest {
+    val tabId: String
+    val url: String
+
+    data class Choice(
+        override val tabId: String,
+        override val url: String,
+        val title: String,
+        val isMultiple: Boolean,
+        val items: List<EngineChoiceOption>,
+        val onConfirm: (List<String>) -> Unit,
+        val onCancel: () -> Unit
+    ) : EngineWebPromptRequest
+
+    data class DateTime(
+        override val tabId: String,
+        override val url: String,
+        val title: String,
+        val mode: EngineDateTimeMode,
+        val defaultValue: String,
+        val minValue: String,
+        val maxValue: String,
+        val onConfirm: (String) -> Unit,
+        val onCancel: () -> Unit
+    ) : EngineWebPromptRequest
+
+    data class Color(
+        override val tabId: String,
+        override val url: String,
+        val title: String,
+        val defaultValue: String,
+        val predefinedValues: List<String>,
+        val onConfirm: (String) -> Unit,
+        val onCancel: () -> Unit
+    ) : EngineWebPromptRequest
+
+    data class Auth(
+        override val tabId: String,
+        override val url: String,
+        val message: String,
+        val defaultUsername: String,
+        val onlyPassword: Boolean,
+        val previousFailed: Boolean,
+        val isProxy: Boolean,
+        val onConfirm: (username: String?, password: String) -> Unit,
+        val onCancel: () -> Unit
+    ) : EngineWebPromptRequest
+
+    data class ConfirmAction(
+        override val tabId: String,
+        override val url: String,
+        val kind: EngineConfirmActionKind,
+        val targetUrl: String = "",
+        val onConfirm: () -> Unit,
+        val onCancel: () -> Unit
+    ) : EngineWebPromptRequest
+}
+
 interface WebEngineSession {
     val backend: WebEngineBackend
     val currentUrl: String?

@@ -11,6 +11,7 @@ import java.net.InetAddress
 import java.net.Proxy
 import java.net.URI
 import java.net.UnknownHostException
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -37,6 +38,7 @@ class OrbitDohDns(
 
     private val cache = ConcurrentHashMap<String, CachedResolution>()
     private val failedUnblockProvidersUntilMs = ConcurrentHashMap<DohProvider, Long>()
+    private val inFlightUnblockQueries = ConcurrentHashMap<String, CompletableFuture<List<InetAddress>>>()
     private val txIdCounter = AtomicInteger(1)
 
     private val bootstrapDns = object : Dns {
@@ -68,10 +70,10 @@ class OrbitDohDns(
         customDohHttpClient ?: OkHttpClient.Builder()
             .proxy(Proxy.NO_PROXY)
             .dns(bootstrapDns)
-            .connectTimeout(1_500L, TimeUnit.MILLISECONDS)
-            .readTimeout(1_800L, TimeUnit.MILLISECONDS)
-            .writeTimeout(1_500L, TimeUnit.MILLISECONDS)
-            .callTimeout(2_200L, TimeUnit.MILLISECONDS)
+            .connectTimeout(3_000L, TimeUnit.MILLISECONDS)
+            .readTimeout(3_500L, TimeUnit.MILLISECONDS)
+            .writeTimeout(2_500L, TimeUnit.MILLISECONDS)
+            .callTimeout(4_500L, TimeUnit.MILLISECONDS)
             .build()
     }
 
@@ -144,6 +146,47 @@ class OrbitDohDns(
             if (cached != null) {
                 return cached.addresses
             }
+        }
+
+        val singleFlightKey = "${currentProvider.id}:${clean.lowercase()}"
+        var isLeader = false
+        val future = inFlightUnblockQueries.computeIfAbsent(singleFlightKey) {
+            isLeader = true
+            CompletableFuture()
+        }
+        if (!isLeader) {
+            val shared = runCatching { future.get(6_000L, TimeUnit.MILLISECONDS) }.getOrNull()
+            if (!shared.isNullOrEmpty()) {
+                return shared
+            }
+            if (future.isCompletedExceptionally) {
+                throw UnknownHostException("Unable to resolve $clean via DoH")
+            }
+        }
+
+        return try {
+            val resolved = resolveUnblockUncached(clean, orderedCandidates)
+            future.complete(resolved)
+            resolved
+        } catch (t: Throwable) {
+            future.completeExceptionally(t)
+            throw t
+        } finally {
+            inFlightUnblockQueries.remove(singleFlightKey, future)
+        }
+    }
+
+    private fun resolveUnblockUncached(
+        clean: String,
+        orderedCandidates: List<DohProvider>
+    ): List<InetAddress> {
+        val now = System.currentTimeMillis()
+        for (provider in orderedCandidates) {
+            val cacheKey = "unblock:${provider.id}:${clean.lowercase()}"
+            val cached = cache[cacheKey]?.takeIf { it.expiresAtMs > now && it.addresses.isNotEmpty() }
+            if (cached != null) {
+                return cached.addresses
+            }
 
             val dohAttempt = runCatching { queryDohForUnblock(provider, clean) }
             if (dohAttempt.isFailure) {
@@ -186,17 +229,21 @@ class OrbitDohDns(
     }
 
     private fun queryDohForUnblock(provider: DohProvider, hostname: String): Pair<List<InetAddress>, Long> {
-        val v4Result = querySingleType(provider.dohUrl, hostname, TYPE_A, unblockDohHttpClient)
-        val usableV4 = v4Result.first.filter { isPublicRoutableAddress(it) }
+        val (v4Records, v4Ttl) = querySingleType(provider.dohUrl, hostname, TYPE_A, unblockDohHttpClient)
+        val usableV4 = v4Records.filter { isPublicRoutableAddress(it) }
         if (usableV4.isNotEmpty()) {
-            return orderIpv4First(usableV4) to v4Result.second
+            return orderIpv4First(usableV4) to v4Ttl
         }
 
         val v6Result = runCatching {
             querySingleType(provider.dohUrl, hostname, TYPE_AAAA, unblockDohHttpClient)
-        }.getOrNull()
-        val usableV6 = v6Result?.first?.filter { isPublicRoutableAddress(it) }.orEmpty()
-        return usableV6 to (v6Result?.second ?: DEFAULT_TTL_SEC)
+        }.getOrNull() ?: return emptyList<InetAddress>() to v4Ttl
+        val usableV6 = v6Result.first.filter { isPublicRoutableAddress(it) }
+        return if (usableV6.isNotEmpty()) {
+            orderIpv4First(usableV6) to v6Result.second
+        } else {
+            emptyList<InetAddress>() to v4Ttl
+        }
     }
 
     private fun queryDohRecords(provider: DohProvider, hostname: String): Pair<List<InetAddress>, Long> {

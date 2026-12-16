@@ -158,6 +158,7 @@ internal object MobileWebCompatHelper {
     fun buildMobileCompatScript(host: String?): String {
         val totalCss = buildMobileCompatCss(host)
         val escapedCss = escapeJsSingleQuoted(totalCss)
+        val unlockScrollForHost = isKnownAppNagHost(host?.lowercase())
 
         return """
             (function(){
@@ -190,13 +191,15 @@ internal object MobileWebCompatHelper {
                     };
                   }
                 }
-                var hasModal=!!document.querySelector('[role="dialog"],[aria-modal="true"]');
-                if(!hasModal){
-                  if(document.documentElement&&getComputedStyle(document.documentElement).overflow==='hidden'){
-                    document.documentElement.style.setProperty('overflow','auto','important');
-                  }
-                  if(document.body&&getComputedStyle(document.body).overflow==='hidden'){
-                    document.body.style.setProperty('overflow','auto','important');
+                if(${unlockScrollForHost}){
+                  var hasModal=!!document.querySelector('[role="dialog"],[aria-modal="true"],[data-radix-portal],[data-headlessui-portal]');
+                  if(!hasModal){
+                    if(document.documentElement&&getComputedStyle(document.documentElement).overflow==='hidden'){
+                      document.documentElement.style.setProperty('overflow','auto','important');
+                    }
+                    if(document.body&&getComputedStyle(document.body).overflow==='hidden'){
+                      document.body.style.setProperty('overflow','auto','important');
+                    }
                   }
                 }
               } catch(e){}
@@ -274,14 +277,19 @@ internal object MobileWebCompatHelper {
         return host == "apps.apple.com" || host == "itunes.apple.com"
     }
 
-    private fun isKnownAppNagHost(host: String?): Boolean {
-        if (host.isNullOrBlank()) return false
-        return host in APP_NAG_HOSTS ||
-            host.endsWith(".x.com") ||
-            host.endsWith(".twitter.com") ||
-            host.endsWith(".reddit.com") ||
-            host.endsWith(".quora.com") ||
-            host.endsWith(".pinterest.com")
+    internal fun isKnownAppNagHost(host: String?): Boolean {
+        val clean = host?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return false
+        return clean in APP_NAG_HOSTS ||
+            clean.endsWith(".x.com") ||
+            clean.endsWith(".twitter.com") ||
+            clean.endsWith(".reddit.com") ||
+            clean.endsWith(".instagram.com") ||
+            clean.endsWith(".threads.net") ||
+            clean.endsWith(".quora.com") ||
+            clean.endsWith(".pinterest.com") ||
+            clean.endsWith(".tiktok.com") ||
+            clean.endsWith(".medium.com") ||
+            clean.endsWith(".facebook.com")
     }
 
     private fun siteSpecificAppNagCss(host: String): String = when {

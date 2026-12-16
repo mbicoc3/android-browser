@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import android.webkit.MimeTypeMap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,35 +39,48 @@ import com.example.core.ui.components.OrbitTextField
 import com.example.core.webengine.EngineChromeUiHandlers
 import com.example.core.webengine.EngineFileChooserRequest
 import com.example.core.webengine.EngineJsDialogRequest
+import com.example.core.webengine.EngineWebPromptRequest
+import org.mozilla.geckoview.GeckoSession
 
 @Stable
 internal class BrowserWebChromeState(
     val handlers: EngineChromeUiHandlers,
     fullscreenProvider: () -> Boolean,
     activeJsDialogProvider: () -> EngineJsDialogRequest?,
+    activeWebPromptProvider: () -> EngineWebPromptRequest?,
     val clearFullscreenFlag: () -> Unit,
-    val dismissJsDialog: () -> Unit
+    val dismissJsDialog: () -> Unit,
+    val dismissWebPrompt: () -> Unit
 ) {
     private val _fullscreenProvider = fullscreenProvider
     private val _activeJsDialogProvider = activeJsDialogProvider
+    private val _activeWebPromptProvider = activeWebPromptProvider
 
     val isFullscreenVideo: Boolean
         get() = _fullscreenProvider()
 
     val activeJsDialog: EngineJsDialogRequest?
         get() = _activeJsDialogProvider()
+
+    val activeWebPrompt: EngineWebPromptRequest?
+        get() = _activeWebPromptProvider()
 }
 
 @Composable
 internal fun rememberBrowserWebChromeState(
     activeTabId: String?,
     onOpenPopupUrl: ((String) -> Unit)? = null,
+    onOpenPopupSession: ((String) -> GeckoSession?)? = null,
+    onCloseTabRequested: (() -> Unit)? = null,
     onInstallExtensionFromUrl: ((String) -> Unit)? = null
 ): BrowserWebChromeState {
     var isFullscreenVideo by remember { mutableStateOf(false) }
     var activeJsDialog by remember { mutableStateOf<EngineJsDialogRequest?>(null) }
+    var activeWebPrompt by remember { mutableStateOf<EngineWebPromptRequest?>(null) }
     val fileChooserHandler = rememberEngineFileChooserLauncher()
     val latestPopupHandler = rememberUpdatedState(onOpenPopupUrl)
+    val latestPopupSessionHandler = rememberUpdatedState(onOpenPopupSession)
+    val latestCloseTabHandler = rememberUpdatedState(onCloseTabRequested)
     val latestExtensionInstallHandler = rememberUpdatedState(onInstallExtensionFromUrl)
 
     val handlers = remember(fileChooserHandler) {
@@ -78,8 +92,17 @@ internal fun rememberBrowserWebChromeState(
             onJsDialog = { request ->
                 activeJsDialog = request
             },
+            onWebPrompt = { prompt ->
+                activeWebPrompt = prompt
+            },
             onOpenPopupUrl = { url ->
                 latestPopupHandler.value?.invoke(url)
+            },
+            onOpenPopupSession = { uri ->
+                latestPopupSessionHandler.value?.invoke(uri)
+            },
+            onCloseTabRequested = {
+                latestCloseTabHandler.value?.invoke()
             },
             onInstallExtensionFromUrl = { url ->
                 latestExtensionInstallHandler.value?.invoke(url)
@@ -91,6 +114,7 @@ internal fun rememberBrowserWebChromeState(
         onDispose {
             isFullscreenVideo = false
             activeJsDialog = null
+            activeWebPrompt = null
         }
     }
 
@@ -99,8 +123,10 @@ internal fun rememberBrowserWebChromeState(
             handlers = handlers,
             fullscreenProvider = { isFullscreenVideo },
             activeJsDialogProvider = { activeJsDialog },
+            activeWebPromptProvider = { activeWebPrompt },
             clearFullscreenFlag = { isFullscreenVideo = false },
-            dismissJsDialog = { activeJsDialog = null }
+            dismissJsDialog = { activeJsDialog = null },
+            dismissWebPrompt = { activeWebPrompt = null }
         )
     }
 }
@@ -142,13 +168,17 @@ internal fun rememberEngineFileChooserLauncher(): (EngineFileChooserRequest) -> 
             pendingCallback?.invoke(null)
             pendingCallback = request.onResult
 
-            val mimeFilter = request.acceptTypes
-                .map { it.trim() }
-                .filter { it.contains('/') }
+            val mimeFilter = normalizeAcceptTypesToMimeFilters(request.acceptTypes)
+            val allImages = mimeFilter.isNotEmpty() && mimeFilter.all { it.startsWith("image/") }
             val primaryIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
-                type = if (mimeFilter.size == 1) mimeFilter.first() else "*/*"
-                if (mimeFilter.size > 1) {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                type = when {
+                    mimeFilter.size == 1 -> mimeFilter.first()
+                    allImages -> "image/*"
+                    else -> "*/*"
+                }
+                if (mimeFilter.size > 1 && !allImages) {
                     putExtra(Intent.EXTRA_MIME_TYPES, mimeFilter.toTypedArray())
                 }
                 if (request.allowMultiple) {
@@ -157,7 +187,8 @@ internal fun rememberEngineFileChooserLauncher(): (EngineFileChooserRequest) -> 
             }
             val fallbackIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                type = if (allImages) "image/*" else "*/*"
                 if (request.allowMultiple) {
                     putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 }
@@ -176,6 +207,35 @@ internal fun rememberEngineFileChooserLauncher(): (EngineFileChooserRequest) -> 
             launched
         }
     }
+}
+
+internal fun normalizeAcceptTypesToMimeFilters(acceptTypes: List<String>): List<String> {
+    if (acceptTypes.isEmpty()) return emptyList()
+    val mimeMap = MimeTypeMap.getSingleton()
+    return acceptTypes
+        .flatMap { it.split(',') }
+        .map { it.trim().lowercase() }
+        .mapNotNull { token ->
+            when {
+                token.isBlank() || token == "*/*" -> null
+                token.contains('/') -> token
+                token.startsWith('.') && token.length > 1 -> {
+                    val ext = token.removePrefix(".")
+                    mimeMap.getMimeTypeFromExtension(ext) ?: when (ext) {
+                        "jpg", "jpeg" -> "image/jpeg"
+                        "png" -> "image/png"
+                        "webp" -> "image/webp"
+                        "gif" -> "image/gif"
+                        "svg" -> "image/svg+xml"
+                        "heic" -> "image/heic"
+                        "avif" -> "image/avif"
+                        else -> null
+                    }
+                }
+                else -> null
+            }
+        }
+        .distinct()
 }
 
 @Composable

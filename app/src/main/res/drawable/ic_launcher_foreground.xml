@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/app_icon_orbit_cropped"
+        android:drawable="@drawable/orbit_icon_2027_fg"
         android:gravity="center" />
 </layer-list>

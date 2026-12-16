@@ -12,7 +12,7 @@ import com.example.feature.browser.webview.OrbitScrollBarMath
 import com.example.feature.browser.webview.OrbitWebTouchHandoff
 import com.example.feature.browser.webview.PullRefreshCallbacks
 import com.example.feature.browser.webview.WebChromeScrollCoordinator
-import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.PanZoomController
 import kotlin.math.abs
 
 /**
@@ -106,10 +106,21 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
 
     init {
         addView(geckoView)
+        geckoView.onTouchInputDetail = ::handleGeckoTouchDetail
         geckoView.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if ((bottom - top) != (oldBottom - oldTop)) {
                 applyDynamicToolbarInsetsIfReady()
             }
+        }
+    }
+
+    private fun handleGeckoTouchDetail(detail: PanZoomController.InputResultDetail) {
+        if (!isPointerDown) return
+        val handledByContent = detail.handledResult() == PanZoomController.INPUT_RESULT_HANDLED_CONTENT
+        val innerScrollableTop = (detail.scrollableDirections() and PanZoomController.SCROLLABLE_FLAG_TOP) != 0
+        if (handledByContent || innerScrollableTop) {
+            canEnterPullThisGesture = false
+            if (isPullActive) resetPullState(notifyCancel = true)
         }
     }
 
@@ -248,24 +259,15 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
                 recycleVelocityTracker()
                 velocityTracker = VelocityTracker.obtain().also { it.addMovement(event) }
                 chromeScrollCoordinator?.stopAnimations()
-                downRawX = event.rawX
-                downRawY = event.rawY
-                barTrackLastRawY = event.rawY
-                barAccumDy = 0f
-                barNetDragDy = 0f
-                lastNonZeroBarStepDy = 0f
-                flingScrollAccum = 0
-                hasClearedBarSlop = false
-                handedOffAfterPull = false
+                downRawX = event.rawX; downRawY = event.rawY; barTrackLastRawY = event.rawY
+                barAccumDy = 0f; barNetDragDy = 0f; lastNonZeroBarStepDy = 0f
+                flingScrollAccum = 0; hasClearedBarSlop = false; handedOffAfterPull = false
                 isPointerDown = true
                 val currentScrollY = currentScrollYProvider()
-                lastReportedScrollY = currentScrollY
-                gestureStartScrollY = currentScrollY
+                lastReportedScrollY = currentScrollY; gestureStartScrollY = currentScrollY
                 hasScrolledDuringGesture = false
                 canEnterPullThisGesture = pullRefreshEnabled && currentScrollY <= 0
-                isPullActive = false
-                sentCancelToChild = false
-                currentFraction = 0f
+                isPullActive = false; sentCancelToChild = false; currentFraction = 0f
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
@@ -539,14 +541,9 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
 
     private fun resetAllTouchTracking(notifyCancel: Boolean) {
         recycleVelocityTracker()
-        isPointerDown = false
-        canEnterPullThisGesture = false
-        handedOffAfterPull = false
-        barAccumDy = 0f
-        barNetDragDy = 0f
-        flingScrollAccum = 0
-        hasClearedBarSlop = false
-        hasScrolledDuringGesture = false
+        isPointerDown = false; canEnterPullThisGesture = false; handedOffAfterPull = false
+        barAccumDy = 0f; barNetDragDy = 0f; flingScrollAccum = 0
+        hasClearedBarSlop = false; hasScrolledDuringGesture = false
         resetPullState(notifyCancel = notifyCancel)
         chromeScrollCoordinator?.settleIfInterrupted()
     }

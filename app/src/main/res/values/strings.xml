@@ -422,8 +422,8 @@
     <string name="unblock_status_gecko_proxy_ready">GeckoView proxy 127.0.0.1:%1$d active · Anti-DPI SNI splitting</string>
     <string name="unblock_status_ready">Ready · Local DoH + Anti-DPI tunnel active</string>
     <string name="unblock_status_off">Off · Standard ISP network active</string>
-    <string name="menu_site_unblock_label">Site Unblock (No VPN)</string>
-    <string name="menu_site_unblock_active">Site Unblock · %1$s</string>
+    <string name="menu_site_unblock_label">Site Unblock</string>
+    <string name="menu_site_unblock_active">Unblock · %1$s</string>
     <string name="unblock_banner_title">Site blocked or unreachable</string>
     <string name="unblock_banner_subtitle">Try Orbit free DoH + Anti-DPI bypass to load %1$s</string>
     <string name="unblock_banner_action_enable">Unblock &amp; Retry</string>
@@ -488,4 +488,31 @@
     <string name="autofill_priority_title">Browser Autofill Priority</string>
     <string name="autofill_provider_active">Active OS service: %1$s</string>
     <string name="autofill_provider_none">No Android Autofill service selected</string>
+    <string name="autofill_google_restriction_note">Note: Google Password Manager restricts web autofill to Google-allowlisted browsers. Orbit Vault and providers like Bitwarden or Proton Pass work directly.</string>
+
+    <!-- Native Web Prompts -->
+    <string name="web_prompt_choice_title">Select Option</string>
+    <string name="web_prompt_choice_multiple_title">Select Options</string>
+    <string name="web_prompt_date_title">Choose Date</string>
+    <string name="web_prompt_time_title">Choose Time</string>
+    <string name="web_prompt_datetime_title">Choose Date &amp; Time</string>
+    <string name="web_prompt_month_title">Choose Month (YYYY-MM)</string>
+    <string name="web_prompt_week_title">Choose Week (YYYY-Www)</string>
+    <string name="web_prompt_color_title">Choose Color</string>
+    <string name="web_prompt_color_hex_label">Hex Color (#RRGGBB)</string>
+    <string name="web_prompt_auth_title">Sign In Required</string>
+    <string name="web_prompt_auth_proxy_title">Proxy Authentication</string>
+    <string name="web_prompt_auth_failed">Previous credentials were rejected. Please try again.</string>
+    <string name="web_prompt_auth_username">Username</string>
+    <string name="web_prompt_auth_password">Password</string>
+    <string name="web_prompt_repost_title">Confirm Form Resubmission</string>
+    <string name="web_prompt_repost_message">Reloading this page may repeat an earlier form submission or purchase.</string>
+    <string name="web_prompt_repost_confirm">Resubmit</string>
+    <string name="web_prompt_before_unload_title">Leave Site?</string>
+    <string name="web_prompt_before_unload_message">Changes you made on this page may not be saved.</string>
+    <string name="web_prompt_before_unload_confirm">Leave</string>
+    <string name="web_prompt_popup_title">Allow Pop-up Window?</string>
+    <string name="web_prompt_popup_message">This site wants to open a pop-up window:</string>
+    <string name="web_prompt_popup_allow">Allow</string>
+    <string name="web_prompt_done">Done</string>
 </resources>

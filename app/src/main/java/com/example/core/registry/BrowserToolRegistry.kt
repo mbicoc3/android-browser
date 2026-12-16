@@ -233,7 +233,37 @@ object BrowserToolRegistry {
     fun getNavigationDestinations(): List<BrowserFeatureModule> =
         getAllModules().filter { it.route != null && it.id != "tools_hub" }
 
-    fun getQuickSheetTools(): List<BrowserFeatureModule> = getAllModules()
+    private val quickSheetPriorityIds = listOf(
+        "bookmarks",
+        "history",
+        "downloads",
+        "tabs",
+        ACTION_OPEN_MINI_BROWSER,
+        "extensions",
+        "passwords",
+        "settings",
+        ACTION_FIND_IN_PAGE,
+        ACTION_TOGGLE_DESKTOP,
+        ACTION_SHARE_PAGE,
+        ACTION_TOGGLE_INCOGNITO,
+        "offline_pages",
+        "image_collections",
+        "session_snapshots",
+        "site_data",
+        "shield",
+        "site_unblock",
+        "sandboxes",
+        "privacy_vault",
+        "tools_hub"
+    )
+
+    fun getQuickSheetTools(): List<BrowserFeatureModule> {
+        val all = getAllModules()
+        val byId = all.associateBy { it.id }
+        val prioritized = quickSheetPriorityIds.mapNotNull { byId[it] }
+        val remaining = all.filter { it.id !in quickSheetPriorityIds }
+        return prioritized + remaining
+    }
 
     fun getGroupedModules(): Map<ToolCategory, List<BrowserFeatureModule>> =
         getAllModules().groupBy { it.category }

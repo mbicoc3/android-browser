@@ -89,6 +89,7 @@ class GeckoWebEngineSession(
     @Volatile private var latestSessionState: GeckoSession.SessionState? = null
     @Volatile private var attachedGeckoViewRef: WeakReference<GeckoView>? = null
     @Volatile private var isOpen = false
+    @Volatile private var deferredExternalOpenPending = deferOpen
     @Volatile private var isSessionActive = false
     @Volatile private var isDestroyed = false
     @Volatile private var needsRecoveryOnResume = false
@@ -162,6 +163,7 @@ class GeckoWebEngineSession(
 
     override fun loadUrl(url: String) {
         if (isDestroyed || url.isBlank()) return
+        deferredExternalOpenPending = false
         _lastDispatchedUrl = url
         _pendingTargetUrl = url
         _errorTargetUrl = null
@@ -172,6 +174,7 @@ class GeckoWebEngineSession(
 
     override fun reload() {
         if (isDestroyed) return
+        deferredExternalOpenPending = false
         val wasOpen = isOpen || geckoSession.isOpen
         ensureOpen()
         if (wasOpen) {
@@ -253,6 +256,11 @@ class GeckoWebEngineSession(
 
     override fun resumeSession() {
         if (isDestroyed) return
+        syncExternalOpenStateIfNeeded()
+        if (deferredExternalOpenPending && !geckoSession.isOpen) {
+            isSessionActive = true
+            return
+        }
         val pendingCrashRecovery = needsRecoveryOnResume
         needsRecoveryOnResume = false
         val wasOpenBeforeResume = isOpen && geckoSession.isOpen
@@ -396,11 +404,16 @@ class GeckoWebEngineSession(
 
     private fun syncExternalOpenStateIfNeeded() {
         if (isDestroyed || isOpen || !geckoSession.isOpen) return
+        deferredExternalOpenPending = false
         isOpen = true
         GeckoRuntimeManager.getOrNull()?.let { runtime ->
             companionHost.installOn(runtime, geckoSession)
         }
         GeckoRuntimeManager.getSessionExtensionHost()?.registerSession(tabId, geckoSession, isSessionActive)
+        if (isSessionActive) {
+            geckoSession.setActive(true)
+            runCatching { geckoSession.setFocused(true) }
+        }
     }
 
     private fun handleContentProcessLost() {

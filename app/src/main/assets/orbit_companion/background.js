@@ -7,8 +7,23 @@ let shieldConfig = {
   enabled: true,
   blockDomains: new Set(),
   exceptionDomains: new Set(),
-  pathPatterns: []
+  pathPatterns: [],
+  thirdPartyBlockDomains: new Set(),
+  nonImageBlockDomains: new Set(),
+  thirdPartyNonImageBlockDomains: new Set(),
+  nonImagePathPatterns: []
 };
+
+const MULTI_PART_TLDS = new Set([
+  "co.uk", "org.uk", "ac.uk", "gov.uk",
+  "com.au", "net.au", "org.au",
+  "co.jp", "ne.jp", "or.jp",
+  "co.in", "org.in", "net.in",
+  "com.br", "com.mx", "com.tr", "com.bd",
+  "co.kr", "co.id", "co.nz", "co.za",
+  "com.sg", "com.hk", "com.tw",
+  "github.io", "pages.dev", "workers.dev", "vercel.app", "netlify.app"
+]);
 
 function connectNativeBackground() {
   if (nativePort) return;
@@ -21,6 +36,10 @@ function connectNativeBackground() {
         shieldConfig.blockDomains = new Set(Array.isArray(msg.blockDomains) ? msg.blockDomains : []);
         shieldConfig.exceptionDomains = new Set(Array.isArray(msg.exceptionDomains) ? msg.exceptionDomains : []);
         shieldConfig.pathPatterns = Array.isArray(msg.pathPatterns) ? msg.pathPatterns : [];
+        shieldConfig.thirdPartyBlockDomains = new Set(Array.isArray(msg.thirdPartyBlockDomains) ? msg.thirdPartyBlockDomains : []);
+        shieldConfig.nonImageBlockDomains = new Set(Array.isArray(msg.nonImageBlockDomains) ? msg.nonImageBlockDomains : []);
+        shieldConfig.thirdPartyNonImageBlockDomains = new Set(Array.isArray(msg.thirdPartyNonImageBlockDomains) ? msg.thirdPartyNonImageBlockDomains : []);
+        shieldConfig.nonImagePathPatterns = Array.isArray(msg.nonImagePathPatterns) ? msg.nonImagePathPatterns : [];
       }
     });
     nativePort.onDisconnect.addListener(() => {
@@ -41,6 +60,17 @@ function extractHostLower(rawUrl) {
   } catch (_e) {
     return null;
   }
+}
+
+function baseDomain(host) {
+  if (!host) return "";
+  const parts = host.split(".");
+  if (parts.length <= 2) return host;
+  const lastTwo = parts.slice(-2).join(".");
+  if (MULTI_PART_TLDS.has(lastTwo) && parts.length >= 3) {
+    return parts.slice(-3).join(".");
+  }
+  return lastTwo;
 }
 
 function matchesDomainSet(host, domainSet) {
@@ -67,13 +97,37 @@ function shouldBlockSubresource(details) {
   if (matchesDomainSet(reqHost, shieldConfig.exceptionDomains)) {
     return false;
   }
+  const docHost = extractHostLower(details.documentUrl || details.originUrl || "");
+  const isThirdParty = !!docHost && baseDomain(reqHost) !== baseDomain(docHost);
+  const isImage = details.type === "image" || details.type === "imageset";
+
   if (matchesDomainSet(reqHost, shieldConfig.blockDomains)) {
     return true;
+  }
+  if (isThirdParty && matchesDomainSet(reqHost, shieldConfig.thirdPartyBlockDomains)) {
+    return true;
+  }
+  if (!isImage) {
+    if (matchesDomainSet(reqHost, shieldConfig.nonImageBlockDomains)) {
+      return true;
+    }
+    if (isThirdParty && matchesDomainSet(reqHost, shieldConfig.thirdPartyNonImageBlockDomains)) {
+      return true;
+    }
   }
   if (shieldConfig.pathPatterns.length > 0) {
     const lowerUrl = reqUrl.toLowerCase();
     for (let i = 0; i < shieldConfig.pathPatterns.length; i++) {
       const pattern = shieldConfig.pathPatterns[i];
+      if (pattern && lowerUrl.includes(pattern)) {
+        return true;
+      }
+    }
+  }
+  if (!isImage && shieldConfig.nonImagePathPatterns.length > 0) {
+    const lowerUrl = reqUrl.toLowerCase();
+    for (let i = 0; i < shieldConfig.nonImagePathPatterns.length; i++) {
+      const pattern = shieldConfig.nonImagePathPatterns[i];
       if (pattern && lowerUrl.includes(pattern)) {
         return true;
       }

@@ -43,8 +43,13 @@ object SystemAutofillHelper {
         )
     }
 
+    private const val GOOGLE_AUTOFILL_PACKAGE = "com.google.android.gms"
+
     fun isExternalProviderActive(context: Context): Boolean =
         getStatus(context).isExternalProviderActive
+
+    fun isGooglePasswordManagerActive(status: SystemAutofillStatus): Boolean =
+        status.isExternalProviderActive && status.servicePackageName == GOOGLE_AUTOFILL_PACKAGE
 
     fun resolveProviderLabel(context: Context, status: SystemAutofillStatus): String? {
         if (status.isOrbitEnabled) return "Orbit Password Autofill"

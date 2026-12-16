@@ -164,8 +164,8 @@ object GeckoRuntimeManager {
                             ContentBlocking.AntiTracking.FINGERPRINTING
                     )
                     cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS)
-                    strictSocialTrackingProtection(true)
-                    queryParameterStrippingEnabled(true)
+                    strictSocialTrackingProtection(false)
+                    queryParameterStrippingEnabled(false)
                 } else {
                     antiTracking(ContentBlocking.AntiTracking.NONE)
                     cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_ALL)
@@ -195,8 +195,8 @@ object GeckoRuntimeManager {
                     ContentBlocking.AntiTracking.FINGERPRINTING
             )
             cb.setCookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS)
-            cb.setStrictSocialTrackingProtection(true)
-            cb.setQueryParameterStrippingEnabled(true)
+            cb.setStrictSocialTrackingProtection(false)
+            cb.setQueryParameterStrippingEnabled(false)
         } else {
             cb.setAntiTracking(ContentBlocking.AntiTracking.NONE)
             cb.setCookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_ALL)

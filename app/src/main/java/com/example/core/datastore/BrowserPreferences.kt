@@ -171,7 +171,7 @@ enum class SiteUnblockMode(
     DOH_AND_DPI(
         id = "doh_and_dpi",
         displayName = "Full Unblock (DoH + Anti-DPI)",
-        shortLabel = "Unblock",
+        shortLabel = "DoH+DPI",
         subtitle = "Bypass DNS blocks & split TLS SNI / HTTP Host to beat ISP DPI"
     );
 
