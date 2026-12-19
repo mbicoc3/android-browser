@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.core.ui.theme.OrbitMotion
+import com.example.core.ui.theme.OrbitShapeTokens
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -141,6 +143,8 @@ internal fun MiniBrowserSheet(
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                     coverUntilFirstPaint(surfaceColorArgb)
+                    suppressConsumedTopBottomInsets = true
+                    suppressConsumedImeInset = true
                     setOnTouchListener { view, event ->
                         when (event.actionMasked) {
                             MotionEvent.ACTION_DOWN,
@@ -317,7 +321,7 @@ internal fun MiniBrowserSheetContent(
             }
             val animatedHeight by animateDpAsState(
                 targetValue = targetViewportHeight,
-                animationSpec = tween(durationMillis = 180),
+                animationSpec = tween(durationMillis = OrbitMotion.StandardMs),
                 label = "mini_browser_height"
             )
 
@@ -328,7 +332,7 @@ internal fun MiniBrowserSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(animatedHeight)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(OrbitShapeTokens.Control)
                 ) {
                     if (hasWebPage) {
                         viewport()

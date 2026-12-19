@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,9 +21,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.ui.theme.OrbitSizes
 import com.example.core.ui.theme.OrbitSpacing
+import com.example.core.ui.theme.OrbitTheme
 
 @Composable
 fun OrbitEmptyState(
@@ -38,8 +38,8 @@ fun OrbitEmptyState(
         modifier = modifier.fillMaxWidth()
     ) {
         val hasBoundedHeight = constraints.hasBoundedHeight
-        val compactVertical = hasBoundedHeight && maxHeight < 400.dp
-        val ultraCompactVertical = hasBoundedHeight && maxHeight < 210.dp
+        val compactVertical = hasBoundedHeight && maxHeight < OrbitSizes.EmptyStateCompactThreshold
+        val ultraCompactVertical = hasBoundedHeight && maxHeight < OrbitSizes.EmptyStateUltraCompactThreshold
         val columnModifier = if (hasBoundedHeight) {
             Modifier
                 .fillMaxWidth()
@@ -62,26 +62,38 @@ fun OrbitEmptyState(
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .widthIn(max = if (compactVertical) 168.dp else 260.dp)
-                        .height(if (compactVertical) 104.dp else 176.dp)
-                        .clip(MaterialTheme.shapes.large)
+                        .widthIn(
+                            max = if (compactVertical) {
+                                OrbitSizes.EmptyStateImageCompactWidth
+                            } else {
+                                OrbitSizes.EmptyStateImageWidth
+                            }
+                        )
+                        .height(
+                            if (compactVertical) {
+                                OrbitSizes.EmptyStateImageCompactHeight
+                            } else {
+                                OrbitSizes.EmptyStateImageHeight
+                            }
+                        )
+                        .clip(OrbitTheme.shapes.large)
                 )
                 Spacer(modifier = Modifier.height(if (compactVertical) OrbitSpacing.sm else OrbitSpacing.lg))
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
+                style = OrbitTheme.typography.titleLarge,
+                color = OrbitTheme.colors.onBackground,
                 textAlign = TextAlign.Center
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(OrbitSpacing.sm))
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = OrbitTheme.typography.bodyMedium,
+                    color = OrbitTheme.colors.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(max = 320.dp)
+                    modifier = Modifier.widthIn(max = OrbitSizes.EmptyStateSubtitleMaxWidth)
                 )
             }
             if (!actionLabel.isNullOrBlank() && onActionClick != null) {

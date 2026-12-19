@@ -1,5 +1,6 @@
 package com.example.core.ui.theme
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 // Orbit MS Edge Mobile Inspired Dark Palette (Clean Charcoal Neutral — zero muddy blue washes)
@@ -74,13 +75,95 @@ val OrbitWallpaperScrimLow = Color(0x88141418)
 val OrbitWallpaperScrimBottom = Color(0xAD141418)
 
 const val DEFAULT_TAB_GROUP_COLOR_HEX = 0xFF0078D4L
+const val DEFAULT_SANDBOX_COLOR_HEX = 0xFF38BDF8L
+const val DEFAULT_NEUTRAL_FALLBACK_HEX = 0xFF636873L
+
+object OrbitPresetHexes {
+    const val Cobalt = 0xFF0078D4L
+    const val Cyan = 0xFF38BDF8L
+    const val Sky = 0xFF0EA5E9L
+    const val Blue = 0xFF2563EBL
+    const val Indigo = 0xFF6366F1L
+    const val Violet = 0xFFA78BFAL
+    const val Purple = 0xFF8B5CF6L
+    const val Emerald = 0xFF10B981L
+    const val Teal = 0xFF14B8A6L
+    const val Amber = 0xFFF59E0BL
+    const val DeepAmber = 0xFFD97706L
+    const val Orange = 0xFFDE5833L
+    const val Rose = 0xFFEC4899L
+    const val Crimson = 0xFFF43F5EL
+    const val Red = 0xFFEF4444L
+    const val PinterestRed = 0xFFE60023L
+}
+
+val OrbitFaviconFallbackHexes: List<Long> = listOf(
+    OrbitPresetHexes.Blue,
+    OrbitPresetHexes.Sky,
+    OrbitPresetHexes.Emerald,
+    OrbitPresetHexes.Purple,
+    OrbitPresetHexes.Amber,
+    OrbitPresetHexes.Rose,
+    OrbitPresetHexes.Red,
+    OrbitPresetHexes.Teal,
+    OrbitPresetHexes.Indigo,
+    OrbitPresetHexes.DeepAmber
+)
 
 val OrbitTabGroupColors: List<Pair<String, Long>> = listOf(
-    "Cobalt" to 0xFF0078D4L,
-    "Emerald" to 0xFF10B981L,
-    "Indigo" to 0xFF6366F1L,
-    "Amber" to 0xFFF59E0BL,
-    "Rose" to 0xFFEC4899L,
-    "Teal" to 0xFF14B8A6L
+    "Cobalt" to OrbitPresetHexes.Cobalt,
+    "Emerald" to OrbitPresetHexes.Emerald,
+    "Indigo" to OrbitPresetHexes.Indigo,
+    "Amber" to OrbitPresetHexes.Amber,
+    "Rose" to OrbitPresetHexes.Rose,
+    "Teal" to OrbitPresetHexes.Teal
 )
+
+@Immutable
+data class OrbitSurfacePalette(
+    val isDark: Boolean,
+    val canvas: Color,
+    val panel: Color,
+    val tile: Color,
+    val hairline: Color,
+    val topHighlight: Color,
+    val scrim: Color,
+    val handle: Color,
+    val innerDivider: Color,
+    val activeFill: Color,
+    val activeBorder: Color
+)
+
+fun buildOrbitSurfacePalette(
+    isDark: Boolean,
+    primary: Color
+): OrbitSurfacePalette = if (isDark) {
+    OrbitSurfacePalette(
+        isDark = true,
+        canvas = OrbitDarkSheetCanvas,
+        panel = OrbitDarkSheetPanel,
+        tile = OrbitDarkSheetTile,
+        hairline = OrbitDarkSheetHairline,
+        topHighlight = OrbitDarkSheetTopHighlight,
+        scrim = OrbitDarkSheetScrim,
+        handle = OrbitDarkSheetHandle,
+        innerDivider = OrbitDarkSheetHairline,
+        activeFill = OrbitDarkSheetActiveFill,
+        activeBorder = primary.copy(alpha = OrbitAlphas.ActiveBorderSoft)
+    )
+} else {
+    OrbitSurfacePalette(
+        isDark = false,
+        canvas = OrbitLightSheetCanvas,
+        panel = OrbitLightSheetPanel,
+        tile = OrbitLightSheetTile,
+        hairline = OrbitLightSheetHairline,
+        topHighlight = OrbitLightSheetTopHighlight,
+        scrim = OrbitLightSheetScrim,
+        handle = OrbitLightSheetHandle,
+        innerDivider = OrbitLightSheetHairline,
+        activeFill = OrbitLightSheetActiveFill,
+        activeBorder = primary.copy(alpha = OrbitAlphas.ActiveBorderSoft)
+    )
+}
 

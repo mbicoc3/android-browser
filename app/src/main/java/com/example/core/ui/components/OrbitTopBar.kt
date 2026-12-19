@@ -9,7 +9,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -20,8 +19,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitSizes
+import com.example.core.ui.theme.OrbitTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -33,23 +34,23 @@ fun OrbitTopBar(
     backIcon: ImageVector = Icons.AutoMirrored.Outlined.ArrowBack,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
-    val palette = rememberOrbitSurfacePalette()
+    val palette = OrbitTheme.palette
     Column(modifier = modifier.fillMaxWidth()) {
         TopAppBar(
-            expandedHeight = 52.dp,
+            expandedHeight = OrbitSizes.TopBarHeight,
             title = {
                 Column {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        style = OrbitTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (!subtitle.isNullOrBlank()) {
                         Text(
                             text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = OrbitTheme.typography.labelSmall,
+                            color = OrbitTheme.colors.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -69,10 +70,10 @@ fun OrbitTopBar(
             },
             actions = actions,
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-                titleContentColor = MaterialTheme.colorScheme.onSurface
+                containerColor = OrbitTheme.colors.surface,
+                titleContentColor = OrbitTheme.colors.onSurface
             )
         )
-        HorizontalDivider(thickness = 0.6.dp, color = palette.hairline)
+        HorizontalDivider(thickness = OrbitBorders.Divider, color = palette.hairline)
     }
 }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Card
@@ -32,8 +31,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import com.example.core.ui.theme.OrbitAlphas
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitElevations
+import com.example.core.ui.theme.OrbitMotion
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
 import com.example.core.ui.theme.OrbitSpacing
+import com.example.core.ui.theme.OrbitTheme
 
 @Composable
 fun OrbitSectionHeader(
@@ -42,9 +47,9 @@ fun OrbitSectionHeader(
 ) {
     Text(
         text = title,
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(horizontal = OrbitSpacing.xs, vertical = 2.dp)
+        style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+        color = OrbitTheme.colors.onSurfaceVariant,
+        modifier = modifier.padding(horizontal = OrbitSpacing.xs, vertical = OrbitSpacing.xxs)
     )
 }
 
@@ -57,22 +62,22 @@ fun OrbitSurfaceCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val palette = rememberOrbitSurfacePalette()
+    val palette = OrbitTheme.palette
     val resolvedBg by animateColorAsState(
         targetValue = when {
             containerColor != null -> containerColor
             selected -> palette.activeFill
             else -> palette.panel
         },
-        animationSpec = tween(160),
+        animationSpec = tween(OrbitMotion.FastMs),
         label = "surface_card_bg"
     )
     val resolvedBorder = BorderStroke(
-        width = if (selected) 1.4.dp else OrbitControlTokens.HairlineWidth,
+        width = if (selected) OrbitBorders.SelectedCard else OrbitBorders.Hairline,
         color = if (selected) accentColor else palette.hairline
     )
     val colors = CardDefaults.cardColors(containerColor = resolvedBg)
-    val shape = RoundedCornerShape(OrbitControlTokens.CardCornerRadius)
+    val shape = OrbitShapeTokens.Card
 
     if (onClick != null) {
         Card(
@@ -81,7 +86,7 @@ fun OrbitSurfaceCard(
             shape = shape,
             colors = colors,
             border = resolvedBorder,
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = OrbitElevations.None),
             content = content
         )
     } else {
@@ -90,7 +95,7 @@ fun OrbitSurfaceCard(
             shape = shape,
             colors = colors,
             border = resolvedBorder,
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = OrbitElevations.None),
             content = content
         )
     }
@@ -117,10 +122,10 @@ fun OrbitSelectableOptionCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 46.dp)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .defaultMinSize(minHeight = OrbitSizes.RowMinHeight)
+                .padding(horizontal = OrbitSpacing.medium, vertical = OrbitSpacing.ten),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.ten)
         ) {
             if (leadingContent != null) {
                 leadingContent()
@@ -128,26 +133,26 @@ fun OrbitSelectableOptionCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+                    tint = if (selected) OrbitTheme.colors.onSurface else OrbitTheme.colors.onSurfaceVariant,
+                    modifier = Modifier.size(OrbitSizes.IconMedium)
                 )
             }
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(
+                    style = OrbitTheme.typography.titleSmall.copy(
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                     ),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = OrbitTheme.colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = OrbitTheme.typography.bodySmall,
+                        color = OrbitTheme.colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -162,15 +167,15 @@ fun OrbitSelectableOptionCard(
             } else if (selected) {
                 Box(
                     modifier = Modifier
-                        .size(20.dp)
+                        .size(OrbitSizes.IconStandard)
                         .clip(CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Check,
                         contentDescription = "Selected",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(16.dp)
+                        tint = OrbitTheme.colors.onSurface,
+                        modifier = Modifier.size(OrbitSizes.IconAction)
                     )
                 }
             }
@@ -188,34 +193,34 @@ fun OrbitNoticeBanner(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
-    val palette = rememberOrbitSurfacePalette()
+    val palette = OrbitTheme.palette
     val bannerSurface = @Composable {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = OrbitSpacing.medium, vertical = OrbitSpacing.ten),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.ten)
         ) {
             if (icon != null) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = accentColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(OrbitSizes.IconStandard)
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = OrbitTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = OrbitTheme.colors.onSurface
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = OrbitTheme.typography.bodySmall,
+                        color = OrbitTheme.colors.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -234,18 +239,18 @@ fun OrbitNoticeBanner(
         Surface(
             onClick = onClick,
             modifier = modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(OrbitControlTokens.ControlCornerRadius),
+            shape = OrbitShapeTokens.Control,
             color = palette.panel,
-            border = BorderStroke(OrbitControlTokens.HairlineWidth, accentColor.copy(alpha = 0.42f))
+            border = BorderStroke(OrbitBorders.Hairline, accentColor.copy(alpha = OrbitAlphas.SubtleBorder))
         ) {
             bannerSurface()
         }
     } else {
         Surface(
             modifier = modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(OrbitControlTokens.ControlCornerRadius),
+            shape = OrbitShapeTokens.Control,
             color = palette.panel,
-            border = BorderStroke(OrbitControlTokens.HairlineWidth, accentColor.copy(alpha = 0.42f))
+            border = BorderStroke(OrbitBorders.Hairline, accentColor.copy(alpha = OrbitAlphas.SubtleBorder))
         ) {
             bannerSurface()
         }

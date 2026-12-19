@@ -38,9 +38,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
+import com.example.core.ui.theme.OrbitTextStyles
 import com.example.core.datastore.SiteUnblockMode
 import com.example.core.registry.BrowserFeatureModule
 import com.example.core.registry.BrowserToolRegistry
@@ -365,10 +365,7 @@ private fun GesturesQuickAccordion(
                         )
                         Text(
                             text = action,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
+                            style = OrbitTextStyles.BadgeBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1
                         )

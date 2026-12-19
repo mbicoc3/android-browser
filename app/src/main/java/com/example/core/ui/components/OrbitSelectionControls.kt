@@ -1,6 +1,5 @@
 package com.example.core.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,13 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Slider
@@ -40,8 +36,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import com.example.core.ui.theme.OrbitAlphas
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
 import com.example.core.ui.theme.OrbitSpacing
+import com.example.core.ui.theme.OrbitTheme
 
 @Composable
 fun OrbitSwitch(
@@ -49,21 +48,21 @@ fun OrbitSwitch(
     onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    activeTint: Color = MaterialTheme.colorScheme.primary
+    activeTint: Color = OrbitTheme.colors.primary
 ) {
-    val palette = rememberOrbitSurfacePalette()
+    val palette = OrbitTheme.palette
     Switch(
         checked = checked,
         enabled = enabled,
         onCheckedChange = onCheckedChange,
         colors = SwitchDefaults.colors(
-            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+            checkedThumbColor = OrbitTheme.colors.onPrimary,
             checkedTrackColor = activeTint,
-            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            uncheckedThumbColor = OrbitTheme.colors.onSurfaceVariant,
             uncheckedTrackColor = palette.tile,
             uncheckedBorderColor = palette.hairline
         ),
-        modifier = modifier.scale(0.80f)
+        modifier = modifier.scale(OrbitSizes.SwitchScale)
     )
 }
 
@@ -76,12 +75,12 @@ fun OrbitCompactSwitchTile(
     testTag: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    activeTint: Color = MaterialTheme.colorScheme.primary
+    activeTint: Color = OrbitTheme.colors.primary
 ) {
     val tint = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-        checked -> MaterialTheme.colorScheme.onSurface
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        !enabled -> OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledBorder)
+        checked -> OrbitTheme.colors.onSurface
+        else -> OrbitTheme.colors.onSurfaceVariant
     }
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
@@ -97,29 +96,29 @@ fun OrbitCompactSwitchTile(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(42.dp)
-                    .padding(horizontal = 10.dp),
+                    .height(OrbitSizes.CompactTileHeight)
+                    .padding(horizontal = OrbitSpacing.ten),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = tint,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(OrbitSizes.IconAction)
                     )
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                         color = if (enabled) {
-                            MaterialTheme.colorScheme.onSurface
+                            OrbitTheme.colors.onSurface
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContainer)
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -147,9 +146,8 @@ fun OrbitSettingSwitchRow(
     modifier: Modifier = Modifier,
     subtitle: String = "",
     enabled: Boolean = true,
-    activeTint: Color = MaterialTheme.colorScheme.primary
+    activeTint: Color = OrbitTheme.colors.primary
 ) {
-    val palette = rememberOrbitSurfacePalette()
     OrbitSurfaceCard(
         modifier = modifier,
         onClick = if (enabled) {
@@ -161,7 +159,7 @@ fun OrbitSettingSwitchRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = OrbitSpacing.medium, vertical = OrbitSpacing.ten),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -170,28 +168,28 @@ fun OrbitSettingSwitchRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(OrbitSizes.IconBoxMedium),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (checked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(19.dp)
+                        tint = if (checked) OrbitTheme.colors.onSurface else OrbitTheme.colors.onSurfaceVariant,
+                        modifier = Modifier.size(OrbitSizes.IconMenu)
                     )
                 }
                 Spacer(modifier = Modifier.width(OrbitSpacing.sm))
                 Column {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = OrbitTheme.typography.titleSmall,
+                        color = OrbitTheme.colors.onSurface
                     )
                     if (subtitle.isNotBlank()) {
                         Text(
                             text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = OrbitTheme.typography.bodySmall,
+                            color = OrbitTheme.colors.onSurfaceVariant
                         )
                     }
                 }
@@ -223,10 +221,10 @@ fun OrbitCheckboxRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 44.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .defaultMinSize(minHeight = OrbitSizes.MenuRowMinHeight)
+            .clip(OrbitShapeTokens.Row)
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
-            .padding(horizontal = 4.dp, vertical = 4.dp),
+            .padding(horizontal = OrbitSpacing.xs, vertical = OrbitSpacing.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(
@@ -234,8 +232,8 @@ fun OrbitCheckboxRow(
             onCheckedChange = onCheckedChange,
             enabled = enabled,
             colors = CheckboxDefaults.colors(
-                checkedColor = MaterialTheme.colorScheme.primary,
-                checkmarkColor = MaterialTheme.colorScheme.onPrimary
+                checkedColor = OrbitTheme.colors.primary,
+                checkmarkColor = OrbitTheme.colors.onPrimary
             ),
             modifier = if (checkboxTestTag != null) Modifier.testTag(checkboxTestTag) else Modifier
         )
@@ -243,19 +241,23 @@ fun OrbitCheckboxRow(
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
-                tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(18.dp)
+                tint = if (enabled) {
+                    OrbitTheme.colors.onSurfaceVariant
+                } else {
+                    OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContainer)
+                },
+                modifier = Modifier.size(OrbitSizes.IconMedium)
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(OrbitSpacing.ten))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                style = OrbitTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 color = if (enabled) {
-                    MaterialTheme.colorScheme.onSurface
+                    OrbitTheme.colors.onSurface
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                    OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledTextSoft)
                 },
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -263,15 +265,15 @@ fun OrbitCheckboxRow(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = OrbitTheme.typography.bodySmall,
+                    color = OrbitTheme.colors.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
         if (trailing != null) {
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(OrbitSpacing.compact))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 content = trailing
@@ -294,45 +296,45 @@ fun OrbitRadioOptionRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(OrbitShapeTokens.Row)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = OrbitSpacing.sm, vertical = OrbitSpacing.compact),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(
             selected = selected,
             onClick = onClick,
             colors = RadioButtonDefaults.colors(
-                selectedColor = MaterialTheme.colorScheme.primary,
-                unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
+                selectedColor = OrbitTheme.colors.primary,
+                unselectedColor = OrbitTheme.colors.onSurfaceVariant
             ),
             modifier = if (radioTestTag != null) Modifier.testTag(radioTestTag) else Modifier
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(OrbitSpacing.compact))
         if (leadingIcon != null) {
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
-                tint = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
+                tint = if (selected) OrbitTheme.colors.onSurface else OrbitTheme.colors.onSurfaceVariant,
+                modifier = Modifier.size(OrbitSizes.IconMedium)
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(OrbitSpacing.ten))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(
+                style = OrbitTheme.typography.bodyLarge.copy(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                 ),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = OrbitTheme.colors.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = OrbitTheme.typography.labelSmall,
+                    color = OrbitTheme.colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -349,15 +351,15 @@ fun OrbitSlider(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    val palette = rememberOrbitSurfacePalette()
+    val palette = OrbitTheme.palette
     Slider(
         value = value,
         onValueChange = onValueChange,
         valueRange = valueRange,
         enabled = enabled,
         colors = SliderDefaults.colors(
-            thumbColor = MaterialTheme.colorScheme.primary,
-            activeTrackColor = MaterialTheme.colorScheme.primary,
+            thumbColor = OrbitTheme.colors.primary,
+            activeTrackColor = OrbitTheme.colors.primary,
             inactiveTrackColor = palette.tile
         ),
         modifier = modifier

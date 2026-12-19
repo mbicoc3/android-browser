@@ -18,6 +18,7 @@ import com.example.core.datastore.BrowserPreferencesDataStore
 import com.example.core.network.FaviconExtractor
 import com.example.core.network.FaviconHtmlParser
 import com.example.core.network.SearchSuggestionApi
+import com.example.core.ui.theme.OrbitPresetHexes
 import com.example.feature.bookmarks.repository.BookmarkRepository
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.OmniboxLocalMatch
@@ -84,14 +85,14 @@ class BrowserRepository(
     suspend fun ensureDefaultSpeedDial() {
         if (speedDialDao.count() == 0) {
             val defaults = listOf(
-                SpeedDialEntity(title = "DuckDuckGo", url = "https://duckduckgo.com", shortBadge = "D", accentColorHex = 0xFFDE5833, position = 0, collectionIndex = 0),
-                SpeedDialEntity(title = "Wikipedia", url = "https://en.wikipedia.org", shortBadge = "W", accentColorHex = 0xFF38BDF8, position = 1, collectionIndex = 0),
-                SpeedDialEntity(title = "GitHub", url = "https://github.com", shortBadge = "G", accentColorHex = 0xFF6366F1, position = 2, collectionIndex = 0),
-                SpeedDialEntity(title = "Android Dev", url = "https://developer.android.com", shortBadge = "A", accentColorHex = 0xFF10B981, position = 3, collectionIndex = 0),
-                SpeedDialEntity(title = "MDN Docs", url = "https://developer.mozilla.org", shortBadge = "M", accentColorHex = 0xFF2563EB, position = 4, collectionIndex = 0),
-                SpeedDialEntity(title = "Pinterest", url = "https://www.pinterest.com", shortBadge = "P", accentColorHex = 0xFFE60023, position = 5, collectionIndex = 0),
-                SpeedDialEntity(title = "Notion", url = "https://www.notion.so", shortBadge = "N", accentColorHex = 0xFF0EA5E9, position = 6, collectionIndex = 0),
-                SpeedDialEntity(title = "Hacker News", url = "https://news.ycombinator.com", shortBadge = "H", accentColorHex = 0xFFF59E0B, position = 7, collectionIndex = 0)
+                SpeedDialEntity(title = "DuckDuckGo", url = "https://duckduckgo.com", shortBadge = "D", accentColorHex = OrbitPresetHexes.Orange, position = 0, collectionIndex = 0),
+                SpeedDialEntity(title = "Wikipedia", url = "https://en.wikipedia.org", shortBadge = "W", accentColorHex = OrbitPresetHexes.Cyan, position = 1, collectionIndex = 0),
+                SpeedDialEntity(title = "GitHub", url = "https://github.com", shortBadge = "G", accentColorHex = OrbitPresetHexes.Indigo, position = 2, collectionIndex = 0),
+                SpeedDialEntity(title = "Android Dev", url = "https://developer.android.com", shortBadge = "A", accentColorHex = OrbitPresetHexes.Emerald, position = 3, collectionIndex = 0),
+                SpeedDialEntity(title = "MDN Docs", url = "https://developer.mozilla.org", shortBadge = "M", accentColorHex = OrbitPresetHexes.Blue, position = 4, collectionIndex = 0),
+                SpeedDialEntity(title = "Pinterest", url = "https://www.pinterest.com", shortBadge = "P", accentColorHex = OrbitPresetHexes.PinterestRed, position = 5, collectionIndex = 0),
+                SpeedDialEntity(title = "Notion", url = "https://www.notion.so", shortBadge = "N", accentColorHex = OrbitPresetHexes.Sky, position = 6, collectionIndex = 0),
+                SpeedDialEntity(title = "Hacker News", url = "https://news.ycombinator.com", shortBadge = "H", accentColorHex = OrbitPresetHexes.Amber, position = 7, collectionIndex = 0)
             )
             speedDialDao.insertAll(defaults)
         }

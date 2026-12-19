@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
@@ -35,10 +34,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlin.math.roundToInt
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
 import com.example.core.datastore.SiteUnblockMode
@@ -49,6 +46,7 @@ import com.example.core.webengine.EngineDownloadRequest
 import com.example.core.webengine.GeckoWebEngineSession
 import com.example.core.webengine.OrbitGeckoContainer
 import com.example.core.webengine.OrbitSessionPool
+import com.example.core.webengine.OrbitViewportMetrics
 import com.example.feature.browser.model.BlockedSiteHint
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.WebContextMenuTarget
@@ -176,29 +174,37 @@ internal fun BrowserWebStage(
         }
     }
 
-    val navBarExtraBottomPx = (bottomChromeHeightPx - navBottomPx).coerceAtLeast(0f)
+    LaunchedEffect(geckoContainer, isFullscreenVideo) {
+        val container = geckoContainer ?: return@LaunchedEffect
+        container.syncWindowInsetPolicy(
+            suppressConsumedTopBottomInsets = !isFullscreenVideo,
+            suppressConsumedImeInset = !isFullscreenVideo
+        )
+    }
+
     LaunchedEffect(
         geckoContainer,
         pinBarsInLayout,
         isFullscreenVideo,
-        pinnedTopBarHeightPx,
-        bottomChromeHeightPx,
         navBottomPx
     ) {
         val container = geckoContainer ?: return@LaunchedEffect
         if (pinBarsInLayout || isFullscreenVideo) {
             container.updateDynamicToolbarInsets(maxToolbarHeightPx = 0, verticalClippingPx = 0)
         } else {
-            val maxToolbarPx = (pinnedTopBarHeightPx + navBarExtraBottomPx).toInt().coerceAtLeast(0)
             snapshotFlow {
-                val ratio = scrollCoordinator.overlayProgress.coerceIn(0f, 1f)
-                val topClip = scrollCoordinator.topHeaderHeightPx * ratio
-                val bottomClip = navBarExtraBottomPx * ratio
-                (topClip + bottomClip).toInt().coerceAtLeast(0)
-            }.collect { clippedPx ->
+                OrbitViewportMetrics.computeDynamicToolbarInsets(
+                    pinBarsInLayout = false,
+                    isFullscreenVideo = false,
+                    topHeaderHeightPx = scrollCoordinator.topHeaderHeightPx,
+                    bottomChromeHeightPx = scrollCoordinator.bottomChromeHeightPx,
+                    navBottomPx = navBottomPx,
+                    overlayProgress = scrollCoordinator.overlayProgress
+                )
+            }.collect { insets ->
                 container.updateDynamicToolbarInsets(
-                    maxToolbarHeightPx = maxToolbarPx,
-                    verticalClippingPx = -clippedPx
+                    maxToolbarHeightPx = insets.maxToolbarHeightPx,
+                    verticalClippingPx = insets.verticalClippingPx
                 )
             }
         }
@@ -225,13 +231,12 @@ internal fun BrowserWebStage(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = topInsetDp, bottom = bottomInsetDp)
-                    .offset {
-                        val dyPx = if (!pinBarsInLayout && !isFullscreenVideo) {
-                            (scrollCoordinator.topHeaderHeightPx * scrollCoordinator.overlayProgress).roundToInt()
+                    .graphicsLayer {
+                        translationY = if (!pinBarsInLayout && !isFullscreenVideo) {
+                            scrollCoordinator.topHeaderHeightPx * scrollCoordinator.overlayProgress
                         } else {
-                            0
+                            0f
                         }
-                        IntOffset(0, dyPx)
                     }
                     .testTag("browser_web_viewport_container")
             ) {
@@ -297,7 +302,7 @@ internal fun BrowserWebStage(
                         .align(Alignment.TopCenter)
                         .graphicsLayer {
                             val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
-                            translationY = (pinnedTopBarHeightPx * shownRatio) - size.height
+                            translationY = (scrollCoordinator.topHeaderHeightPx * shownRatio) - size.height
                         }
                 )
 

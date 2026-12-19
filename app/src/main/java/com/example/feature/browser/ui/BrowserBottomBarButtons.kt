@@ -13,7 +13,6 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.Icon
@@ -46,7 +45,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.ui.theme.OrbitBorders
 import com.example.core.ui.theme.OrbitIncognitoPurple
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -250,11 +252,11 @@ internal fun BottomTabSwitchButton(
     ) {
         val badgeColor = if (isIncognito) OrbitIncognitoPurple else iconColor
         Surface(
-            shape = RoundedCornerShape(7.dp),
-            border = BorderStroke(width = 1.8.dp, color = badgeColor),
+            shape = OrbitShapeTokens.Badge,
+            border = BorderStroke(width = OrbitBorders.ProgressStroke, color = badgeColor),
             color = Color.Transparent,
             modifier = Modifier
-                .size(23.dp)
+                .size(OrbitSizes.TabBadgeBox)
                 .graphicsLayer {
                     val offsetPx = badgeOffsetX.value
                     translationX = offsetPx

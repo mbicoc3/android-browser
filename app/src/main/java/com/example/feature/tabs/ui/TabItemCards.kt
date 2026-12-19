@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Folder
@@ -57,7 +56,13 @@ import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitControlTokens
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.rememberOrbitSurfacePalette
+import com.example.core.ui.theme.DEFAULT_NEUTRAL_FALLBACK_HEX
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitElevations
 import com.example.core.ui.theme.OrbitIncognitoPurple
+import com.example.core.ui.theme.OrbitMotion
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.browser.model.BrowserTabModel
 
@@ -81,24 +86,24 @@ fun TabGridCard(
     modifier: Modifier = Modifier
 ) {
     val isStartPage = UrlUtils.isStartPage(tab.url)
-    val cardHeight = if (previewEnabled) 228.dp else 132.dp
+    val cardHeight = if (previewEnabled) OrbitSizes.TabCardPreviewHeight else OrbitSizes.TabCardCompactHeight
     val hasSandbox = !tab.sandboxName.isNullOrBlank()
     val palette = rememberOrbitSurfacePalette()
     val haptics = LocalHapticFeedback.current
     val cardAccent = when {
         tab.isIncognito -> OrbitIncognitoPurple
-        hasSandbox -> Color(tab.sandboxColorHex ?: 0xFF636873)
+        hasSandbox -> Color(tab.sandboxColorHex ?: DEFAULT_NEUTRAL_FALLBACK_HEX)
         else -> MaterialTheme.colorScheme.onSurface
     }
     val effectiveSelected = if (selectionMode) isSelected else isActive
     val isHighlighted = if (selectionMode) isSelected else (isActive || hasSandbox)
     val containerColor by animateColorAsState(
         targetValue = if (effectiveSelected) palette.activeFill else palette.panel,
-        animationSpec = tween(160),
+        animationSpec = tween(OrbitMotion.FastMs),
         label = "tab_card_bg"
     )
-    val outerShape = RoundedCornerShape(20.dp)
-    val innerShape = RoundedCornerShape(14.dp)
+    val outerShape = OrbitShapeTokens.GroupCard
+    val innerShape = OrbitShapeTokens.Tile
 
     TabSwipeToCloseContainer(
         itemKey = tab.id,
@@ -114,10 +119,10 @@ fun TabGridCard(
             shape = outerShape,
             color = containerColor,
             border = BorderStroke(
-                width = if (effectiveSelected) 2.dp else if (!selectionMode && hasSandbox) 1.4.dp else OrbitControlTokens.HairlineWidth,
+                width = if (effectiveSelected) OrbitBorders.HighlightedCard else if (!selectionMode && hasSandbox) OrbitBorders.SelectedCard else OrbitControlTokens.HairlineWidth,
                 color = if (isHighlighted) cardAccent else palette.hairline
             ),
-            shadowElevation = if (effectiveSelected) 2.dp else 0.dp,
+            shadowElevation = if (effectiveSelected) OrbitElevations.HighlightedCard else OrbitElevations.None,
             modifier = Modifier
                 .fillMaxSize()
                 .clip(outerShape)
@@ -278,11 +283,11 @@ fun TabListRow(
     val hasSandbox = !tab.sandboxName.isNullOrBlank()
     val rowAccent = when {
         tab.isIncognito -> OrbitIncognitoPurple
-        hasSandbox -> Color(tab.sandboxColorHex ?: 0xFF636873)
+        hasSandbox -> Color(tab.sandboxColorHex ?: DEFAULT_NEUTRAL_FALLBACK_HEX)
         else -> MaterialTheme.colorScheme.onSurface
     }
 
-    val listShape = RoundedCornerShape(OrbitControlTokens.CardCornerRadius)
+    val listShape = OrbitShapeTokens.Card
 
     TabSwipeToCloseContainer(
         itemKey = tab.id,
@@ -325,8 +330,8 @@ fun TabListRow(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(OrbitSizes.TabRowThumb)
+                        .clip(OrbitShapeTokens.Row)
                         .background(palette.tile),
                     contentAlignment = Alignment.Center
                 ) {

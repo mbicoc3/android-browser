@@ -1,9 +1,5 @@
 package com.example.core.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,26 +11,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.core.ui.theme.OrbitAlphas
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
 import com.example.core.ui.theme.OrbitSpacing
+import com.example.core.ui.theme.OrbitTextStyles
+import com.example.core.ui.theme.OrbitTheme
 
 @Composable
 fun OrbitSheetBentoTile(
@@ -49,44 +44,42 @@ fun OrbitSheetBentoTile(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.defaultMinSize(minHeight = 68.dp),
-        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.defaultMinSize(minHeight = OrbitSizes.BentoTileMinHeight),
+        shape = OrbitShapeTokens.Tile,
         color = Color.Transparent,
         border = null
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 3.dp, vertical = 6.dp),
+                .padding(horizontal = OrbitSpacing.xs, vertical = OrbitSpacing.compact),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(OrbitSizes.DotIndicator)
         ) {
             Box(
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(OrbitSizes.IconBoxHeader),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
                     tint = when {
-                        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
+                        !enabled -> OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledIcon)
                         selected -> accentColor
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> OrbitTheme.colors.onSurfaceVariant
                     },
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(OrbitSizes.IconTile)
                 )
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
+                style = OrbitTextStyles.BentoLabel.copy(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                 ),
                 color = if (enabled) {
-                    MaterialTheme.colorScheme.onSurface
+                    OrbitTheme.colors.onSurface
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+                    OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledText)
                 },
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -109,36 +102,36 @@ fun OrbitSheetActionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 46.dp)
+            .defaultMinSize(minHeight = OrbitSizes.RowMinHeight)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = OrbitSpacing.medium, vertical = OrbitSpacing.compact),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.medium)
     ) {
         Box(
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(OrbitSizes.IconBoxMedium),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(OrbitSizes.IconStandard)
             )
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
+                style = OrbitTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = OrbitTheme.colors.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = OrbitTheme.typography.labelSmall,
+                    color = OrbitTheme.colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -163,44 +156,44 @@ fun OrbitSheetSwitchRow(
     activeTint: Color = MaterialTheme.colorScheme.primary
 ) {
     val iconTint = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-        checked -> MaterialTheme.colorScheme.onSurface
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        !enabled -> OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledBorder)
+        checked -> OrbitTheme.colors.onSurface
+        else -> OrbitTheme.colors.onSurfaceVariant
     }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 46.dp)
+            .defaultMinSize(minHeight = OrbitSizes.RowMinHeight)
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = OrbitSpacing.medium, vertical = OrbitSpacing.compact),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.medium)
         ) {
             Box(
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(OrbitSizes.IconBoxMedium),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(OrbitSizes.IconStandard)
                 )
             }
             Column {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                    style = OrbitTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                     color = if (enabled) {
-                        MaterialTheme.colorScheme.onSurface
+                        OrbitTheme.colors.onSurface
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                        OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContainer)
                     },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -208,8 +201,10 @@ fun OrbitSheetSwitchRow(
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f),
+                        style = OrbitTheme.typography.labelSmall,
+                        color = OrbitTheme.colors.onSurfaceVariant.copy(
+                            alpha = if (enabled) 1f else OrbitAlphas.DisabledContainer
+                        ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

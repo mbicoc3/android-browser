@@ -3,7 +3,6 @@ package com.example.core.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,110 +30,55 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.core.ui.theme.OrbitDarkSheetActiveFill
-import com.example.core.ui.theme.OrbitDarkSheetCanvas
-import com.example.core.ui.theme.OrbitDarkSheetHairline
-import com.example.core.ui.theme.OrbitDarkSheetHandle
-import com.example.core.ui.theme.OrbitDarkSheetPanel
-import com.example.core.ui.theme.OrbitDarkSheetScrim
-import com.example.core.ui.theme.OrbitDarkSheetTile
-import com.example.core.ui.theme.OrbitDarkSheetTopHighlight
-import com.example.core.ui.theme.OrbitLightSheetActiveFill
-import com.example.core.ui.theme.OrbitLightSheetCanvas
-import com.example.core.ui.theme.OrbitLightSheetHairline
-import com.example.core.ui.theme.OrbitLightSheetHandle
-import com.example.core.ui.theme.OrbitLightSheetPanel
-import com.example.core.ui.theme.OrbitLightSheetScrim
-import com.example.core.ui.theme.OrbitLightSheetTile
-import com.example.core.ui.theme.OrbitLightSheetTopHighlight
+import com.example.core.ui.theme.OrbitAlphas
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitElevations
+import com.example.core.ui.theme.OrbitFontSizes
+import com.example.core.ui.theme.OrbitRadii
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
+import com.example.core.ui.theme.OrbitSpacing
+import com.example.core.ui.theme.OrbitTextStyles
+import com.example.core.ui.theme.OrbitTheme
+
+typealias OrbitSurfacePalette = com.example.core.ui.theme.OrbitSurfacePalette
 
 object OrbitControlTokens {
-    val ControlHeight = 40.dp
-    val InputMinHeight = 42.dp
-    val CapsuleHeight = 32.dp
-    val OmniboxHeight = 40.dp
-    val StartSearchHeight = 52.dp
-    val ControlCornerRadius = 12.dp
-    val SegmentCornerRadius = 16.dp
-    val CardCornerRadius = 16.dp
-    val PanelCornerRadius = 16.dp
-    val DialogCornerRadius = 22.dp
-    val PopupCornerRadius = 16.dp
-    val SheetCornerRadius = 24.dp
-    val FabCornerRadius = 16.dp
-    val HairlineWidth = 0.8.dp
+    val ControlHeight = OrbitSizes.ControlHeight
+    val InputMinHeight = OrbitSizes.InputMinHeight
+    val CapsuleHeight = OrbitSizes.CapsuleHeight
+    val OmniboxHeight = OrbitSizes.OmniboxHeight
+    val StartSearchHeight = OrbitSizes.StartSearchHeight
+    val ControlCornerRadius = OrbitRadii.Control
+    val SegmentCornerRadius = OrbitRadii.Segment
+    val CardCornerRadius = OrbitRadii.Card
+    val PanelCornerRadius = OrbitRadii.Panel
+    val DialogCornerRadius = OrbitRadii.Dialog
+    val PopupCornerRadius = OrbitRadii.Popup
+    val SheetCornerRadius = OrbitRadii.Sheet
+    val FabCornerRadius = OrbitRadii.Fab
+    val HairlineWidth = OrbitBorders.Hairline
 }
-
-@Immutable
-data class OrbitSurfacePalette(
-    val isDark: Boolean,
-    val canvas: Color,
-    val panel: Color,
-    val tile: Color,
-    val hairline: Color,
-    val topHighlight: Color,
-    val scrim: Color,
-    val handle: Color,
-    val innerDivider: Color,
-    val activeFill: Color,
-    val activeBorder: Color
-)
 
 @Composable
-fun rememberOrbitSurfacePalette(): OrbitSurfacePalette {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val primary = MaterialTheme.colorScheme.primary
-    return if (isDark) {
-        OrbitSurfacePalette(
-            isDark = true,
-            canvas = OrbitDarkSheetCanvas,
-            panel = OrbitDarkSheetPanel,
-            tile = OrbitDarkSheetTile,
-            hairline = OrbitDarkSheetHairline,
-            topHighlight = OrbitDarkSheetTopHighlight,
-            scrim = OrbitDarkSheetScrim,
-            handle = OrbitDarkSheetHandle,
-            innerDivider = OrbitDarkSheetHairline,
-            activeFill = OrbitDarkSheetActiveFill,
-            activeBorder = primary.copy(alpha = 0.72f)
-        )
-    } else {
-        OrbitSurfacePalette(
-            isDark = false,
-            canvas = OrbitLightSheetCanvas,
-            panel = OrbitLightSheetPanel,
-            tile = OrbitLightSheetTile,
-            hairline = OrbitLightSheetHairline,
-            topHighlight = OrbitLightSheetTopHighlight,
-            scrim = OrbitLightSheetScrim,
-            handle = OrbitLightSheetHandle,
-            innerDivider = OrbitLightSheetHairline,
-            activeFill = OrbitLightSheetActiveFill,
-            activeBorder = primary.copy(alpha = 0.72f)
-        )
-    }
-}
+@ReadOnlyComposable
+fun rememberOrbitSurfacePalette(): OrbitSurfacePalette = OrbitTheme.palette
 
 @Composable
 fun OrbitPrimaryButton(
@@ -146,49 +89,49 @@ fun OrbitPrimaryButton(
     isDestructive: Boolean = false,
     isLoading: Boolean = false,
     icon: ImageVector? = null,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
+    contentPadding: PaddingValues = PaddingValues(horizontal = OrbitSpacing.edge, vertical = OrbitSpacing.xxs * 0)
 ) {
-    val palette = rememberOrbitSurfacePalette()
-    val containerColor = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    val contentColor = if (isDestructive) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
+    val palette = OrbitTheme.palette
+    val containerColor = if (isDestructive) OrbitTheme.colors.error else OrbitTheme.colors.primary
+    val contentColor = if (isDestructive) OrbitTheme.colors.onError else OrbitTheme.colors.onPrimary
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         Button(
             onClick = onClick,
             enabled = enabled && !isLoading,
-            modifier = modifier.height(OrbitControlTokens.ControlHeight),
-            shape = RoundedCornerShape(OrbitControlTokens.ControlCornerRadius),
+            modifier = modifier.height(OrbitSizes.ControlHeight),
+            shape = OrbitShapeTokens.Control,
             colors = ButtonDefaults.buttonColors(
                 containerColor = containerColor,
                 contentColor = contentColor,
                 disabledContainerColor = palette.tile,
-                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
+                disabledContentColor = OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledButtonText)
             ),
             elevation = ButtonDefaults.buttonElevation(
-                defaultElevation = 0.dp,
-                pressedElevation = 0.dp,
-                disabledElevation = 0.dp
+                defaultElevation = OrbitElevations.None,
+                pressedElevation = OrbitElevations.None,
+                disabledElevation = OrbitElevations.None
             ),
             contentPadding = contentPadding
         ) {
             if (isLoading) {
                 CircularProgressIndicator(
-                    strokeWidth = 1.8.dp,
+                    strokeWidth = OrbitBorders.ProgressStroke,
                     color = contentColor,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(OrbitSizes.ProgressMini)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(OrbitSpacing.compact))
             } else if (icon != null) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(OrbitSizes.IconAction)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(OrbitSpacing.compact))
             }
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -205,64 +148,64 @@ fun OrbitSecondaryButton(
     isDestructive: Boolean = false,
     isLoading: Boolean = false,
     icon: ImageVector? = null,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
+    contentPadding: PaddingValues = PaddingValues(horizontal = OrbitSpacing.edge, vertical = OrbitSpacing.xxs * 0)
 ) {
-    val palette = rememberOrbitSurfacePalette()
+    val palette = OrbitTheme.palette
     val borderColor = when {
-        !enabled -> palette.hairline.copy(alpha = 0.4f)
-        isDestructive -> MaterialTheme.colorScheme.error.copy(alpha = 0.42f)
+        !enabled -> palette.hairline.copy(alpha = OrbitAlphas.DisabledBorder)
+        isDestructive -> OrbitTheme.colors.error.copy(alpha = OrbitAlphas.SubtleBorder)
         else -> palette.hairline
     }
     val containerColor = when {
-        !enabled -> palette.panel.copy(alpha = 0.5f)
-        isDestructive -> MaterialTheme.colorScheme.error.copy(alpha = if (palette.isDark) 0.12f else 0.06f)
+        !enabled -> palette.panel.copy(alpha = OrbitAlphas.DisabledContainer)
+        isDestructive -> OrbitTheme.colors.error.copy(alpha = if (palette.isDark) OrbitAlphas.DestructiveDark else OrbitAlphas.DestructiveLight)
         else -> palette.panel
     }
     val contentColor = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-        isDestructive -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.onSurface
+        !enabled -> OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContent)
+        isDestructive -> OrbitTheme.colors.error
+        else -> OrbitTheme.colors.onSurface
     }
     val iconTint = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-        isDestructive -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        !enabled -> OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContent)
+        isDestructive -> OrbitTheme.colors.error
+        else -> OrbitTheme.colors.onSurfaceVariant
     }
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         OutlinedButton(
             onClick = onClick,
             enabled = enabled && !isLoading,
-            modifier = modifier.height(OrbitControlTokens.ControlHeight),
-            shape = RoundedCornerShape(OrbitControlTokens.ControlCornerRadius),
-            border = BorderStroke(OrbitControlTokens.HairlineWidth, borderColor),
+            modifier = modifier.height(OrbitSizes.ControlHeight),
+            shape = OrbitShapeTokens.Control,
+            border = BorderStroke(OrbitBorders.Hairline, borderColor),
             colors = ButtonDefaults.outlinedButtonColors(
                 containerColor = containerColor,
                 contentColor = contentColor,
-                disabledContainerColor = palette.panel.copy(alpha = 0.5f),
-                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                disabledContainerColor = palette.panel.copy(alpha = OrbitAlphas.DisabledContainer),
+                disabledContentColor = OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContent)
             ),
             contentPadding = contentPadding
         ) {
             if (isLoading) {
                 CircularProgressIndicator(
-                    strokeWidth = 1.8.dp,
+                    strokeWidth = OrbitBorders.ProgressStroke,
                     color = iconTint,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(OrbitSizes.ProgressMini)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(OrbitSpacing.compact))
             } else if (icon != null) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(OrbitSizes.IconAction)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(OrbitSpacing.compact))
             }
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -278,25 +221,27 @@ fun OrbitGhostButton(
     enabled: Boolean = true,
     isDestructive: Boolean = false,
     icon: ImageVector? = null,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+    contentPadding: PaddingValues = PaddingValues(horizontal = OrbitSpacing.ten, vertical = OrbitSpacing.xxs * 0)
 ) {
-    val palette = rememberOrbitSurfacePalette()
-    val tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    val palette = OrbitTheme.palette
+    val tint = if (isDestructive) OrbitTheme.colors.error else OrbitTheme.colors.onSurface
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         TextButton(
             onClick = onClick,
             enabled = enabled,
-            modifier = modifier.height(OrbitControlTokens.ControlHeight),
-            shape = RoundedCornerShape(OrbitControlTokens.ControlCornerRadius),
+            modifier = modifier.height(OrbitSizes.ControlHeight),
+            shape = OrbitShapeTokens.Control,
             colors = ButtonDefaults.textButtonColors(
                 containerColor = if (isDestructive) {
-                    MaterialTheme.colorScheme.error.copy(alpha = if (palette.isDark) 0.10f else 0.05f)
+                    OrbitTheme.colors.error.copy(
+                        alpha = if (palette.isDark) OrbitAlphas.GhostDestructiveDark else OrbitAlphas.GhostDestructiveLight
+                    )
                 } else {
                     Color.Transparent
                 },
                 contentColor = tint,
-                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                disabledContentColor = OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContent)
             ),
             contentPadding = contentPadding
         ) {
@@ -304,13 +249,13 @@ fun OrbitGhostButton(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(OrbitSizes.IconAction)
                 )
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(OrbitSizes.DotIndicator))
             }
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -330,12 +275,12 @@ fun OrbitFloatingActionButton(
     FloatingActionButton(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(OrbitControlTokens.FabCornerRadius),
+        shape = OrbitShapeTokens.Fab,
         containerColor = containerColor,
         contentColor = contentColor,
         elevation = FloatingActionButtonDefaults.elevation(
-            defaultElevation = 3.dp,
-            pressedElevation = 6.dp
+            defaultElevation = OrbitElevations.FabDefault,
+            pressedElevation = OrbitElevations.FabPressed
         )
     ) {
         Icon(imageVector = icon, contentDescription = contentDescription)
@@ -354,18 +299,18 @@ fun OrbitExtendedFloatingActionButton(
     ExtendedFloatingActionButton(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(OrbitControlTokens.FabCornerRadius),
+        shape = OrbitShapeTokens.Fab,
         containerColor = containerColor,
         contentColor = contentColor,
         elevation = FloatingActionButtonDefaults.elevation(
-            defaultElevation = 3.dp,
-            pressedElevation = 6.dp
+            defaultElevation = OrbitElevations.FabDefault,
+            pressedElevation = OrbitElevations.FabPressed
         ),
         icon = { Icon(imageVector = icon, contentDescription = null) },
         text = {
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                style = OrbitTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
             )
         }
     )
@@ -393,38 +338,38 @@ fun OrbitTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default
 ) {
-    val palette = rememberOrbitSurfacePalette()
-    val primary = MaterialTheme.colorScheme.primary
+    val palette = OrbitTheme.palette
+    val primary = OrbitTheme.colors.primary
     val unfocusedContainer = palette.panel
     val focusedContainer = if (palette.isDark) palette.tile else palette.canvas
     val interactionSource = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(OrbitControlTokens.ControlCornerRadius)
+    val shape = OrbitShapeTokens.Control
     val effectiveTextStyle = textStyle.merge(
         TextStyle(
             color = if (enabled) {
-                MaterialTheme.colorScheme.onSurface
+                OrbitTheme.colors.onSurface
             } else {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledInput)
             },
-            fontSize = 13.5.sp
+            fontSize = OrbitFontSizes.Input
         )
     )
     val colors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = focusedContainer,
         unfocusedContainerColor = unfocusedContainer,
-        disabledContainerColor = unfocusedContainer.copy(alpha = 0.5f),
+        disabledContainerColor = unfocusedContainer.copy(alpha = OrbitAlphas.DisabledContainer),
         errorContainerColor = unfocusedContainer,
-        focusedBorderColor = MaterialTheme.colorScheme.outline,
+        focusedBorderColor = OrbitTheme.colors.outline,
         unfocusedBorderColor = palette.hairline,
-        disabledBorderColor = palette.hairline.copy(alpha = 0.45f),
-        errorBorderColor = MaterialTheme.colorScheme.error,
-        focusedLabelColor = MaterialTheme.colorScheme.onSurface,
-        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        focusedLeadingIconColor = MaterialTheme.colorScheme.onSurface,
-        unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        focusedTrailingIconColor = MaterialTheme.colorScheme.onSurface,
-        unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        cursorColor = MaterialTheme.colorScheme.onSurface
+        disabledBorderColor = palette.hairline.copy(alpha = OrbitAlphas.DisabledContent),
+        errorBorderColor = OrbitTheme.colors.error,
+        focusedLabelColor = OrbitTheme.colors.onSurface,
+        unfocusedLabelColor = OrbitTheme.colors.onSurfaceVariant,
+        focusedLeadingIconColor = OrbitTheme.colors.onSurface,
+        unfocusedLeadingIconColor = OrbitTheme.colors.onSurfaceVariant,
+        focusedTrailingIconColor = OrbitTheme.colors.onSurface,
+        unfocusedTrailingIconColor = OrbitTheme.colors.onSurfaceVariant,
+        cursorColor = OrbitTheme.colors.onSurface
     )
 
     if (visualTransformation == VisualTransformation.None) {
@@ -438,7 +383,7 @@ fun OrbitTextField(
             state = textSync.state,
             modifier = modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = OrbitControlTokens.InputMinHeight),
+                .defaultMinSize(minHeight = OrbitSizes.InputMinHeight),
             enabled = enabled,
             readOnly = readOnly,
             inputTransformation = textSync.inputTransformation,
@@ -454,7 +399,7 @@ fun OrbitTextField(
             keyboardOptions = keyboardOptions,
             onKeyboardAction = keyboardActions.toKeyboardActionHandler(keyboardOptions.imeAction),
             interactionSource = interactionSource,
-            cursorBrush = SolidColor(if (isError) MaterialTheme.colorScheme.error else primary),
+            cursorBrush = SolidColor(if (isError) OrbitTheme.colors.error else primary),
             decorator = TextFieldDecorator { innerTextField ->
                 OrbitTextFieldDecorationBox(
                     value = currentText,
@@ -480,7 +425,7 @@ fun OrbitTextField(
             onValueChange = onValueChange,
             modifier = modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = OrbitControlTokens.InputMinHeight),
+                .defaultMinSize(minHeight = OrbitSizes.InputMinHeight),
             enabled = enabled,
             readOnly = readOnly,
             singleLine = singleLine,
@@ -491,7 +436,7 @@ fun OrbitTextField(
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
             interactionSource = interactionSource,
-            cursorBrush = SolidColor(if (isError) MaterialTheme.colorScheme.error else primary),
+            cursorBrush = SolidColor(if (isError) OrbitTheme.colors.error else primary),
             decorationBox = { innerTextField ->
                 OrbitTextFieldDecorationBox(
                     value = value,
@@ -544,7 +489,7 @@ private fun OrbitTextFieldDecorationBox(
             {
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = OrbitTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -554,8 +499,8 @@ private fun OrbitTextFieldDecorationBox(
             {
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
+                    style = OrbitTextStyles.Input,
+                    color = OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.Placeholder),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -565,45 +510,17 @@ private fun OrbitTextFieldDecorationBox(
         trailingIcon = trailingIcon,
         supportingText = supportingText,
         colors = colors,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        container = {
-            OutlinedTextFieldDefaults.Container(
-                enabled = enabled,
-                isError = isError,
-                interactionSource = interactionSource,
-                colors = colors,
-                shape = shape,
-                focusedBorderThickness = 1.2.dp,
-                unfocusedBorderThickness = OrbitControlTokens.HairlineWidth
-            )
-        }
+        contentPadding = PaddingValues(horizontal = OrbitSpacing.medium, vertical = OrbitSpacing.sm),
+                container = {
+                    OutlinedTextFieldDefaults.Container(
+                        enabled = enabled,
+                        isError = isError,
+                        interactionSource = interactionSource,
+                        colors = colors,
+                        shape = shape,
+                        focusedBorderThickness = OrbitBorders.Focused,
+                        unfocusedBorderThickness = OrbitBorders.Hairline
+                    )
+                }
     )
-}
-
-@Composable
-fun OrbitSearchPillSurface(
-    focused: Boolean,
-    modifier: Modifier = Modifier,
-    height: Dp = OrbitControlTokens.OmniboxHeight,
-    shape: Shape = RoundedCornerShape(OrbitControlTokens.OmniboxHeight / 2),
-    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
-    borderColor: Color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
-    focusedBorderColor: Color = MaterialTheme.colorScheme.primary,
-    shadowElevation: Dp = 0.dp,
-    content: @Composable () -> Unit
-) {
-    Surface(
-        modifier = modifier.height(height),
-        shape = shape,
-        color = containerColor,
-        border = BorderStroke(
-            width = if (focused) 1.2.dp else OrbitControlTokens.HairlineWidth,
-            color = if (focused) focusedBorderColor else borderColor
-        ),
-        shadowElevation = shadowElevation
-    ) {
-        Box(contentAlignment = Alignment.CenterStart) {
-            content()
-        }
-    }
 }

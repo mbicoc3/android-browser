@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.core.ui.theme.OrbitMotion
 
 /**
  * Computes the monotonic target fraction for the browser page loader so progress never jumps
@@ -77,17 +78,17 @@ fun BrowserPageProgressBar(
                 displayProgress.snapTo(0.06f)
             }
             if (barAlpha.value < 1f) {
-                barAlpha.animateTo(1f, tween(durationMillis = 110))
+                barAlpha.animateTo(1f, tween(durationMillis = OrbitMotion.ProgressFadeInMs))
             }
             displayProgress.animateTo(
                 targetValue = target,
-                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = OrbitMotion.EmphasizedMs, easing = FastOutSlowInEasing)
             )
             // Asymptotic gentle creep during initial DNS/TLS wait so slow connections never look frozen
             if (progress < 25 && displayProgress.value < 0.28f) {
                 displayProgress.animateTo(
                     targetValue = 0.28f,
-                    animationSpec = tween(durationMillis = 1800, easing = LinearOutSlowInEasing)
+                    animationSpec = tween(durationMillis = OrbitMotion.ProgressCreepMs, easing = LinearOutSlowInEasing)
                 )
             }
         } else if (hasActiveSession || displayProgress.value > 0.01f) {
@@ -96,11 +97,15 @@ fun BrowserPageProgressBar(
             }
             displayProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = OrbitMotion.StandardMs, easing = FastOutSlowInEasing)
             )
             barAlpha.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 200, delayMillis = 60, easing = FastOutSlowInEasing)
+                animationSpec = tween(
+                    durationMillis = OrbitMotion.ProgressFadeOutMs,
+                    delayMillis = OrbitMotion.ProgressFadeOutDelayMs,
+                    easing = FastOutSlowInEasing
+                )
             )
             displayProgress.snapTo(0f)
             hasActiveSession = false

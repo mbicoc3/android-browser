@@ -1,6 +1,8 @@
 package com.example.feature.sandbox.model
 
 import androidx.compose.ui.graphics.Color
+import com.example.core.ui.theme.DEFAULT_SANDBOX_COLOR_HEX
+import com.example.core.ui.theme.OrbitPresetHexes
 
 data class SandboxPresetColor(
     val id: String,
@@ -12,12 +14,12 @@ data class SandboxPresetColor(
 
 object SandboxPresets {
     val colors: List<SandboxPresetColor> = listOf(
-        SandboxPresetColor(id = "cyan", label = "Cyan", colorHex = 0xFF38BDF8L),
-        SandboxPresetColor(id = "emerald", label = "Emerald", colorHex = 0xFF10B981L),
-        SandboxPresetColor(id = "violet", label = "Violet", colorHex = 0xFFA78BFAL),
-        SandboxPresetColor(id = "amber", label = "Amber", colorHex = 0xFFF59E0BL),
-        SandboxPresetColor(id = "rose", label = "Rose", colorHex = 0xFFF43F5EL),
-        SandboxPresetColor(id = "indigo", label = "Indigo", colorHex = 0xFF6366F1L)
+        SandboxPresetColor(id = "cyan", label = "Cyan", colorHex = OrbitPresetHexes.Cyan),
+        SandboxPresetColor(id = "emerald", label = "Emerald", colorHex = OrbitPresetHexes.Emerald),
+        SandboxPresetColor(id = "violet", label = "Violet", colorHex = OrbitPresetHexes.Violet),
+        SandboxPresetColor(id = "amber", label = "Amber", colorHex = OrbitPresetHexes.Amber),
+        SandboxPresetColor(id = "rose", label = "Rose", colorHex = OrbitPresetHexes.Crimson),
+        SandboxPresetColor(id = "indigo", label = "Indigo", colorHex = OrbitPresetHexes.Indigo)
     )
 
     val iconCategories: List<Pair<String, String>> = listOf(
@@ -36,7 +38,7 @@ data class SandboxModel(
     val profileName: String,
     val pinnedDomain: String = "",
     val startUrl: String = "",
-    val colorHex: Long = 0xFF38BDF8L,
+    val colorHex: Long = DEFAULT_SANDBOX_COLOR_HEX,
     val iconKey: String = "work",
     val keepLongTerm: Boolean = true,
     val preferredCredentialId: String? = null,

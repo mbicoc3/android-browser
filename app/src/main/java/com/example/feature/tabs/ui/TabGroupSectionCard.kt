@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
@@ -56,12 +55,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.AppThemeMode
 import com.example.core.datastore.StartBackgroundMode
 import com.example.core.datastore.TabViewMode
+import com.example.core.ui.theme.OrbitAlphas
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitElevations
+import com.example.core.ui.theme.OrbitMotion
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
+import com.example.core.ui.theme.OrbitTextStyles
 import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitControlTokens
 import com.example.core.ui.components.OrbitPopupMenu
@@ -99,25 +104,25 @@ internal fun TabGroupGridCard(
     val anySelected = selectionMode && tabs.any { it.id in selectedTabIds }
     val highlightCard = if (selectionMode) anySelected else containsActive
     val fillCard = if (selectionMode) allSelected else containsActive
-    val cardHeight = if (tabPreviewEnabled) 228.dp else 132.dp
+    val cardHeight = if (tabPreviewEnabled) OrbitSizes.TabCardPreviewHeight else OrbitSizes.TabCardCompactHeight
     val haptics = LocalHapticFeedback.current
     val containerColor by animateColorAsState(
         targetValue = if (fillCard) palette.activeFill else palette.panel,
-        animationSpec = tween(160),
+        animationSpec = tween(OrbitMotion.FastMs),
         label = "tab_group_card_bg"
     )
     val badgeInk = if (accentColor.luminance() > 0.56f) OrbitLightOnSurface else Color.White
-    val outerShape = RoundedCornerShape(20.dp)
-    val slotShape = RoundedCornerShape(10.dp)
+    val outerShape = OrbitShapeTokens.GroupCard
+    val slotShape = OrbitShapeTokens.Row
 
     Surface(
         shape = outerShape,
         color = containerColor,
         border = BorderStroke(
-            width = if (highlightCard) 2.dp else OrbitControlTokens.HairlineWidth,
+            width = if (highlightCard) OrbitBorders.HighlightedCard else OrbitControlTokens.HairlineWidth,
             color = if (highlightCard) accentColor else palette.hairline
         ),
-        shadowElevation = if (highlightCard) 2.dp else 0.dp,
+        shadowElevation = if (highlightCard) OrbitElevations.HighlightedCard else OrbitElevations.None,
         modifier = modifier
             .fillMaxWidth()
             .height(cardHeight)
@@ -139,23 +144,20 @@ internal fun TabGroupGridCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(38.dp)
+                    .height(OrbitSizes.GroupHeaderHeight)
                     .padding(start = 10.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(21.dp)
+                        .size(OrbitSizes.GroupBadgeSize)
                         .clip(CircleShape)
                         .background(accentColor),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = tabs.size.toString(),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
+                        style = OrbitTextStyles.MonoCaption.copy(fontWeight = FontWeight.Bold),
                         color = badgeInk,
                         maxLines = 1
                     )
@@ -180,14 +182,14 @@ internal fun TabGroupGridCard(
                         IconButton(
                             onClick = onCloseGroup,
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(OrbitSizes.CompactIconButton)
                                 .testTag("tab_group_close_${group.id}")
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
                                 contentDescription = stringResource(R.string.action_close),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(OrbitSizes.IconAction)
                             )
                         }
                     }
@@ -246,18 +248,15 @@ internal fun TabGroupGridCard(
                                     }
                                     if (slotIdx == 3 && tabs.size > 4) {
                                         Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                                            shape = OrbitShapeTokens.Chip,
+                                            color = MaterialTheme.colorScheme.surface.copy(alpha = OrbitAlphas.OverlayBadge),
                                             modifier = Modifier
                                                 .align(Alignment.BottomEnd)
                                                 .padding(4.dp)
                                         ) {
                                             Text(
                                                 text = "+${tabs.size - 3}",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                ),
+                                                style = OrbitTextStyles.MicroBadge,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                             )
@@ -308,10 +307,10 @@ internal fun TabGroupSectionCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("tab_group_section_${group.id}"),
-        shape = RoundedCornerShape(OrbitControlTokens.CardCornerRadius),
-        color = palette.panel.copy(alpha = 0.72f),
+        shape = OrbitShapeTokens.Card,
+        color = palette.panel.copy(alpha = OrbitAlphas.ActiveBorderSoft),
         border = BorderStroke(
-            width = if (allSelected) 1.8.dp else 1.2.dp,
+            width = if (allSelected) OrbitBorders.ProgressStroke else OrbitBorders.Focused,
             color = accentColor.copy(alpha = if (allSelected) 0.9f else 0.48f)
         )
     ) {

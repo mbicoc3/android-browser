@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BrokenImage
@@ -53,6 +52,8 @@ import com.example.core.ui.components.OrbitModalBottomSheet
 import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSegmentPill
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitShapeTokens
 import com.example.core.ui.components.OrbitSheetHeader
 import com.example.core.ui.components.OrbitTextField
 import com.example.core.ui.components.rememberOrbitSurfacePalette
@@ -236,15 +237,15 @@ internal fun ScrapeImagesSheet(
                     ) { candidate ->
                         val isSelected = candidate.imageUrl in selectedUrls
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = OrbitShapeTokens.Control,
                             border = BorderStroke(
-                                width = if (isSelected) 2.dp else 0.8.dp,
+                                width = if (isSelected) OrbitBorders.HighlightedCard else OrbitBorders.Hairline,
                                 color = if (isSelected) MaterialTheme.colorScheme.onSurface else palette.hairline
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(96.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(OrbitShapeTokens.Control)
                                 .clickable {
                                     selectedUrls = if (isSelected) {
                                         selectedUrls - candidate.imageUrl

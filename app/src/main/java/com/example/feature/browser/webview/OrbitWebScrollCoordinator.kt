@@ -3,7 +3,7 @@ package com.example.feature.browser.webview
 import android.view.MotionEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -35,9 +35,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.ui.theme.OrbitMotion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 interface PullRefreshCallbacks {
     fun onPullProgress(fraction: Float)
@@ -123,6 +125,30 @@ internal object OrbitWebTouchHandoff {
         dispatchSuper(cancelEvent)
         cancelEvent.recycle()
     }
+
+    /**
+     * Keeps child pan/fling tracking 1:1 with raw finger motion even while the hosting viewport
+     * translates vertically during dynamic toolbar transitions.
+     */
+    fun dispatchWithStationaryCompensation(
+        source: MotionEvent,
+        downLocalY: Float,
+        downRawY: Float,
+        dispatch: (MotionEvent) -> Boolean
+    ): Boolean {
+        val desiredLocalY = downLocalY + (source.rawY - downRawY)
+        val correctionY = desiredLocalY - source.y
+        if (abs(correctionY) < 0.5f) {
+            return dispatch(source)
+        }
+        val compensated = MotionEvent.obtain(source)
+        compensated.offsetLocation(0f, correctionY)
+        return try {
+            dispatch(compensated)
+        } finally {
+            compensated.recycle()
+        }
+    }
 }
 
 object OrbitScrollBarMath {
@@ -192,6 +218,31 @@ object OrbitScrollBarMath {
             else -> currentProgress >= 0.5f
         }
     }
+
+    /**
+     * Evaluates compositor momentum fling scroll updates (while finger is lifted) to hide bars
+     * on sustained downward flings and reveal them on upward flings or upon reaching page top.
+     */
+    fun computeFlingTransition(
+        deltaAccumPx: Int,
+        currentlyHidden: Boolean,
+        scrollY: Int,
+        prevScrollY: Int,
+        topSafePx: Float,
+        hideDeltaPx: Float,
+        showDeltaPx: Float
+    ): Boolean? {
+        if (currentlyHidden && scrollY <= topSafePx && (scrollY < prevScrollY || prevScrollY > topSafePx)) {
+            return true
+        }
+        if (!currentlyHidden && deltaAccumPx >= hideDeltaPx && scrollY > topSafePx * 3f) {
+            return false
+        }
+        if (currentlyHidden && deltaAccumPx <= -showDeltaPx) {
+            return true
+        }
+        return null
+    }
 }
 
 /**
@@ -226,7 +277,10 @@ class WebChromeScrollCoordinator(
     private var overlayAnimJob: Job? = null
     private var overlayTarget = 1f
 
-    private val animSpec = tween<Float>(durationMillis = 160, easing = FastOutSlowInEasing)
+    private val animSpec = tween<Float>(
+        durationMillis = OrbitMotion.StandardMs,
+        easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    )
 
     fun updateMeasuredSizes(topPx: Int, bottomPx: Int) {
         if (topPx > 0) {

@@ -53,6 +53,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import com.example.core.ui.theme.DEFAULT_SANDBOX_COLOR_HEX
+import com.example.core.ui.theme.OrbitSizes
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -310,7 +312,7 @@ fun BrowserOmniboxBar(
                         }
 
                         if (!isOmniboxFocused && !isStartPage && !activeTab?.sandboxName.isNullOrBlank()) {
-                            val sbColor = Color(activeTab.sandboxColorHex ?: 0xFF38BDF8)
+                            val sbColor = Color(activeTab.sandboxColorHex ?: DEFAULT_SANDBOX_COLOR_HEX)
                             OrbitBadgeChip(
                                 text = activeTab.sandboxName,
                                 accentColor = sbColor,
@@ -326,7 +328,7 @@ fun BrowserOmniboxBar(
                                 leadingIcon = Icons.Outlined.Image,
                                 onClick = onToggleQuickPanel,
                                 modifier = Modifier
-                                    .widthIn(max = 160.dp)
+                                    .widthIn(max = OrbitSizes.BadgeMaxWidth)
                                     .padding(horizontal = 3.dp)
                                     .testTag("omnibox_image_dimension_badge")
                             )
@@ -334,7 +336,7 @@ fun BrowserOmniboxBar(
                                 IconButton(
                                     onClick = onDirectImageDownload,
                                     modifier = Modifier
-                                        .size(28.dp)
+                                        .size(OrbitSizes.CompactIconButton)
                                         .testTag("omnibox_direct_image_download_button")
                                 ) {
                                     Icon(

@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -53,6 +52,9 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Precision
 import coil.size.Scale
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitMotion
+import com.example.core.ui.theme.OrbitShapeTokens
 import com.example.R
 import com.example.core.datastore.BUILT_IN_WALLPAPERS
 import com.example.core.datastore.BuiltInWallpaperPreset
@@ -241,21 +243,21 @@ private fun WallpaperThumbnailCard(
             .bitmapConfig(Bitmap.Config.RGB_565)
             .diskCachePolicy(if (disableDiskCache) CachePolicy.DISABLED else CachePolicy.ENABLED)
             .memoryCachePolicy(CachePolicy.ENABLED)
-            .crossfade(160)
+            .crossfade(OrbitMotion.FastMs)
             .build()
     }
     val borderStroke = if (selected) {
-        BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface)
+        BorderStroke(OrbitBorders.HighlightedCard, MaterialTheme.colorScheme.onSurface)
     } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+        BorderStroke(OrbitBorders.Standard, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = OrbitShapeTokens.Tile,
         border = borderStroke,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(OrbitShapeTokens.Tile)
             .clickable(onClick = onClick)
             .testTag(cardTestTag)
     ) {

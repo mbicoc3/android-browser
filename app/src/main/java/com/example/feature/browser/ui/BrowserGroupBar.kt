@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.HorizontalDivider
@@ -35,6 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.common.UrlUtils
 import com.example.core.ui.components.rememberOrbitSurfacePalette
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitShapeTokens
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.TabGroupModel
 
@@ -103,16 +104,16 @@ internal fun BrowserGroupBar(
                     val label = tab.title.takeIf { it.isNotBlank() && it != "Start Page" }
                         ?: UrlUtils.extractHost(tab.url).ifBlank { "Start" }
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = OrbitShapeTokens.Tile,
                         color = if (isSelected) palette.activeFill else palette.panel,
                         border = BorderStroke(
-                            width = if (isSelected) 1.dp else 0.6.dp,
+                            width = if (isSelected) OrbitBorders.Standard else OrbitBorders.Divider,
                             color = if (isSelected) accentColor else palette.hairline
                         ),
                         modifier = Modifier
                             .height(30.dp)
                             .widthIn(min = 56.dp, max = 148.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(OrbitShapeTokens.Tile)
                             .clickable { onSelectTab(tab.id) }
                             .testTag("browser_group_chip_${tab.id}")
                     ) {

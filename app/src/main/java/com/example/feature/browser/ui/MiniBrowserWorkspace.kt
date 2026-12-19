@@ -37,7 +37,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.common.UrlUtils
 import com.example.core.ui.components.OrbitActionPill
@@ -45,8 +44,10 @@ import com.example.core.ui.components.OrbitSheetBentoTile
 import com.example.core.ui.components.OrbitSheetKicker
 import com.example.core.ui.components.OrbitSheetPanel
 import com.example.core.ui.components.rememberOrbitSurfacePalette
+import com.example.core.ui.theme.OrbitBorders
 import com.example.core.ui.theme.OrbitIncognitoPurple
-import com.example.core.ui.theme.OrbitMonoStyle
+import com.example.core.ui.theme.OrbitSizes
+import com.example.core.ui.theme.OrbitTextStyles
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.MiniBrowserUiState
 import com.example.feature.browser.model.SpeedDialShortcut
@@ -146,7 +147,7 @@ internal fun MiniBrowserStartWorkspace(
                 ) {
                     webTabs.take(6).forEachIndexed { idx, tab ->
                         if (idx > 0) {
-                            HorizontalDivider(thickness = 0.6.dp, color = rememberOrbitSurfacePalette().innerDivider)
+                            HorizontalDivider(thickness = OrbitBorders.Divider, color = rememberOrbitSurfacePalette().innerDivider)
                         }
                         Row(
                             modifier = Modifier
@@ -161,7 +162,7 @@ internal fun MiniBrowserStartWorkspace(
                                 imageVector = if (tab.isIncognito) Icons.Outlined.Security else Icons.Outlined.Public,
                                 contentDescription = null,
                                 tint = if (tab.isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(OrbitSizes.IconAction)
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -173,7 +174,7 @@ internal fun MiniBrowserStartWorkspace(
                                 )
                                 Text(
                                     text = UrlUtils.extractHost(tab.url),
-                                    style = OrbitMonoStyle.copy(fontSize = 11.sp),
+                                    style = OrbitTextStyles.MonoCaption,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -183,7 +184,7 @@ internal fun MiniBrowserStartWorkspace(
                                 imageVector = Icons.Outlined.ArrowDownward,
                                 contentDescription = stringResource(R.string.mini_browser_pull_main),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(OrbitSizes.IconAction)
                             )
                         }
                     }

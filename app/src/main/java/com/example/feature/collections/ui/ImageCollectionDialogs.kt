@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -48,6 +47,7 @@ import com.example.core.ui.components.OrbitConfirmDialog
 import com.example.core.ui.components.OrbitDialog
 import com.example.core.ui.components.OrbitGhostButton
 import com.example.core.ui.components.OrbitPrimaryButton
+import com.example.core.ui.theme.OrbitShapeTokens
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitTextField
@@ -275,7 +275,7 @@ internal fun ImageCollectionDetailDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(190.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(OrbitShapeTokens.Tile)
         )
 
         Text(

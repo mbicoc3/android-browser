@@ -14,6 +14,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.common.SearchEngine
+import com.example.core.ui.theme.OrbitSizes
+import com.example.core.ui.theme.OrbitTheme
 
 @DrawableRes
 fun SearchEngine.iconResId(): Int = when (this) {
@@ -28,7 +30,7 @@ fun SearchEngine.iconResId(): Int = when (this) {
 fun OrbitSearchEngineIcon(
     searchEngine: SearchEngine,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    tint: Color = OrbitTheme.colors.onSurfaceVariant,
     contentDescription: String? = searchEngine.displayName
 ) {
     Icon(
@@ -64,8 +66,8 @@ fun OrbitSearchEngineMenu(
                         Icon(
                             imageVector = Icons.Outlined.Check,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(16.dp)
+                            tint = OrbitTheme.colors.onSurface,
+                            modifier = Modifier.size(OrbitSizes.IconAction)
                         )
                     }
                 } else {

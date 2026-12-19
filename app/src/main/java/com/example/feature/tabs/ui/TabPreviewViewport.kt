@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.core.ui.theme.OrbitShapeTokens
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Home
@@ -277,7 +277,7 @@ internal fun StartPageMiniPreview(
                         Box(
                             modifier = Modifier
                                 .size(14.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(OrbitShapeTokens.Tiny)
                                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.84f))
                         )
                     }

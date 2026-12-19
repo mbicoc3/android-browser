@@ -192,7 +192,10 @@ internal object MobileWebCompatHelper {
                   }
                 }
                 if(${unlockScrollForHost}){
-                  var hasModal=!!document.querySelector('[role="dialog"],[aria-modal="true"],[data-radix-portal],[data-headlessui-portal]');
+                  var hasModal=!!document.querySelector('dialog[open],[role="dialog"],[aria-modal="true"],[data-radix-portal],[data-headlessui-portal]');
+                  if(!hasModal){
+                    try{hasModal=!!document.querySelector('[popover]:popover-open');}catch(_p){}
+                  }
                   if(!hasModal){
                     if(document.documentElement&&getComputedStyle(document.documentElement).overflow==='hidden'){
                       document.documentElement.style.setProperty('overflow','auto','important');

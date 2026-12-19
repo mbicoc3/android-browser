@@ -1,7 +1,6 @@
 package com.example.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,31 +13,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.R
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitElevations
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
+import com.example.core.ui.theme.OrbitSpacing
+import com.example.core.ui.theme.OrbitTextStyles
+import com.example.core.ui.theme.OrbitTheme
 
 @Composable
 fun OrbitDialog(
@@ -48,15 +49,15 @@ fun OrbitDialog(
     subtitle: String? = null,
     icon: ImageVector? = null,
     isDestructive: Boolean = false,
-    iconTint: Color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+    iconTint: Color = if (isDestructive) OrbitTheme.colors.error else OrbitTheme.colors.onSurfaceVariant,
     showCloseButton: Boolean = false,
     scrollable: Boolean = true,
-    maxWidth: Dp = 420.dp,
-    maxBodyHeight: Dp = 440.dp,
+    maxWidth: Dp = OrbitSizes.DialogMaxWidth,
+    maxBodyHeight: Dp = OrbitSizes.DialogMaxBodyHeight,
     actions: @Composable RowScope.() -> Unit,
     content: @Composable ColumnScope.(OrbitSurfacePalette) -> Unit
 ) {
-    val palette = rememberOrbitSurfacePalette()
+    val palette = OrbitTheme.palette
 
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -65,36 +66,36 @@ fun OrbitDialog(
         Surface(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .padding(horizontal = OrbitSpacing.section, vertical = OrbitSpacing.md)
                 .widthIn(max = maxWidth),
-            shape = RoundedCornerShape(OrbitControlTokens.DialogCornerRadius),
+            shape = OrbitShapeTokens.Dialog,
             color = palette.canvas,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            tonalElevation = 0.dp,
-            shadowElevation = 18.dp,
-            border = BorderStroke(OrbitControlTokens.HairlineWidth, palette.hairline)
+            contentColor = OrbitTheme.colors.onSurface,
+            tonalElevation = OrbitElevations.None,
+            shadowElevation = OrbitElevations.Dialog,
+            border = BorderStroke(OrbitBorders.Hairline, palette.hairline)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = OrbitSpacing.md, vertical = OrbitSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(OrbitSpacing.ten)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.ten)
                 ) {
                     if (icon != null) {
                         Box(
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(OrbitSizes.IconBoxHeader),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
                                 tint = iconTint,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(OrbitSizes.IconStandard)
                             )
                         }
                     }
@@ -102,19 +103,16 @@ fun OrbitDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = (-0.2).sp
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = OrbitTextStyles.SheetTitle,
+                            color = OrbitTheme.colors.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         if (!subtitle.isNullOrBlank()) {
                             Text(
                                 text = subtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = OrbitTheme.typography.labelSmall,
+                                color = OrbitTheme.colors.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -124,13 +122,13 @@ fun OrbitDialog(
                     if (showCloseButton) {
                         IconButton(
                             onClick = onDismissRequest,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(OrbitSizes.DialogCloseButton)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
-                                contentDescription = "Close",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                contentDescription = stringResource(R.string.action_close),
+                                tint = OrbitTheme.colors.onSurfaceVariant,
+                                modifier = Modifier.size(OrbitSizes.IconMedium)
                             )
                         }
                     }
@@ -147,14 +145,14 @@ fun OrbitDialog(
                 }
                 Column(
                     modifier = bodyModifier,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
                 ) {
                     content(palette)
                 }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
                     content = actions
                 )
@@ -171,7 +169,7 @@ fun OrbitConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    dismissText: String = "Cancel",
+    dismissText: String = stringResource(R.string.action_cancel),
     icon: ImageVector? = Icons.Outlined.WarningAmber,
     isDestructive: Boolean = true,
     confirmEnabled: Boolean = true,
@@ -205,8 +203,8 @@ fun OrbitConfirmDialog(
     ) { _ ->
         Text(
             text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = OrbitTheme.typography.bodyMedium,
+            color = OrbitTheme.colors.onSurfaceVariant
         )
         if (!acknowledgeText.isNullOrBlank() && onAcknowledgedChange != null) {
             OrbitSheetPanel {
@@ -214,7 +212,7 @@ fun OrbitConfirmDialog(
                     title = acknowledgeText,
                     checked = acknowledged,
                     onCheckedChange = onAcknowledgedChange,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    modifier = Modifier.padding(horizontal = OrbitSpacing.xs, vertical = OrbitSpacing.xxs)
                 )
             }
         }

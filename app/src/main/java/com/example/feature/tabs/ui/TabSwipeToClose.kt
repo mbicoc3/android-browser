@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.core.ui.theme.OrbitMotion
 import com.example.R
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
@@ -144,7 +145,7 @@ internal fun TabSwipeToCloseContainer(
                                             offsetX.animateTo(
                                                 targetValue = targetX,
                                                 animationSpec = tween(
-                                                    durationMillis = 160,
+                                                    durationMillis = OrbitMotion.FastMs,
                                                     easing = FastOutSlowInEasing
                                                 )
                                             )

@@ -76,14 +76,15 @@ Fonts are bundled locally in `app/src/main/res/font/`:
 | `labelLarge` | Plus Jakarta Sans SemiBold | `14.sp / 20.sp` | Section headers & buttons |
 | `labelSmall` | JetBrains Mono Medium | `11.sp / 15.sp` | Tab counts, badges, timestamps |
 | `OrbitMonoStyle` | JetBrains Mono Normal | `13.sp / 18.sp` | Omnibox URL input & encrypted vault preview |
+| `OrbitTextStyles.*` | Mixed (`Plus Jakarta Sans` / `JetBrains Mono`) | `10.sp`–`24.sp` | `SheetTitle`, `SheetKicker`, `BentoLabel`, `PillLabel`, `Badge`, `BadgeBold`, `MicroBadge`, `Input`, `CountBadge`, `MonoCompact`, `MonoCaption`, `SpeedDialBadge` |
 
 ---
 
-## 4. Spacing, Shapes & Window Insets (`core/ui/theme/Spacing.kt` & `OrbitControlTokens`)
-- **Spacing Scale (`OrbitSpacing`):** `xs = 4.dp`, `sm = 8.dp`, `md = 16.dp`, `lg = 24.dp`, `xl = 32.dp`, `touchTargetMin = 48.dp`.
-- **Control Metrics (`OrbitControlTokens`):**
-  - `ControlHeight = 40.dp`, `InputMinHeight = 42.dp`, `CapsuleHeight = 32.dp`, `OmniboxHeight = 40.dp`, `StartSearchHeight = 52.dp`
-  - `ControlCornerRadius = 12.dp`, `SegmentCornerRadius = 16.dp`, `CardCornerRadius = 16.dp`, `PanelCornerRadius = 16.dp`, `DialogCornerRadius = 22.dp`, `PopupCornerRadius = 16.dp`, `SheetCornerRadius = 24.dp`, `FabCornerRadius = 16.dp`, `HairlineWidth = 0.8.dp`
+## 4. Centralized Property Variables (`OrbitTheme`, `OrbitTokens.kt` & `Spacing.kt`)
+All UI styling variables are centrally exposed via `OrbitTheme` (`colors`, `typography`, `shapes`, `palette`, `spacing`, `radii`, `shapeTokens`, `sizes`, `borders`, `elevations`, `alphas`, `motion`, `fontSizes`, `textStyles`):
+- **Spacing Scale (`OrbitSpacing`):** `xxs = 2.dp`, `xs = 4.dp`, `compact = 6.dp`, `sm = 8.dp`, `ten = 10.dp`, `medium = 12.dp`, `edge = 14.dp`, `md = 16.dp`, `section = 20.dp`, `lg = 24.dp`, `xl = 32.dp`, `touchTargetMin = 48.dp`.
+- **Corner Radii & Shapes (`OrbitRadii` & `OrbitShapeTokens`):** `Micro (3.dp)` through `ExtraLarge (28.dp)` and `Pill (999.dp)` plus pre-built shapes (`Tile`, `Card`, `Panel`, `GroupCard`, `Dialog`, `SheetTop`, `Omnibox`, etc.).
+- **Sizes, Borders, Elevations, Alphas & Motion (`OrbitSizes`, `OrbitBorders`, `OrbitElevations`, `OrbitAlphas`, `OrbitMotion`):** Shared control heights (`ControlHeight = 40.dp`, `InputMinHeight = 42.dp`, `OmniboxHeight = 40.dp`, `StartSearchHeight = 52.dp`), icon scales (`12.dp`–`26.dp`), divider/stroke widths (`0.5.dp`–`2.dp`), shadow elevations, semantic disabled/overlay alphas, and standard tween durations (`110ms`–`1800ms`). `OrbitControlTokens` delegates directly to these centralized variables for backwards compatibility.
 - **Window Insets:**
   - `BrowserOmniboxBar` applies `WindowInsets.statusBars`.
   - `BrowserBottomBar` and `OrbitModalBottomSheet` apply `.navigationBarsPadding()`.
@@ -93,14 +94,15 @@ Fonts are bundled locally in `app/src/main/res/font/`:
 
 ## 5. Centralized Reusable UI Components (`core/ui/components/`)
 Always reuse these centralized primitives instead of raw Material controls in `feature/*`:
-- **`OrbitControls.kt`:** `OrbitControlTokens`, `OrbitSurfacePalette`, `rememberOrbitSurfacePalette()`, `OrbitPrimaryButton`, `OrbitSecondaryButton`, `OrbitGhostButton`, `OrbitFloatingActionButton`, `OrbitExtendedFloatingActionButton`, `OrbitTextField`, `OrbitSearchPillSurface`.
+- **`OrbitControls.kt`:** `OrbitControlTokens`, `OrbitSurfacePalette`, `rememberOrbitSurfacePalette()`, `OrbitPrimaryButton`, `OrbitSecondaryButton`, `OrbitGhostButton`, `OrbitFloatingActionButton`, `OrbitExtendedFloatingActionButton`, `OrbitTextField`.
+- **`OrbitSearchField.kt`:** `OrbitFilterField`, `OrbitSearchPillSurface`.
 - **`OrbitPills.kt`:** `OrbitSegmentPill`, `OrbitActionPill`, `OrbitBadgeChip`, `OrbitSheetStatusPill`.
 - **`OrbitSelectionControls.kt`:** `OrbitSwitch`, `OrbitCompactSwitchTile`, `OrbitSettingSwitchRow`, `OrbitCheckboxRow`, `OrbitRadioOptionRow`, `OrbitSlider`.
 - **`OrbitCards.kt`:** `OrbitSectionHeader`, `OrbitSurfaceCard`, `OrbitSelectableOptionCard`, `OrbitNoticeBanner`.
 - **`OrbitBottomSheet.kt` & `OrbitBottomSheetItems.kt`:** `OrbitModalBottomSheet`, `OrbitSheetHeader`, `OrbitSheetKicker`, `OrbitSheetPanel`, `OrbitSheetSegmentPill`, `OrbitSheetPagerTabs`, `OrbitSheetHairlineDivider`, `OrbitSheetPrimaryButton`, `OrbitSheetSecondaryButton`, `OrbitSheetBentoTile` (borderless transparent icon tile), `OrbitSheetActionRow`, `OrbitSheetSwitchRow`.
 - **`OrbitPopupMenu.kt`:** `OrbitPopupMenu`, `OrbitPopupMenuItem` (borderless leading icon), `OrbitPopupMenuDivider`.
 - **`OrbitDialog.kt`:** `OrbitDialog`, `OrbitConfirmDialog`.
-- **`OrbitCommonComponents.kt`:** `OrbitTopBar`, `OrbitEmptyState`, `OrbitFilterField`.
+- **`OrbitTopBar.kt` & `OrbitEmptyState.kt` & `OrbitPagedSlider.kt`:** `OrbitTopBar`, `OrbitEmptyState`, `OrbitPagedActionSlider`, `OrbitPagerDots`, `OrbitSearchEngineIcon`, `OrbitSearchEngineMenu`.
 
 ---
 

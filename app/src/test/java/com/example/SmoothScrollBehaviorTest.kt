@@ -362,6 +362,104 @@ class SmoothScrollBehaviorTest {
         viewModel.closeAllTabs()
     }
 
+    @Test
+    fun stationaryTouchCompensation_preservesLinearFingerMotionWhenViewportTranslates() {
+        val frameClock = BroadcastFrameClock()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + frameClock)
+        val coordinator = WebChromeScrollCoordinator(96f, 104f, scope)
+        val parent = android.widget.FrameLayout(composeRule.activity)
+        val container = OrbitGeckoContainer(composeRule.activity).apply {
+            scrollToHideEnabled = true
+            chromeScrollCoordinator = coordinator
+            currentScrollYProvider = { 300 }
+            translationY = 96f
+        }
+        parent.addView(container, ViewGroup.LayoutParams(480, 960))
+        val wSpec = android.view.View.MeasureSpec.makeMeasureSpec(480, android.view.View.MeasureSpec.EXACTLY)
+        val hSpec = android.view.View.MeasureSpec.makeMeasureSpec(960, android.view.View.MeasureSpec.EXACTLY)
+        parent.measure(wSpec, hSpec)
+        parent.layout(0, 0, 480, 960)
+
+        val childDeliveredY = mutableListOf<Float>()
+        container.geckoView.setOnTouchListener { _, ev ->
+            if (ev.actionMasked == MotionEvent.ACTION_MOVE) {
+                childDeliveredY.add(ev.y)
+            }
+            true
+        }
+
+        val t0 = SystemClock.uptimeMillis()
+        // Finger moves steadily up by -40px per frame while viewport translates up (-30px per frame).
+        // Without compensation child would only see -10px per move; with compensation it sees full -40px per move.
+        dispatchParentTouch(parent, t0, t0, MotionEvent.ACTION_DOWN, 596f)
+        container.translationY = 66f
+        dispatchParentTouch(parent, t0, t0 + 16L, MotionEvent.ACTION_MOVE, 556f)
+        container.translationY = 36f
+        dispatchParentTouch(parent, t0, t0 + 32L, MotionEvent.ACTION_MOVE, 516f)
+        container.translationY = 6f
+        dispatchParentTouch(parent, t0, t0 + 48L, MotionEvent.ACTION_MOVE, 476f)
+        dispatchParentTouch(parent, t0, t0 + 64L, MotionEvent.ACTION_UP, 476f)
+
+        assertEquals(3, childDeliveredY.size)
+        assertEquals(460f, childDeliveredY[0], 1f)
+        assertEquals(420f, childDeliveredY[1], 1f)
+        assertEquals(380f, childDeliveredY[2], 1f)
+        scope.cancel()
+    }
+
+    @Test
+    fun upwardFlingRevealAndHiddenBarsPullGuard_behaveLikeOpera() {
+        val frameClock = BroadcastFrameClock()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + frameClock)
+        val coordinator = WebChromeScrollCoordinator(96f, 104f, scope)
+        var simulatedScrollY = 1200
+        val container = OrbitGeckoContainer(composeRule.activity).apply {
+            pullRefreshEnabled = true
+            scrollToHideEnabled = true
+            chromeScrollCoordinator = coordinator
+            currentScrollYProvider = { simulatedScrollY }
+        }
+        var pullTriggeredCount = 0
+        var pullProgressCount = 0
+        container.pullRefreshCallbacks = object : PullRefreshCallbacks {
+            override fun onPullProgress(fraction: Float) { pullProgressCount++ }
+            override fun onPullTriggered() { pullTriggeredCount++ }
+            override fun onPullCancelled() = Unit
+        }
+
+        // Hide bars first via downward scroll
+        coordinator.setOverlayBarsVisible(false)
+        container.syncBarsHiddenState(true)
+        pumpFrames(frameClock)
+        assertFalse(coordinator.overlayBarsVisible)
+
+        // Upward momentum fling in mid-page (!isPointerDown) must smoothly reveal bars
+        simulatedScrollY = 1120
+        container.onGeckoScrollChanged(1120)
+        simulatedScrollY = 1040
+        container.onGeckoScrollChanged(1040)
+        pumpFrames(frameClock)
+        assertTrue("Upward fling should reveal hidden chrome bars", coordinator.overlayBarsVisible)
+        assertEquals(1f, coordinator.overlayProgress, 0.001f)
+
+        // Now hide again on an inner scroller at scrollY == 0; pulling down reveals bars without pull-refresh hijack
+        simulatedScrollY = 0
+        coordinator.setOverlayBarsVisible(false)
+        container.syncBarsHiddenState(true)
+        pumpFrames(frameClock)
+        val t0 = SystemClock.uptimeMillis()
+        dispatchTouch(container, t0, t0, MotionEvent.ACTION_DOWN, 200f)
+        dispatchTouch(container, t0, t0 + 16L, MotionEvent.ACTION_MOVE, 240f)
+        dispatchTouch(container, t0, t0 + 32L, MotionEvent.ACTION_MOVE, 340f)
+        dispatchTouch(container, t0, t0 + 48L, MotionEvent.ACTION_UP, 340f)
+        pumpFrames(frameClock)
+
+        assertEquals(0, pullProgressCount)
+        assertEquals(0, pullTriggeredCount)
+        assertTrue("Downward drag while bars hidden must reveal bars instead of pull-to-refresh", coordinator.overlayBarsVisible)
+        scope.cancel()
+    }
+
     private fun dispatchTouch(
         view: OrbitGeckoContainer,
         downTime: Long,
@@ -371,6 +469,18 @@ class SmoothScrollBehaviorTest {
     ) {
         val ev = MotionEvent.obtain(downTime, eventTime, action, 120f, y, 0)
         view.dispatchTouchEvent(ev)
+        ev.recycle()
+    }
+
+    private fun dispatchParentTouch(
+        parent: ViewGroup,
+        downTime: Long,
+        eventTime: Long,
+        action: Int,
+        y: Float
+    ) {
+        val ev = MotionEvent.obtain(downTime, eventTime, action, 120f, y, 0)
+        parent.dispatchTouchEvent(ev)
         ev.recycle()
     }
 

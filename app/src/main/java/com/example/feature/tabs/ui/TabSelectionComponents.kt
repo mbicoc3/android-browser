@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -43,7 +42,9 @@ import com.example.core.datastore.TabViewMode
 import com.example.core.ui.components.OrbitActionPill
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitTextField
+import com.example.core.ui.theme.OrbitElevations
 import com.example.core.ui.theme.OrbitIncognitoPurple
+import com.example.core.ui.theme.OrbitShapeTokens
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -156,10 +157,10 @@ internal fun TabSelectionActionDock(
             .then(if (applyNavBarsPadding) Modifier.navigationBarsPadding() else Modifier)
             .padding(horizontal = OrbitSpacing.md, vertical = OrbitSpacing.sm)
             .testTag("tabs_selection_dock"),
-        shape = RoundedCornerShape(OrbitControlTokens.PanelCornerRadius),
+        shape = OrbitShapeTokens.Panel,
         color = palette.panel,
         border = BorderStroke(OrbitControlTokens.HairlineWidth, palette.hairline),
-        shadowElevation = 6.dp
+        shadowElevation = OrbitElevations.FabPressed
     ) {
         Row(
             modifier = Modifier
@@ -363,7 +364,7 @@ internal fun TabsSectionHeaderTab(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(OrbitShapeTokens.Chip)
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally

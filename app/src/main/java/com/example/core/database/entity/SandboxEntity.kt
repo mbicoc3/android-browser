@@ -3,6 +3,7 @@ package com.example.core.database.entity
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.example.core.ui.theme.DEFAULT_SANDBOX_COLOR_HEX
 
 @Entity(
     tableName = "sandboxes",
@@ -17,7 +18,7 @@ data class SandboxEntity(
     val profileName: String,
     val pinnedDomain: String = "",
     val startUrl: String = "",
-    val colorHex: Long = 0xFF38BDF8L,
+    val colorHex: Long = DEFAULT_SANDBOX_COLOR_HEX,
     val iconKey: String = "work",
     val keepLongTerm: Boolean = true,
     val preferredCredentialId: String? = null,

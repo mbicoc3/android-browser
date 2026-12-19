@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -53,6 +52,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.core.common.UrlUtils
@@ -364,7 +366,7 @@ fun WebContextMenuSheet(
 private fun ContextTargetHeaderCard(target: WebContextMenuTarget) {
     val palette = rememberOrbitSurfacePalette()
     val hasImage = !target.imageUrl.isNullOrBlank()
-    val containerShape = if (hasImage) RoundedCornerShape(14.dp) else CircleShape
+    val containerShape = if (hasImage) OrbitShapeTokens.Tile else CircleShape
     OrbitSheetPanel {
         Row(
             modifier = Modifier
@@ -376,10 +378,10 @@ private fun ContextTargetHeaderCard(target: WebContextMenuTarget) {
             if (hasImage) {
                 Box(
                     modifier = Modifier
-                        .size(50.dp)
+                        .size(OrbitSizes.ContextTargetThumb)
                         .clip(containerShape)
                         .background(palette.tile)
-                        .border(0.8.dp, palette.hairline, containerShape),
+                        .border(OrbitBorders.Hairline, palette.hairline, containerShape),
                     contentAlignment = Alignment.Center
                 ) {
                     AsyncImage(

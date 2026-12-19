@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.FormatColorFill
@@ -58,6 +57,10 @@ import coil.request.ImageRequest
 import com.example.R
 import com.example.core.datastore.AppThemeMode
 import com.example.core.datastore.DEFAULT_START_WALLPAPER_URL
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitMotion
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
 import com.example.core.datastore.StartBackgroundMode
 import com.example.core.ui.components.OrbitGhostButton
 import com.example.core.ui.components.OrbitSectionHeader
@@ -332,13 +335,13 @@ private fun StartWallpaperPreviewCard(
             .data(data)
             .diskCachePolicy(if (target.startsWith("/")) CachePolicy.ENABLED else CachePolicy.DISABLED)
             .memoryCachePolicy(CachePolicy.ENABLED)
-            .crossfade(180)
+            .crossfade(OrbitMotion.StandardMs)
             .build()
     }
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+        shape = OrbitShapeTokens.GroupCard,
+        border = BorderStroke(OrbitBorders.Standard, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
         color = if (isDark) OrbitDarkSolidStartBg else OrbitLightSolidStartBg,
         modifier = modifier
             .fillMaxWidth()
@@ -374,10 +377,10 @@ private fun StartWallpaperPreviewCard(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
+                    shape = OrbitShapeTokens.Pill,
                     color = (if (isDark) OrbitDarkSurface else OrbitLightSurface).copy(alpha = 0.94f),
                     border = BorderStroke(
-                        0.8.dp,
+                        OrbitBorders.Hairline,
                         if (isDark) OrbitDarkOutline.copy(alpha = 0.7f) else OrbitLightOutline
                     ),
                     modifier = Modifier
@@ -394,7 +397,7 @@ private fun StartWallpaperPreviewCard(
                             imageVector = Icons.Outlined.Search,
                             contentDescription = null,
                             tint = if (isDark) OrbitDarkOnSurfaceVariant else OrbitLightOnSurfaceVariant,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(OrbitSizes.IconCompact)
                         )
                     }
                 }
@@ -403,8 +406,8 @@ private fun StartWallpaperPreviewCard(
                     repeat(4) {
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(OrbitSizes.IconBoxMedium)
+                                .clip(OrbitShapeTokens.Chip)
                                 .background(
                                     if (backgroundMode == StartBackgroundMode.IMAGE || isDark) {
                                         Color.White.copy(alpha = 0.24f)

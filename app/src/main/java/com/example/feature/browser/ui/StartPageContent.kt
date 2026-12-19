@@ -25,7 +25,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,6 +57,8 @@ import com.example.core.common.OrbitClipboardHelper
 import com.example.core.common.SearchEngine
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.AppThemeMode
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitShapeTokens
 import com.example.core.datastore.DEFAULT_SPEED_DIAL_COLLECTIONS
 import com.example.core.datastore.DEFAULT_START_WALLPAPER_URL
 import com.example.core.datastore.StartBackgroundMode
@@ -272,9 +273,9 @@ fun StartPageContent(
                     val suggestionBorder = if (isDarkTheme) OrbitDarkOutline else OrbitLightOutline
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = OrbitShapeTokens.GroupCard,
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, suggestionBorder)
+                        border = BorderStroke(OrbitBorders.Standard, suggestionBorder)
                     ) {
                         OmniboxMultiPurposePanel(
                             query = omniboxText,

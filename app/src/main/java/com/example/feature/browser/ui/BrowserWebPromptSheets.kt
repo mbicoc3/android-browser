@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ListAlt
@@ -53,6 +52,10 @@ import com.example.core.ui.components.OrbitDialog
 import com.example.core.ui.components.OrbitModalBottomSheet
 import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSecondaryButton
+import com.example.core.ui.theme.OrbitAlphas
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
 import com.example.core.ui.components.OrbitSheetHeader
 import com.example.core.ui.components.OrbitTextField
 import com.example.core.webengine.EngineConfirmActionKind
@@ -184,8 +187,8 @@ private fun ChoicePromptSheet(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 380.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .heightIn(max = OrbitSizes.ChoiceListMaxHeight)
+                .clip(OrbitShapeTokens.Tile)
                 .background(palette.tile)
         ) {
             items(request.items) { option ->
@@ -206,7 +209,7 @@ private fun ChoicePromptSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .alpha(if (option.disabled) 0.45f else 1f)
+                                .alpha(if (option.disabled) OrbitAlphas.DisabledContent else 1f)
                                 .clickable(enabled = !option.disabled) {
                                     if (request.isMultiple) {
                                         if (isSelected) selectedIds.remove(option.id)
@@ -301,8 +304,8 @@ private fun AuthPromptDialog(
         if (request.previousFailed) {
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
+                shape = OrbitShapeTokens.Row,
+                border = BorderStroke(OrbitBorders.Subtle, MaterialTheme.colorScheme.error.copy(alpha = OrbitAlphas.DisabledBorder))
             ) {
                 Text(
                     text = stringResource(R.string.web_prompt_auth_failed),

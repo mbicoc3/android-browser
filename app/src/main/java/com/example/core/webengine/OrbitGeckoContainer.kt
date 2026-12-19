@@ -8,7 +8,6 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.example.feature.browser.webview.OrbitPullRefreshMath
-import com.example.feature.browser.webview.OrbitScrollBarMath
 import com.example.feature.browser.webview.OrbitWebTouchHandoff
 import com.example.feature.browser.webview.PullRefreshCallbacks
 import com.example.feature.browser.webview.WebChromeScrollCoordinator
@@ -17,13 +16,15 @@ import kotlin.math.abs
 
 /**
  * Container hosting an [OrbitGeckoView] and coordinating pull-to-refresh,
- * scroll-linked chrome transitions, dynamic toolbar insets, and system autofill policies.
+ * stationary-frame touch compensation, dynamic toolbar insets, and system autofill policies.
  */
 class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
 
     val geckoView: OrbitGeckoView = OrbitGeckoView(context).apply {
         layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     }
+
+    private val scrollController = OrbitGeckoScrollController(context)
 
     var pullRefreshEnabled: Boolean = false
         set(value) {
@@ -34,50 +35,35 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
         }
 
     var pullRefreshCallbacks: PullRefreshCallbacks? = null
-    var chromeScrollCoordinator: WebChromeScrollCoordinator? = null
 
-    var scrollToHideEnabled: Boolean = false
-        set(value) {
-            if (field != value) {
-                field = value
-                barAccumDy = 0f
-                barNetDragDy = 0f
-                flingScrollAccum = 0
-                hasClearedBarSlop = false
-                if (!value && barsCurrentlyHidden) {
-                    barsCurrentlyHidden = false
-                }
-            }
-        }
+    var chromeScrollCoordinator: WebChromeScrollCoordinator?
+        get() = scrollController.chromeScrollCoordinator
+        set(value) { scrollController.chromeScrollCoordinator = value }
 
-    var onScrollBarsVisibilityChanged: ((visible: Boolean) -> Unit)? = null
-    var currentScrollYProvider: () -> Int = { lastReportedScrollY }
+    var scrollToHideEnabled: Boolean
+        get() = scrollController.scrollToHideEnabled
+        set(value) { scrollController.scrollToHideEnabled = value }
+
+    var onScrollBarsVisibilityChanged: ((visible: Boolean) -> Unit)?
+        get() = scrollController.onScrollBarsVisibilityChanged
+        set(value) { scrollController.onScrollBarsVisibilityChanged = value }
+
+    var currentScrollYProvider: () -> Int = { scrollController.lastReportedScrollY }
 
     val isBarsCurrentlyHidden: Boolean
-        get() = barsCurrentlyHidden
+        get() = scrollController.barsCurrentlyHidden
 
     private val density = resources.displayMetrics.density
     private val viewConfig = ViewConfiguration.get(context)
     private val touchSlop = viewConfig.scaledTouchSlop.toFloat()
     private val maxFlingVelocity = viewConfig.scaledMaximumFlingVelocity.toFloat()
-    private val flingBarToggleVelocityPx = (viewConfig.scaledMinimumFlingVelocity * 6f).coerceAtLeast(320f * density)
     private val triggerThresholdPx = 112f * density
-    private val hideBarsThresholdPx = 56f * density
-    private val showBarsThresholdPx = 40f * density
-    private val minScrubDistancePx = 56f * density
-    private val topRevealSafePx = 10f * density
-    private val flingHideScrollDeltaPx = 48f * density
 
+    private var activePointerId = MotionEvent.INVALID_POINTER_ID
     private var downRawX = 0f
     private var downRawY = 0f
-    private var barTrackLastRawY = 0f
-    private var barAccumDy = 0f
-    private var barNetDragDy = 0f
-    private var lastNonZeroBarStepDy = 0f
-    private var hasClearedBarSlop = false
-    private var barsCurrentlyHidden = false
+    private var downLocalY = 0f
 
-    private var isPointerDown = false
     private var canEnterPullThisGesture = false
     private var isPullActive = false
     private var pullOriginRawY = 0f
@@ -90,12 +76,6 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
     private var handoffLocalY = 0f
 
     private var velocityTracker: VelocityTracker? = null
-
-    @Volatile
-    private var lastReportedScrollY = 0
-    private var gestureStartScrollY = 0
-    private var hasScrolledDuringGesture = false
-    private var flingScrollAccum = 0
 
     private var requestedMaxToolbarHeightPx = 0
     private var requestedVerticalClippingPx = 0
@@ -115,9 +95,8 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
     }
 
     private fun handleGeckoTouchDetail(detail: PanZoomController.InputResultDetail) {
-        if (!isPointerDown) return
-        val handledByContent = detail.handledResult() == PanZoomController.INPUT_RESULT_HANDLED_CONTENT
-        val innerScrollableTop = (detail.scrollableDirections() and PanZoomController.SCROLLABLE_FLAG_TOP) != 0
+        if (!scrollController.isPointerDown) return
+        val (handledByContent, innerScrollableTop) = scrollController.onGeckoTouchDetail(detail)
         if (handledByContent || innerScrollableTop) {
             canEnterPullThisGesture = false
             if (isPullActive) resetPullState(notifyCancel = true)
@@ -141,7 +120,7 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
             appliedVerticalClippingPx = Int.MIN_VALUE
         }
         geckoWrapper.attachGeckoView(geckoView)
-        lastReportedScrollY = geckoWrapper.lastKnownScrollY
+        scrollController.resetForBoundSession(geckoWrapper.lastKnownScrollY)
         applyDynamicToolbarInsetsIfReady()
     }
 
@@ -162,6 +141,19 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
     fun requestSystemAutofillWhenFocused(onResult: ((Boolean) -> Unit)? = null) =
         geckoView.requestSystemAutofillWhenFocused(onResult = onResult)
 
+    fun syncWindowInsetPolicy(
+        suppressConsumedTopBottomInsets: Boolean,
+        suppressConsumedImeInset: Boolean
+    ) {
+        val changed = geckoView.suppressConsumedTopBottomInsets != suppressConsumedTopBottomInsets ||
+            geckoView.suppressConsumedImeInset != suppressConsumedImeInset
+        geckoView.suppressConsumedTopBottomInsets = suppressConsumedTopBottomInsets
+        geckoView.suppressConsumedImeInset = suppressConsumedImeInset
+        if (changed && geckoView.isAttachedToWindow) {
+            geckoView.requestApplyInsets()
+        }
+    }
+
     fun updateDynamicToolbarInsets(maxToolbarHeightPx: Int, verticalClippingPx: Int) {
         requestedMaxToolbarHeightPx = maxToolbarHeightPx.coerceAtLeast(0)
         requestedVerticalClippingPx = verticalClippingPx
@@ -171,68 +163,27 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
     private fun applyDynamicToolbarInsetsIfReady() {
         val viewHeight = geckoView.height
         if (viewHeight <= 0) return
-        val safeMax = if (requestedMaxToolbarHeightPx in 1 until viewHeight) {
-            requestedMaxToolbarHeightPx
-        } else {
-            0
-        }
-        if (safeMax != appliedMaxToolbarHeightPx) {
-            appliedMaxToolbarHeightPx = safeMax
+        val clamped = OrbitViewportMetrics.clampDynamicToolbarInsets(
+            requestedMaxPx = requestedMaxToolbarHeightPx,
+            requestedClippingPx = requestedVerticalClippingPx,
+            viewHeightPx = viewHeight
+        )
+        if (clamped.maxToolbarHeightPx != appliedMaxToolbarHeightPx) {
+            appliedMaxToolbarHeightPx = clamped.maxToolbarHeightPx
             appliedVerticalClippingPx = 0
-            runCatching { geckoView.setDynamicToolbarMaxHeight(safeMax) }
+            runCatching { geckoView.setDynamicToolbarMaxHeight(clamped.maxToolbarHeightPx) }
         }
-        val safeClipping = if (safeMax > 0) {
-            requestedVerticalClippingPx.coerceIn(-safeMax, 0)
-        } else {
-            0
-        }
-        if (safeClipping != appliedVerticalClippingPx) {
-            appliedVerticalClippingPx = safeClipping
-            runCatching { geckoView.setVerticalClipping(safeClipping) }
+        if (clamped.verticalClippingPx != appliedVerticalClippingPx) {
+            appliedVerticalClippingPx = clamped.verticalClippingPx
+            runCatching { geckoView.setVerticalClipping(clamped.verticalClippingPx) }
         }
     }
 
-    fun syncBarsHiddenState(hidden: Boolean) {
-        if (barsCurrentlyHidden != hidden) {
-            barsCurrentlyHidden = hidden
-            barAccumDy = 0f
-            barNetDragDy = 0f
-            flingScrollAccum = 0
-        }
-    }
+    fun syncBarsHiddenState(hidden: Boolean) = scrollController.syncBarsHiddenState(hidden)
 
     fun onGeckoScrollChanged(scrollY: Int) {
-        val prevScrollY = lastReportedScrollY
-        lastReportedScrollY = scrollY
-        if (isPointerDown && scrollY != gestureStartScrollY) {
-            hasScrolledDuringGesture = true
-        }
-        if (scrollY > 0) {
+        if (scrollController.onGeckoScrollChanged(scrollY)) {
             canEnterPullThisGesture = false
-        }
-        if (!scrollToHideEnabled) return
-
-        val coordinator = chromeScrollCoordinator
-        if (coordinator?.isScrubbing == true) return
-
-        if (barsCurrentlyHidden && scrollY <= topRevealSafePx && scrollY < prevScrollY) {
-            setBarsHiddenStateAndNotify(hidden = false, coordinator = coordinator)
-            return
-        }
-
-        if (!isPointerDown && scrollY != prevScrollY) {
-            val delta = scrollY - prevScrollY
-            if ((delta > 0 && flingScrollAccum < 0) || (delta < 0 && flingScrollAccum > 0)) {
-                flingScrollAccum = delta
-            } else {
-                flingScrollAccum += delta
-            }
-            if (!barsCurrentlyHidden &&
-                flingScrollAccum >= flingHideScrollDeltaPx &&
-                scrollY > topRevealSafePx * 3f
-            ) {
-                setBarsHiddenStateAndNotify(hidden = true, coordinator = coordinator)
-            }
         }
     }
 
@@ -259,46 +210,35 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
                 recycleVelocityTracker()
                 velocityTracker = VelocityTracker.obtain().also { it.addMovement(event) }
                 chromeScrollCoordinator?.stopAnimations()
-                downRawX = event.rawX; downRawY = event.rawY; barTrackLastRawY = event.rawY
-                barAccumDy = 0f; barNetDragDy = 0f; lastNonZeroBarStepDy = 0f
-                flingScrollAccum = 0; hasClearedBarSlop = false; handedOffAfterPull = false
-                isPointerDown = true
+                activePointerId = event.getPointerId(0)
+                downRawX = event.rawX; downRawY = event.rawY; downLocalY = event.y
+                handedOffAfterPull = false
                 val currentScrollY = currentScrollYProvider()
-                lastReportedScrollY = currentScrollY; gestureStartScrollY = currentScrollY
-                hasScrolledDuringGesture = false
-                canEnterPullThisGesture = pullRefreshEnabled && currentScrollY <= 0
+                scrollController.onDown(rawY = event.rawY, currentScrollY = currentScrollY)
+                canEnterPullThisGesture = pullRefreshEnabled && currentScrollY <= 0 && !isBarsCurrentlyHidden
                 isPullActive = false; sentCancelToChild = false; currentFraction = 0f
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
                 canEnterPullThisGesture = false
-                barAccumDy = 0f
-                hasClearedBarSlop = false
+                scrollController.onPointerDown()
                 if (isPullActive) resetPullState(notifyCancel = true)
-                chromeScrollCoordinator?.let { coord ->
-                    if (coord.isScrubbing) {
-                        val visible = coord.overlayProgress >= 0.5f
-                        coord.finishScrub(visible)
-                        if (barsCurrentlyHidden == visible) {
-                            barsCurrentlyHidden = !visible
-                            onScrollBarsVisibilityChanged?.invoke(visible)
-                        }
-                    } else {
-                        coord.settleIfInterrupted()
+            }
+
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (event.pointerCount <= 2) {
+                    val remainingIdx = if (event.actionIndex == 0) 1 else 0
+                    if (remainingIdx < event.pointerCount) {
+                        activePointerId = event.getPointerId(remainingIdx)
                     }
                 }
             }
 
             MotionEvent.ACTION_MOVE -> {
-                velocityTracker?.addMovement(event)
-                if (event.pointerCount > 1) {
+                if (scrollController.isMultiTouchActive() || event.pointerCount > 1) {
                     canEnterPullThisGesture = false
-                    barAccumDy = 0f
-                    hasClearedBarSlop = false
-                    if (isPullActive) {
-                        resetPullState(notifyCancel = true)
-                    }
-                    return dispatchChildEvent(event)
+                    if (isPullActive) resetPullState(notifyCancel = true)
+                    return dispatchChildEvent(event, recordVelocity = false)
                 }
 
                 val totalDx = event.rawX - downRawX
@@ -339,21 +279,21 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
                     return true
                 }
 
-                trackScrollBarsVisibility(event.rawY, totalDx, totalDy, currentScrollY)
-                return dispatchChildEvent(event)
+                scrollController.onMove(event.rawY, totalDx, totalDy, currentScrollY)
+                return dispatchChildEvent(event, recordVelocity = true)
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                isPointerDown = false
                 canEnterPullThisGesture = false
                 if (event.actionMasked != MotionEvent.ACTION_UP) {
-                    velocityTracker?.addMovement(event)
+                    addCompensatedMovementToVelocityTracker(event)
                 }
                 velocityTracker?.computeCurrentVelocity(1000, maxFlingVelocity)
                 val rawVy = if (event.actionMasked == MotionEvent.ACTION_UP) velocityTracker?.yVelocity ?: 0f else 0f
+                val lastStep = scrollController.lastNonZeroBarStepDy
                 val velocityY = when {
-                    lastNonZeroBarStepDy < 0f -> rawVy.coerceAtMost(0f)
-                    lastNonZeroBarStepDy > 0f -> rawVy.coerceAtLeast(0f)
+                    lastStep < 0f -> rawVy.coerceAtMost(0f)
+                    lastStep > 0f -> rawVy.coerceAtLeast(0f)
                     else -> rawVy
                 }
                 recycleVelocityTracker()
@@ -361,15 +301,17 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
                 if (pullRefreshEnabled && isPullActive) {
                     val trigger = event.actionMasked == MotionEvent.ACTION_UP && OrbitPullRefreshMath.shouldTriggerRefresh(currentFraction)
                     isPullActive = false; sentCancelToChild = false; handedOffAfterPull = false
-                    currentFraction = 0f; hasClearedBarSlop = false; barAccumDy = 0f; barNetDragDy = 0f
+                    currentFraction = 0f
+                    scrollController.onUpOrCancelPointerReset()
+                    scrollController.clearDragAfterPullTriggered()
                     if (trigger) pullRefreshCallbacks?.onPullTriggered() else pullRefreshCallbacks?.onPullCancelled()
                     chromeScrollCoordinator?.settleIfInterrupted()
                     return true
                 }
 
-                val handled = dispatchChildEvent(event)
+                val handled = dispatchChildEvent(event, recordVelocity = false)
                 handedOffAfterPull = false
-                finishGestureScrollBars(event, velocityY)
+                scrollController.onFinishGesture(event, currentScrollYProvider(), velocityY)
                 return handled
             }
         }
@@ -384,11 +326,7 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
         handoffDownTimeMs = event.eventTime
         handoffRawY = event.rawY
         handoffLocalY = event.y
-        barTrackLastRawY = event.rawY
-        hasClearedBarSlop = true
-        barNetDragDy = 0f
-        barAccumDy = 0f
-        lastNonZeroBarStepDy = 0f
+        scrollController.onPullHandoff(event.rawY)
         velocityTracker?.clear()
         velocityTracker?.addMovement(event)
         OrbitWebTouchHandoff.dispatchSyntheticDownAndMove(
@@ -399,124 +337,47 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
         ) { ev -> super.dispatchTouchEvent(ev) }
     }
 
-    private fun dispatchChildEvent(event: MotionEvent): Boolean = if (handedOffAfterPull) {
-        OrbitWebTouchHandoff.dispatchAdjustedMove(event, handoffDownTimeMs, handoffRawY, handoffLocalY) { super.dispatchTouchEvent(it) }
-    } else {
-        super.dispatchTouchEvent(event)
+    private fun addCompensatedMovementToVelocityTracker(event: MotionEvent) {
+        val vt = velocityTracker ?: return
+        if (handedOffAfterPull || scrollController.isMultiTouchActive() ||
+            event.pointerCount > 1 || event.getPointerId(0) != activePointerId
+        ) {
+            vt.addMovement(event)
+            return
+        }
+        val correctionY = (downLocalY + (event.rawY - downRawY)) - event.y
+        if (abs(correctionY) < 0.5f) {
+            vt.addMovement(event)
+            return
+        }
+        val copy = MotionEvent.obtain(event)
+        copy.offsetLocation(0f, correctionY)
+        vt.addMovement(copy)
+        copy.recycle()
     }
 
-    private fun finishGestureScrollBars(event: MotionEvent, velocityY: Float) {
-        val scrollY = currentScrollYProvider()
-        val coordinator = chromeScrollCoordinator
-        if (scrollToHideEnabled) {
-            if (coordinator != null && hasClearedBarSlop) {
-                val targetVisible = OrbitScrollBarMath.resolveReleaseVisibility(
-                    currentProgress = coordinator.overlayProgress,
-                    netDyPx = barNetDragDy,
-                    velocityYPxPerSec = velocityY,
-                    scrollY = scrollY,
-                    topSafePx = topRevealSafePx,
-                    flingVelocityThresholdPx = flingBarToggleVelocityPx
-                )
-                coordinator.finishScrub(targetVisible)
-                if (barsCurrentlyHidden == targetVisible) {
-                    barsCurrentlyHidden = !targetVisible
-                    onScrollBarsVisibilityChanged?.invoke(targetVisible)
-                }
-            } else if (barsCurrentlyHidden && scrollY <= topRevealSafePx && event.rawY >= downRawY) {
-                setBarsHiddenStateAndNotify(hidden = false, coordinator = coordinator)
-            } else {
-                coordinator?.settleIfInterrupted()
-            }
-        } else {
-            coordinator?.settleIfInterrupted()
+    private fun dispatchChildEvent(event: MotionEvent, recordVelocity: Boolean): Boolean {
+        if (handedOffAfterPull) {
+            if (recordVelocity) velocityTracker?.addMovement(event)
+            return OrbitWebTouchHandoff.dispatchAdjustedMove(
+                event = event,
+                downTimeMs = handoffDownTimeMs,
+                handoffRawY = handoffRawY,
+                handoffLocalY = handoffLocalY
+            ) { super.dispatchTouchEvent(it) }
         }
-        hasClearedBarSlop = false
-        barAccumDy = 0f
-        barNetDragDy = 0f
-    }
-
-    private fun trackScrollBarsVisibility(
-        rawY: Float,
-        totalDx: Float,
-        totalDy: Float,
-        scrollY: Int
-    ) {
-        if (!scrollToHideEnabled) {
-            barTrackLastRawY = rawY
-            barAccumDy = 0f
-            barNetDragDy = 0f
-            hasClearedBarSlop = false
-            return
+        if (scrollController.isMultiTouchActive() || event.pointerCount > 1 || event.getPointerId(0) != activePointerId) {
+            if (recordVelocity) velocityTracker?.addMovement(event)
+            return super.dispatchTouchEvent(event)
         }
-        if (!hasClearedBarSlop) {
-            if (abs(totalDy) <= touchSlop) {
-                barTrackLastRawY = rawY
-                return
-            }
-            if (abs(totalDx) > abs(totalDy) * 1.15f) {
-                barTrackLastRawY = rawY
-                barAccumDy = 0f
-                return
-            }
-            hasClearedBarSlop = true
-            barTrackLastRawY = rawY
-            barNetDragDy = 0f
-            chromeScrollCoordinator?.beginScrub()
-            return
+        return OrbitWebTouchHandoff.dispatchWithStationaryCompensation(
+            source = event,
+            downLocalY = downLocalY,
+            downRawY = downRawY
+        ) { compensated ->
+            if (recordVelocity) velocityTracker?.addMovement(compensated)
+            super.dispatchTouchEvent(compensated)
         }
-        val stepDy = rawY - barTrackLastRawY
-        barTrackLastRawY = rawY
-        if (abs(totalDx) > abs(totalDy) * 1.35f && abs(totalDx) > touchSlop * 2f) {
-            return
-        }
-        if (abs(stepDy) > 0.5f) {
-            lastNonZeroBarStepDy = stepDy
-        }
-        barNetDragDy += stepDy
-
-        val coordinator = chromeScrollCoordinator
-        if (coordinator != null) {
-            val scrubRangePx = maxOf(coordinator.topHeaderHeightPx, minScrubDistancePx)
-            val progress = coordinator.scrubBy(stepDyPx = stepDy, scrubDistancePx = scrubRangePx)
-            if (progress <= 0f && !barsCurrentlyHidden) {
-                barsCurrentlyHidden = true
-                onScrollBarsVisibilityChanged?.invoke(false)
-            } else if (progress >= 1f && barsCurrentlyHidden) {
-                barsCurrentlyHidden = false
-                onScrollBarsVisibilityChanged?.invoke(true)
-            }
-            return
-        }
-
-        barAccumDy = (barAccumDy + stepDy).coerceIn(-hideBarsThresholdPx * 2f, showBarsThresholdPx * 2f)
-        val canScrollPage = scrollY > 0 || hasScrolledDuringGesture || barAccumDy < 0f
-        val transition = OrbitScrollBarMath.evaluateGestureTransition(
-            accumDy = barAccumDy,
-            currentlyHidden = barsCurrentlyHidden,
-            canScrollPage = canScrollPage,
-            scrollY = scrollY,
-            hideThresholdPx = hideBarsThresholdPx,
-            showThresholdPx = showBarsThresholdPx,
-            topSafePx = topRevealSafePx
-        )
-        if (transition != null) {
-            barsCurrentlyHidden = !transition
-            barAccumDy = 0f
-            onScrollBarsVisibilityChanged?.invoke(transition)
-        }
-    }
-
-    private fun setBarsHiddenStateAndNotify(
-        hidden: Boolean,
-        coordinator: WebChromeScrollCoordinator?
-    ) {
-        barsCurrentlyHidden = hidden
-        barAccumDy = 0f
-        barNetDragDy = 0f
-        flingScrollAccum = 0
-        coordinator?.setOverlayBarsVisible(!hidden)
-        onScrollBarsVisibilityChanged?.invoke(!hidden)
     }
 
     private fun sendCancelToChild(source: MotionEvent) {
@@ -526,12 +387,8 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
 
     private fun resetPullState(notifyCancel: Boolean) {
         val wasActive = isPullActive || currentFraction > 0f
-        isPullActive = false
-        sentCancelToChild = false
-        currentFraction = 0f
-        if (notifyCancel && wasActive) {
-            pullRefreshCallbacks?.onPullCancelled()
-        }
+        isPullActive = false; sentCancelToChild = false; currentFraction = 0f
+        if (notifyCancel && wasActive) pullRefreshCallbacks?.onPullCancelled()
     }
 
     private fun recycleVelocityTracker() {
@@ -541,10 +398,9 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
 
     private fun resetAllTouchTracking(notifyCancel: Boolean) {
         recycleVelocityTracker()
-        isPointerDown = false; canEnterPullThisGesture = false; handedOffAfterPull = false
-        barAccumDy = 0f; barNetDragDy = 0f; flingScrollAccum = 0
-        hasClearedBarSlop = false; hasScrolledDuringGesture = false
+        canEnterPullThisGesture = false
+        handedOffAfterPull = false
+        scrollController.resetAll()
         resetPullState(notifyCancel = notifyCancel)
-        chromeScrollCoordinator?.settleIfInterrupted()
     }
 }

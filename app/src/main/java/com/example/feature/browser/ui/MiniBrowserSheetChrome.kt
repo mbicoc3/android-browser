@@ -145,7 +145,7 @@ internal fun MiniBrowserTopBar(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(com.example.core.ui.theme.OrbitSizes.IconCompact)
                     )
                 }
 
@@ -166,9 +166,8 @@ internal fun MiniBrowserTopBar(
                         state = textSync.state,
                         inputTransformation = textSync.inputTransformation,
                         lineLimits = TextFieldLineLimits.SingleLine,
-                        textStyle = OrbitMonoStyle.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 12.5.sp
+                        textStyle = com.example.core.ui.theme.OrbitTextStyles.MonoCompact.copy(
+                            color = MaterialTheme.colorScheme.onSurface
                         ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(
@@ -195,7 +194,7 @@ internal fun MiniBrowserTopBar(
                         IconButton(
                             onClick = { textSync.clear() },
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(com.example.core.ui.theme.OrbitSizes.CompactIconButton)
                                 .clip(CircleShape)
                                 .testTag("mini_browser_clear_button")
                         ) {
@@ -203,7 +202,7 @@ internal fun MiniBrowserTopBar(
                                 imageVector = Icons.Outlined.Close,
                                 contentDescription = stringResource(R.string.action_clear),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(com.example.core.ui.theme.OrbitSizes.IconCompact)
                             )
                         }
                         IconButton(

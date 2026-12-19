@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -38,8 +37,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.core.ui.theme.OrbitAlphas
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitElevations
+import com.example.core.ui.theme.OrbitMotion
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
+import com.example.core.ui.theme.OrbitSpacing
+import com.example.core.ui.theme.OrbitTextStyles
+import com.example.core.ui.theme.OrbitTheme
 
 typealias OrbitSheetPalette = OrbitSurfacePalette
 
@@ -53,36 +59,33 @@ fun OrbitModalBottomSheet(
     modifier: Modifier = Modifier,
     skipPartiallyExpanded: Boolean = true,
     scrollable: Boolean = true,
-    horizontalPadding: Dp = 16.dp,
-    bottomPadding: Dp = 16.dp,
-    verticalSpacing: Dp = 10.dp,
+    horizontalPadding: Dp = OrbitSpacing.md,
+    bottomPadding: Dp = OrbitSpacing.md,
+    verticalSpacing: Dp = OrbitSpacing.ten,
     content: @Composable ColumnScope.(OrbitSheetPalette) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded)
-    val palette = rememberOrbitSheetPalette()
+    val palette = OrbitTheme.palette
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         modifier = modifier,
-        shape = RoundedCornerShape(
-            topStart = OrbitControlTokens.SheetCornerRadius,
-            topEnd = OrbitControlTokens.SheetCornerRadius
-        ),
+        shape = OrbitShapeTokens.SheetTop,
         containerColor = palette.canvas,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = OrbitTheme.colors.onSurface,
         scrimColor = palette.scrim,
-        tonalElevation = 0.dp,
+        tonalElevation = OrbitElevations.None,
         dragHandle = {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 4.dp),
+                    .padding(top = OrbitSpacing.ten, bottom = OrbitSpacing.xs),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier
-                        .size(width = 36.dp, height = 4.dp)
+                        .size(width = OrbitSizes.DragHandleWidth, height = OrbitSizes.DragHandleHeight)
                         .clip(CircleShape)
                         .background(palette.handle)
                 )
@@ -100,7 +103,7 @@ fun OrbitModalBottomSheet(
                 .then(scrollModifier)
                 .navigationBarsPadding()
                 .padding(horizontal = horizontalPadding)
-                .padding(top = 2.dp, bottom = bottomPadding),
+                .padding(top = OrbitSpacing.xxs, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(verticalSpacing)
         ) {
             content(palette)
@@ -121,27 +124,27 @@ fun OrbitSheetHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 2.dp, vertical = 2.dp),
+            .padding(horizontal = OrbitSpacing.xxs, vertical = OrbitSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.ten)
     ) {
         if (leading != null) {
             Box(
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(OrbitSizes.IconBoxHeader),
                 contentAlignment = Alignment.Center
             ) {
                 leading()
             }
         } else if (icon != null) {
             Box(
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(OrbitSizes.IconBoxHeader),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(OrbitSizes.IconStandard)
                 )
             }
         }
@@ -149,19 +152,16 @@ fun OrbitSheetHeader(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.2).sp
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
+                style = OrbitTextStyles.SheetTitle,
+                color = OrbitTheme.colors.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = OrbitTheme.typography.labelSmall,
+                    color = OrbitTheme.colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -171,7 +171,7 @@ fun OrbitSheetHeader(
         if (trailing != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.compact),
                 content = trailing
             )
         }
@@ -185,13 +185,9 @@ fun OrbitSheetKicker(
 ) {
     Text(
         text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.8.sp
-        ),
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
-        modifier = modifier.padding(horizontal = 2.dp)
+        style = OrbitTextStyles.SheetKicker,
+        color = OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.Kicker),
+        modifier = modifier.padding(horizontal = OrbitSpacing.xxs)
     )
 }
 
@@ -203,20 +199,20 @@ fun OrbitSheetPanel(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val palette = rememberOrbitSheetPalette()
+    val palette = OrbitTheme.palette
     val containerColor by animateColorAsState(
         targetValue = if (selected) palette.activeFill else palette.panel,
-        animationSpec = tween(160),
+        animationSpec = tween(OrbitMotion.FastMs),
         label = "sheet_panel_bg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = 0.78f) else palette.hairline,
-        animationSpec = tween(160),
+        targetValue = if (selected) accentColor.copy(alpha = OrbitAlphas.ActiveBorder) else palette.hairline,
+        animationSpec = tween(OrbitMotion.FastMs),
         label = "sheet_panel_border"
     )
-    val shape = RoundedCornerShape(OrbitControlTokens.PanelCornerRadius)
+    val shape = OrbitShapeTokens.Panel
     val border = BorderStroke(
-        width = if (selected) 1.2.dp else 0.6.dp,
+        width = if (selected) OrbitBorders.Focused else OrbitBorders.Divider,
         color = borderColor
     )
 
@@ -265,24 +261,24 @@ fun OrbitSheetPagerTabs(
     modifier: Modifier = Modifier,
     testTagPrefix: String = "sheet_tab"
 ) {
-    val palette = rememberOrbitSheetPalette()
+    val palette = OrbitTheme.palette
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = OrbitShapeTokens.Control,
         color = palette.panel
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                .padding(OrbitSpacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEachIndexed { index, label ->
                 val isSelected = selectedIndex == index
                 val tabBg by animateColorAsState(
                     targetValue = if (isSelected) palette.activeFill else Color.Transparent,
-                    animationSpec = tween(160),
+                    animationSpec = tween(OrbitMotion.FastMs),
                     label = "pager_tab_bg"
                 )
                 Surface(
@@ -290,24 +286,23 @@ fun OrbitSheetPagerTabs(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("${testTagPrefix}_${label.lowercase()}"),
-                    shape = RoundedCornerShape(9.dp),
+                    shape = OrbitShapeTokens.TabIndicator,
                     color = tabBg,
-                    border = if (isSelected) BorderStroke(0.6.dp, palette.hairline) else null
+                    border = if (isSelected) BorderStroke(OrbitBorders.Divider, palette.hairline) else null
                 ) {
                     Box(
-                        modifier = Modifier.padding(vertical = 6.dp, horizontal = 6.dp),
+                        modifier = Modifier.padding(vertical = OrbitSpacing.compact, horizontal = OrbitSpacing.compact),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.5.sp,
+                            style = OrbitTextStyles.PillLabel.copy(
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                             ),
                             color = if (isSelected) {
-                                MaterialTheme.colorScheme.onSurface
+                                OrbitTheme.colors.onSurface
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                OrbitTheme.colors.onSurfaceVariant
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -324,13 +319,13 @@ fun OrbitSheetHairlineDivider(
     modifier: Modifier = Modifier,
     insetStart: Boolean = true
 ) {
-    val palette = rememberOrbitSheetPalette()
+    val palette = OrbitTheme.palette
     HorizontalDivider(
         modifier = modifier.padding(
-            start = if (insetStart) 54.dp else 14.dp,
-            end = 14.dp
+            start = if (insetStart) OrbitSizes.DividerInsetStart else OrbitSizes.DividerInsetEdge,
+            end = OrbitSizes.DividerInsetEdge
         ),
-        thickness = 0.6.dp,
+        thickness = OrbitBorders.Divider,
         color = palette.innerDivider
     )
 }
@@ -361,5 +356,5 @@ fun OrbitSheetSecondaryButton(
     onClick = onClick,
     modifier = modifier,
     icon = icon,
-    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+    contentPadding = PaddingValues(horizontal = OrbitSpacing.medium, vertical = OrbitSpacing.xxs * 0)
 )

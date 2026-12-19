@@ -1,6 +1,7 @@
 package com.example.core.network
 
 import com.example.core.common.UrlUtils
+import com.example.core.ui.theme.OrbitFaviconFallbackHexes
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import java.net.URI
@@ -36,18 +37,7 @@ object FaviconHtmlParser {
         """([a-zA-Z0-9_:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))"""
     )
 
-    private val FALLBACK_PALETTE = listOf(
-        0xFF2563EBL,
-        0xFF0EA5E9L,
-        0xFF10B981L,
-        0xFF8B5CF6L,
-        0xFFF59E0BL,
-        0xFFEC4899L,
-        0xFFEF4444L,
-        0xFF14B8A6L,
-        0xFF6366F1L,
-        0xFFD97706L
-    )
+    private val FALLBACK_PALETTE = OrbitFaviconFallbackHexes
 
     fun parseHtml(html: String, pageUrl: String): ParsedHtmlIcons {
         val headEnd = html.indexOf("</head>", ignoreCase = true)

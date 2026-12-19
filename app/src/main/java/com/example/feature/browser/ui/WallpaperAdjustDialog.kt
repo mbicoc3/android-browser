@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.Refresh
@@ -58,6 +57,9 @@ import com.example.R
 import com.example.core.ui.components.OrbitDialog
 import com.example.core.ui.components.OrbitGhostButton
 import com.example.core.ui.components.OrbitPrimaryButton
+import com.example.core.ui.theme.OrbitAlphas
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitShapeTokens
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSlider
@@ -206,12 +208,12 @@ fun WallpaperAdjustDialog(
             Box(
                 modifier = Modifier
                     .size(width = frameW, height = frameH)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(OrbitShapeTokens.Card)
                     .background(palette.panel)
                     .border(
-                        width = 1.4.dp,
+                        width = OrbitBorders.SelectedCard,
                         color = palette.hairline,
-                        shape = RoundedCornerShape(16.dp)
+                        shape = OrbitShapeTokens.Card
                     )
                     .onSizeChanged { frameSizePx = it }
                     .pointerInput(Unit) {
@@ -346,7 +348,7 @@ private fun DummyStartUiOverlay() {
                 modifier = Modifier.size(14.dp)
             ) {}
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = OrbitShapeTokens.Chip,
                 color = Color.White.copy(alpha = 0.22f),
                 modifier = Modifier.size(width = 48.dp, height = 14.dp)
             ) {}
@@ -366,9 +368,9 @@ private fun DummyStartUiOverlay() {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = OrbitShapeTokens.Control,
                 color = Color.White.copy(alpha = 0.26f),
-                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.35f)),
+                border = BorderStroke(OrbitBorders.Hairline, Color.White.copy(alpha = OrbitAlphas.BadgeBorder)),
                 modifier = Modifier
                     .fillMaxWidth(0.9f)
                     .height(22.dp)
@@ -379,7 +381,7 @@ private fun DummyStartUiOverlay() {
             ) {
                 repeat(4) {
                     Surface(
-                        shape = RoundedCornerShape(7.dp),
+                        shape = OrbitShapeTokens.Badge,
                         color = Color.White.copy(alpha = 0.22f),
                         modifier = Modifier.size(18.dp)
                     ) {}

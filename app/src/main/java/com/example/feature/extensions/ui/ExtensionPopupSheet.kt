@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Extension
@@ -35,6 +34,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.core.ui.components.OrbitModalBottomSheet
 import com.example.core.ui.components.OrbitSheetHeader
+import com.example.core.ui.theme.OrbitShapeTokens
 import com.example.core.webengine.EngineChromeUiHandlers
 import com.example.core.webengine.OrbitGeckoView
 import com.example.feature.browser.ui.BrowserJsDialogHost
@@ -86,6 +86,8 @@ fun ExtensionPopupSheet(
             factory = { context ->
                 OrbitGeckoView(context).apply {
                     coverUntilFirstPaint(surfaceColorArgb)
+                    suppressConsumedTopBottomInsets = true
+                    suppressConsumedImeInset = true
                     syncAutofillPolicy(enabled = false, isIncognito = false, allowInPrivate = false, url = null)
                     setOnTouchListener { view, event ->
                         when (event.actionMasked) {
@@ -169,7 +171,7 @@ internal fun ExtensionPopupSheetContent(
                         contentDescription = null,
                         modifier = Modifier
                             .size(20.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(OrbitShapeTokens.Tiny)
                     )
                 }
             } else {
@@ -231,7 +233,7 @@ internal fun ExtensionPopupSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(OrbitShapeTokens.Tile)
         ) {
             val resolvedHeight = if (constraints.hasBoundedHeight && maxHeight.value.isFinite()) {
                 (maxHeight * 0.72f).coerceIn(340.dp, 580.dp)

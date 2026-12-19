@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
@@ -66,13 +65,19 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.example.R
 import com.example.core.common.SearchEngine
 import com.example.core.network.FaviconHtmlParser
+import com.example.core.ui.theme.OrbitAlphas
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitElevations
+import com.example.core.ui.theme.OrbitLineHeights
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
+import com.example.core.ui.theme.OrbitTextStyles
 import com.example.core.ui.components.OrbitControlTokens
 import com.example.core.ui.components.OrbitSearchEngineIcon
 import com.example.core.ui.components.OrbitSearchEngineMenu
@@ -148,9 +153,9 @@ internal fun StartPageHeaderRow(
 
             Surface(
                 onClick = onToggleIncognito,
-                shape = RoundedCornerShape(20.dp),
+                shape = OrbitShapeTokens.GroupCard,
                 color = if (isIncognito) OrbitIncognitoPurple.copy(alpha = 0.18f) else pillBg,
-                border = BorderStroke(if (isIncognito) 1.3.dp else 1.dp, pillBorder),
+                border = BorderStroke(if (isIncognito) 1.3.dp else OrbitBorders.Standard, pillBorder),
                 modifier = Modifier
                     .semantics {
                         contentDescription = toggleDesc
@@ -166,8 +171,8 @@ internal fun StartPageHeaderRow(
                     Icon(
                         imageVector = Icons.Outlined.Security,
                         contentDescription = null,
-                        tint = if (isIncognito) OrbitIncognitoPurple else pillForeground.copy(alpha = 0.78f),
-                        modifier = Modifier.size(16.dp)
+                        tint = if (isIncognito) OrbitIncognitoPurple else pillForeground.copy(alpha = OrbitAlphas.ActiveBorder),
+                        modifier = Modifier.size(OrbitSizes.IconAction)
                     )
                     Text(
                         text = stringResource(
@@ -418,8 +423,8 @@ internal fun SpeedDialTile(
 
     Column(
         modifier = modifier
-            .height(94.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .height(OrbitSizes.SpeedDialTileHeight)
+            .clip(OrbitShapeTokens.Tile)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -429,15 +434,15 @@ internal fun SpeedDialTile(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Surface(
-            modifier = Modifier.size(56.dp),
-            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.size(OrbitSizes.SpeedDialTileBox),
+            shape = OrbitShapeTokens.Card,
             color = if (showExtractedIcon) Color.White else shortcut.accentColor,
             border = if (showExtractedIcon) {
-                if (isLightSolidSurface) BorderStroke(0.5.dp, OrbitLightOutline) else null
+                if (isLightSolidSurface) BorderStroke(OrbitBorders.Subtle, OrbitLightOutline) else null
             } else {
-                BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
+                BorderStroke(OrbitBorders.Standard, Color.White.copy(alpha = OrbitAlphas.SubtleWhiteBorder))
             },
-            shadowElevation = if (isLightSolidSurface) 1.dp else 4.dp
+            shadowElevation = if (isLightSolidSurface) OrbitElevations.Subtle else OrbitElevations.TileRaised
         ) {
             if (showExtractedIcon && imageRequest != null) {
                 AsyncImage(
@@ -459,8 +464,7 @@ internal fun SpeedDialTile(
                     }
                     Text(
                         text = firstLetter,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = OrbitTextStyles.SpeedDialBadge,
                         color = letterColor,
                         maxLines = 1
                     )
@@ -473,7 +477,7 @@ internal fun SpeedDialTile(
         } else {
             MaterialTheme.typography.labelMedium.copy(
                 shadow = Shadow(
-                    color = Color.Black.copy(alpha = 0.55f),
+                    color = Color.Black.copy(alpha = OrbitAlphas.ScrimShadow),
                     offset = Offset(0f, 1.5f),
                     blurRadius = 4f
                 )
@@ -484,7 +488,7 @@ internal fun SpeedDialTile(
             style = labelStyle,
             color = labelColor,
             maxLines = 2,
-            lineHeight = 14.sp,
+            lineHeight = OrbitLineHeights.Caption,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
@@ -505,25 +509,25 @@ internal fun AddShortcutTile(
 
     Column(
         modifier = modifier
-            .height(94.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .height(OrbitSizes.SpeedDialTileHeight)
+            .clip(OrbitShapeTokens.Tile)
             .clickable(onClick = onClick)
             .padding(vertical = 2.dp)
             .testTag("speed_dial_add_button"),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Surface(
-            modifier = Modifier.size(56.dp),
-            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.size(OrbitSizes.SpeedDialTileBox),
+            shape = OrbitShapeTokens.Card,
             color = tileSurface,
-            border = BorderStroke(1.dp, tileBorder)
+            border = BorderStroke(OrbitBorders.Standard, tileBorder)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Outlined.Add,
                     contentDescription = stringResource(R.string.action_add),
                     tint = iconColor,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(OrbitSizes.IconLarge)
                 )
             }
         }

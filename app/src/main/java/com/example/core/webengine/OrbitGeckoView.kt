@@ -11,8 +11,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewStructure
 import android.view.ViewTreeObserver
+import android.view.WindowInsets
 import android.view.autofill.AutofillManager
 import android.view.autofill.AutofillValue
+import androidx.core.view.WindowInsetsCompat
 import org.mozilla.geckoview.Autofill
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
@@ -29,6 +31,7 @@ class OrbitGeckoView @JvmOverloads constructor(
 
     private var platformAutofillDelegate: Autofill.Delegate? = null
     private var currentPolicy: OrbitAutofillPolicy = OrbitAutofillPolicy()
+    private var hasSyncedPolicy: Boolean = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingFocusListener: ViewTreeObserver.OnWindowFocusChangeListener? = null
@@ -41,13 +44,41 @@ class OrbitGeckoView @JvmOverloads constructor(
     var onAutofillFocusStateChanged: ((Boolean) -> Unit)? = null
     var onTouchInputDetail: ((PanZoomController.InputResultDetail) -> Unit)? = null
 
+    /**
+     * When true, top/bottom system bar insets already consumed by Compose chrome are stripped
+     * before reaching GeckoView so `env(safe-area-inset-top/bottom)` is never double-padded
+     * while horizontal cutout insets (`left`/`right`) continue to flow through.
+     */
+    var suppressConsumedTopBottomInsets: Boolean = false
+
+    /**
+     * When true, IME bottom insets already applied by Compose layout padding are stripped so
+     * `100dvh`, `position: fixed; bottom: 0`, and `interactive-widget` pages do not shrink twice.
+     */
+    var suppressConsumedImeInset: Boolean = false
+
+    override fun dispatchApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        if (!suppressConsumedTopBottomInsets && !suppressConsumedImeInset) {
+            return super.dispatchApplyWindowInsets(insets)
+        }
+        val compat = WindowInsetsCompat.toWindowInsetsCompat(insets, this)
+        val sanitized = OrbitViewportMetrics.stripConsumedWindowInsets(
+            insets = compat,
+            suppressTop = suppressConsumedTopBottomInsets,
+            suppressBottom = suppressConsumedTopBottomInsets,
+            suppressIme = suppressConsumedImeInset
+        )
+        val sanitizedPlatform = sanitized.toWindowInsets() ?: return super.dispatchApplyWindowInsets(insets)
+        return super.dispatchApplyWindowInsets(sanitizedPlatform)
+    }
+
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val listener = onTouchInputDetail
         if (listener == null || session == null) {
             return super.onTouchEvent(event)
         }
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && !isFocused) {
             requestFocus()
         }
         onTouchEventForDetailResult(event).accept { detail ->
@@ -93,10 +124,16 @@ class OrbitGeckoView @JvmOverloads constructor(
             allowInPrivate = allowInPrivate,
             url = url
         )
-        if (next != currentPolicy) {
+        val changed = !hasSyncedPolicy || next != currentPolicy
+        hasSyncedPolicy = true
+        if (changed) {
             currentPolicy = next
         }
-        applyPolicyFlags(becameAllowed = !wasAllowed && next.allowed)
+        val activeSession = session
+        val delegateAttached = activeSession == null || activeSession.autofillDelegate === wrappedAutofillDelegate
+        if (changed || !delegateAttached) {
+            applyPolicyFlags(becameAllowed = !wasAllowed && next.allowed)
+        }
     }
 
     override fun onProvideAutofillVirtualStructure(structure: ViewStructure, flags: Int) {

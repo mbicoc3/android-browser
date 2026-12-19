@@ -45,9 +45,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.core.datastore.AppThemeMode
 import com.example.core.datastore.StartBackgroundMode
+import com.example.core.ui.theme.OrbitSizes
+import com.example.core.ui.theme.OrbitTextStyles
 import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitDialog
 import com.example.core.ui.components.OrbitModalBottomSheet
@@ -112,17 +113,14 @@ internal fun TabGroupDetailSheet(
         ) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(OrbitSizes.GroupSheetBadgeSize)
                     .clip(CircleShape)
                     .background(accentColor),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = tabs.size.toString(),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
+                    style = OrbitTextStyles.CountBadge,
                     color = badgeInk
                 )
             }
