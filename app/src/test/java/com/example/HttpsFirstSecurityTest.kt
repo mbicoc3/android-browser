@@ -24,7 +24,7 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [33])
 class HttpsFirstSecurityTest {
 
     private lateinit var tracker: HttpsFirstSessionTracker

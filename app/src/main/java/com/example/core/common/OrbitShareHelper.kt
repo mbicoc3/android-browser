@@ -8,6 +8,7 @@ import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.os.Build
 import androidx.core.content.IntentCompat
+import com.example.R
 import com.example.core.datastore.BrowserPreferencesDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,11 +25,14 @@ class OrbitShareTargetReceiver : BroadcastReceiver() {
             Intent.EXTRA_CHOSEN_COMPONENT,
             ComponentName::class.java
         ) ?: return
+        if (chosen.packageName.isBlank() || chosen.className.isBlank()) return
+        if (chosen.packageName == context.packageName) return
+        val appContext = context.applicationContext
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val label = OrbitShareHelper.resolveComponentAppLabel(context, chosen)
-                BrowserPreferencesDataStore(context.applicationContext)
+                val label = OrbitShareHelper.resolveComponentAppLabel(appContext, chosen)
+                BrowserPreferencesDataStore(appContext)
                     .setLastShareTarget(chosen.flattenToString(), label)
             } finally {
                 pendingResult.finish()
@@ -45,14 +49,17 @@ object OrbitShareHelper {
             if (!title.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        val callbackIntent = Intent(context, OrbitShareTargetReceiver::class.java)
+        val callbackIntent = Intent(context, OrbitShareTargetReceiver::class.java).apply {
+            setPackage(context.packageName)
+        }
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
         } else {
             PendingIntent.FLAG_UPDATE_CURRENT
         }
         val pendingIntent = PendingIntent.getBroadcast(context, 4021, callbackIntent, flags)
-        val chooser = Intent.createChooser(baseIntent, "Share link", pendingIntent.intentSender).apply {
+        val chooserTitle = runCatching { context.getString(R.string.more_menu_share) }.getOrDefault("Share")
+        val chooser = Intent.createChooser(baseIntent, chooserTitle, pendingIntent.intentSender).apply {
             if (context !is android.app.Activity) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -92,7 +99,10 @@ object OrbitShareHelper {
             type = "text/plain"
             this.component = component
         }
-        return context.packageManager.resolveActivity(probeIntent, 0) != null
+        val resolved = runCatching {
+            context.packageManager.resolveActivity(probeIntent, 0)
+        }.getOrNull() ?: return false
+        return resolved.activityInfo?.exported != false
     }
 
     fun resolveComponentAppLabel(context: Context, component: ComponentName): String {
@@ -102,14 +112,18 @@ object OrbitShareHelper {
             val appLabel = pm.getApplicationLabel(activityInfo.applicationInfo).toString().trim()
             val actLabel = activityInfo.loadLabel(pm).toString().trim()
             appLabel.ifBlank { actLabel }.ifBlank { component.packageName }
-        }.getOrElse { component.packageName.substringAfterLast('.') }
+        }.getOrElse {
+            runCatching {
+                val appInfo = pm.getApplicationInfo(component.packageName, 0)
+                pm.getApplicationLabel(appInfo).toString().trim()
+            }.getOrNull().orEmpty().ifBlank { component.packageName.substringAfterLast('.') }
+        }
     }
 
     fun resolveComponentIcon(context: Context, componentFlatten: String): Drawable? {
         val comp = ComponentName.unflattenFromString(componentFlatten) ?: return null
-        return runCatching {
-            val pm = context.packageManager
-            pm.getActivityIcon(comp)
-        }.getOrNull()
+        val pm = context.packageManager
+        return runCatching { pm.getActivityIcon(comp) }.getOrNull()
+            ?: runCatching { pm.getApplicationIcon(comp.packageName) }.getOrNull()
     }
 }

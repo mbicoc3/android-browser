@@ -16,7 +16,7 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [33])
 class BackupRulesSecurityTest {
 
     private val allowedEntry = "file" to "datastore/orbit_browser_settings.preferences_pb"

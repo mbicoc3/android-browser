@@ -1,18 +1,19 @@
 package com.example.feature.browser.ui
 
 import android.content.ComponentName
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
@@ -56,6 +57,9 @@ import com.example.core.ui.components.OrbitPopupMenu
 import com.example.core.ui.components.OrbitPopupMenuDivider
 import com.example.core.ui.components.OrbitPopupMenuItem
 import com.example.core.ui.components.OrbitSwitch
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitTheme
 import com.example.feature.extensions.model.InstalledExtensionUi
 
 data class BrowserPageMenuCallbacks(
@@ -95,14 +99,22 @@ fun BrowserPageMoreMenu(
 ) {
     val context = LocalContext.current
     val isOfflineArchive = UrlUtils.isOfflineArchiveUrl(currentUrl)
-    val hasQuickTarget = remember(lastShareComponent) {
+    val quickTargetComponent = remember(context, lastShareComponent, expanded) {
         val comp = ComponentName.unflattenFromString(lastShareComponent)
-        comp != null && OrbitShareHelper.isComponentAvailable(context, comp)
+        if (comp != null && OrbitShareHelper.isComponentAvailable(context, comp)) comp else null
     }
-    val quickAppIcon = remember(lastShareComponent, hasQuickTarget) {
+    val hasQuickTarget = quickTargetComponent != null
+    val resolvedQuickAppLabel = remember(context, quickTargetComponent, lastShareAppLabel) {
+        when {
+            quickTargetComponent == null -> ""
+            lastShareAppLabel.isNotBlank() -> lastShareAppLabel
+            else -> OrbitShareHelper.resolveComponentAppLabel(context, quickTargetComponent)
+        }
+    }
+    val quickAppIcon = remember(context, lastShareComponent, hasQuickTarget, expanded) {
         if (!hasQuickTarget) null
         else OrbitShareHelper.resolveComponentIcon(context, lastShareComponent)
-            ?.let { drawable -> runCatching { drawable.toBitmap(64, 64).asImageBitmap() }.getOrNull() }
+            ?.let { drawable -> runCatching { drawable.toBitmap(96, 96).asImageBitmap() }.getOrNull() }
     }
 
     OrbitPopupMenu(
@@ -188,10 +200,14 @@ fun BrowserPageMoreMenu(
                 )
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            VerticalDivider(
+                modifier = Modifier.height(22.dp),
+                thickness = OrbitBorders.Divider,
+                color = OrbitTheme.palette.innerDivider
+            )
 
-            val quickShareDesc = if (hasQuickTarget && lastShareAppLabel.isNotBlank()) {
-                stringResource(R.string.more_menu_quick_share_app, lastShareAppLabel)
+            val quickShareDesc = if (hasQuickTarget && resolvedQuickAppLabel.isNotBlank()) {
+                stringResource(R.string.more_menu_quick_share_app, resolvedQuickAppLabel)
             } else {
                 stringResource(R.string.more_menu_quick_share)
             }
@@ -199,7 +215,7 @@ fun BrowserPageMoreMenu(
                 modifier = Modifier
                     .padding(end = 4.dp)
                     .size(48.dp)
-                    .clip(CircleShape)
+                    .clip(OrbitShapeTokens.Compact)
                     .clickable {
                         onDismiss()
                         callbacks.onQuickShare()
@@ -207,19 +223,34 @@ fun BrowserPageMoreMenu(
                     .testTag("more_menu_quick_share_button"),
                 contentAlignment = Alignment.Center
             ) {
-                if (quickAppIcon != null) {
-                    Image(
-                        bitmap = quickAppIcon,
-                        contentDescription = quickShareDesc,
-                        modifier = Modifier.size(22.dp)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Outlined.Bolt,
-                        contentDescription = quickShareDesc,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
+                Surface(
+                    modifier = Modifier.size(32.dp),
+                    shape = OrbitShapeTokens.Compact,
+                    color = if (hasQuickTarget) {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    border = BorderStroke(OrbitBorders.Hairline, OrbitTheme.palette.hairline)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (quickAppIcon != null) {
+                            Image(
+                                bitmap = quickAppIcon,
+                                contentDescription = quickShareDesc,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(OrbitShapeTokens.Tiny)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.Bolt,
+                                contentDescription = quickShareDesc,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

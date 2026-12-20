@@ -19,7 +19,7 @@ import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [33])
 class PipAndLocalizationTest {
 
     @After

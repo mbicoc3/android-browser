@@ -456,10 +456,5 @@ private fun launchExternalApp(
 }
 
 private fun shareText(context: Context, subject: String?, text: String) {
-    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        if (!subject.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, subject)
-        putExtra(Intent.EXTRA_TEXT, text)
-    }
-    context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.ctx_share_link)))
+    com.example.core.common.OrbitShareHelper.shareWithChooser(context, subject, text)
 }
