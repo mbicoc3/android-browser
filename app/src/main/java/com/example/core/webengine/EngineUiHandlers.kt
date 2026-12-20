@@ -15,11 +15,28 @@ data class EngineDownloadRequest(
     val cookieHeader: String? = null
 )
 
+data class SitePermissionPromptRequest(
+    val tabId: String,
+    val url: String,
+    val permissions: List<SitePermissionType>,
+    val isIncognito: Boolean,
+    val onAllow: (remember: Boolean) -> Unit,
+    val onBlock: (remember: Boolean) -> Unit
+)
+
+data class AndroidPermissionPromptRequest(
+    val tabId: String,
+    val permissions: List<String>,
+    val onResult: (granted: Boolean) -> Unit
+)
+
 data class EngineChromeUiHandlers(
     val onShowFileChooser: ((EngineFileChooserRequest) -> Boolean)? = null,
     val onFullscreenChanged: ((Boolean) -> Unit)? = null,
     val onJsDialog: ((EngineJsDialogRequest) -> Unit)? = null,
     val onWebPrompt: ((EngineWebPromptRequest) -> Unit)? = null,
+    val onSitePermissionPrompt: ((SitePermissionPromptRequest) -> Unit)? = null,
+    val onAndroidPermissionsPrompt: ((AndroidPermissionPromptRequest) -> Unit)? = null,
     val onOpenPopupUrl: ((String) -> Unit)? = null,
     val onOpenPopupSession: ((String) -> org.mozilla.geckoview.GeckoSession?)? = null,
     val onCloseTabRequested: (() -> Unit)? = null,

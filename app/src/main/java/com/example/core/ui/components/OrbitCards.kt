@@ -3,21 +3,27 @@ package com.example.core.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,8 +35,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.core.ui.theme.OrbitAlphas
 import com.example.core.ui.theme.OrbitBorders
 import com.example.core.ui.theme.OrbitElevations
@@ -47,10 +56,184 @@ fun OrbitSectionHeader(
 ) {
     Text(
         text = title,
-        style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+        style = OrbitTheme.typography.labelLarge.copy(
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.5.sp,
+            letterSpacing = 0.25.sp
+        ),
         color = OrbitTheme.colors.onSurfaceVariant,
-        modifier = modifier.padding(horizontal = OrbitSpacing.xs, vertical = OrbitSpacing.xxs)
+        modifier = modifier.padding(
+            start = OrbitSpacing.xs,
+            end = OrbitSpacing.xs,
+            top = OrbitSpacing.xs,
+            bottom = OrbitSpacing.xxs
+        )
     )
+}
+
+@Composable
+fun OrbitIconBadge(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    active: Boolean = true,
+    accentColor: Color = OrbitTheme.colors.primary
+) {
+    val palette = OrbitTheme.palette
+    val bgColor = if (active) {
+        accentColor.copy(alpha = if (palette.isDark) 0.16f else 0.10f)
+    } else {
+        palette.tile
+    }
+    val tintColor = if (active) accentColor else OrbitTheme.colors.onSurfaceVariant
+    Box(
+        modifier = modifier
+            .size(OrbitSizes.SettingsIconBox)
+            .clip(OrbitShapeTokens.Row)
+            .background(bgColor),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tintColor,
+            modifier = Modifier.size(OrbitSizes.IconMedium)
+        )
+    }
+}
+
+@Composable
+fun OrbitGroupDivider(
+    modifier: Modifier = Modifier,
+    insetStart: Boolean = true
+) {
+    HorizontalDivider(
+        modifier = modifier.padding(
+            start = if (insetStart) 60.dp else OrbitSpacing.md,
+            end = OrbitSpacing.md
+        ),
+        thickness = OrbitBorders.Divider,
+        color = OrbitTheme.palette.hairline
+    )
+}
+
+@Composable
+fun OrbitSettingNavRow(
+    title: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    trailingText: String? = null,
+    accentColor: Color = OrbitTheme.colors.primary,
+    testTag: String? = null
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 54.dp)
+            .clickable(onClick = onClick)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .padding(horizontal = OrbitSpacing.medium, vertical = OrbitSpacing.ten),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OrbitIconBadge(
+            icon = icon,
+            active = true,
+            accentColor = accentColor
+        )
+        Spacer(modifier = Modifier.width(OrbitSpacing.sm + 2.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = OrbitTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                color = OrbitTheme.colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = OrbitTheme.typography.bodySmall,
+                    color = OrbitTheme.colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (!trailingText.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(OrbitSpacing.xs))
+            Text(
+                text = trailingText,
+                style = OrbitTheme.typography.labelSmall,
+                color = OrbitTheme.colors.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+        Spacer(modifier = Modifier.width(OrbitSpacing.xxs))
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.MutedOutline),
+            modifier = Modifier.size(OrbitSizes.IconStandard)
+        )
+    }
+}
+
+@Composable
+fun OrbitGroupedSwitchRow(
+    title: String,
+    icon: ImageVector,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    subtitle: String = "",
+    enabled: Boolean = true,
+    activeTint: Color = OrbitTheme.colors.primary
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 54.dp)
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(horizontal = OrbitSpacing.medium, vertical = OrbitSpacing.ten),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OrbitIconBadge(
+                icon = icon,
+                active = checked && enabled,
+                accentColor = activeTint
+            )
+            Spacer(modifier = Modifier.width(OrbitSpacing.sm + 2.dp))
+            Column {
+                Text(
+                    text = title,
+                    style = OrbitTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                    color = OrbitTheme.colors.onSurface
+                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = OrbitTheme.typography.bodySmall,
+                        color = OrbitTheme.colors.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.width(OrbitSpacing.sm))
+        OrbitSwitch(
+            checked = checked,
+            enabled = enabled,
+            activeTint = activeTint,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag)
+        )
+    }
 }
 
 @Composable

@@ -177,20 +177,20 @@ fun BrowserBottomBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 3.dp),
+                    .padding(top = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier
-                        .size(width = 28.dp, height = 3.dp)
+                        .size(width = 24.dp, height = 2.5.dp)
                         .clip(CircleShape)
-                        .background(iconColor.copy(alpha = 0.22f))
+                        .background(iconColor.copy(alpha = 0.18f))
                 )
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(52.dp)
                     .padding(horizontal = OrbitSpacing.sm),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically

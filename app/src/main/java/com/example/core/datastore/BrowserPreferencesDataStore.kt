@@ -66,7 +66,8 @@ class BrowserPreferencesDataStore(context: Context) {
             shieldUseNativeRust = prefs[KEY_SHIELD_USE_NATIVE_RUST] ?: true,
             systemAutofillEnabled = prefs[KEY_SYSTEM_AUTOFILL_ENABLED] ?: true,
             systemAutofillInPrivateTabs = prefs[KEY_SYSTEM_AUTOFILL_IN_PRIVATE_TABS] ?: false,
-            browserAutofillMode = BrowserAutofillMode.fromName(prefs[KEY_BROWSER_AUTOFILL_MODE])
+            browserAutofillMode = BrowserAutofillMode.fromName(prefs[KEY_BROWSER_AUTOFILL_MODE]),
+            httpsFirstMode = prefs[KEY_HTTPS_FIRST_MODE] ?: true
         )
     }
 
@@ -282,6 +283,10 @@ class BrowserPreferencesDataStore(context: Context) {
         dataStore.edit { it[KEY_BROWSER_AUTOFILL_MODE] = mode.name }
     }
 
+    suspend fun setHttpsFirstMode(enabled: Boolean) {
+        dataStore.edit { it[KEY_HTTPS_FIRST_MODE] = enabled }
+    }
+
     private fun parseCollectionNames(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return DEFAULT_SPEED_DIAL_COLLECTIONS
         val parts = raw.split("|")
@@ -339,6 +344,7 @@ class BrowserPreferencesDataStore(context: Context) {
         private val KEY_SYSTEM_AUTOFILL_ENABLED = booleanPreferencesKey("system_autofill_enabled")
         private val KEY_SYSTEM_AUTOFILL_IN_PRIVATE_TABS = booleanPreferencesKey("system_autofill_in_private_tabs")
         private val KEY_BROWSER_AUTOFILL_MODE = stringPreferencesKey("browser_autofill_mode")
+        private val KEY_HTTPS_FIRST_MODE = booleanPreferencesKey("https_first_mode")
 
         internal fun parseRecentWallpapers(raw: String?): List<String> {
             if (raw.isNullOrBlank()) return emptyList()

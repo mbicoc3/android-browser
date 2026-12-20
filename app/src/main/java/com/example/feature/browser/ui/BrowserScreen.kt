@@ -94,6 +94,7 @@ fun BrowserScreen(
     onOpenTabs: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val mediaPipState by com.example.core.webengine.OrbitMediaPipController.state.collectAsStateWithLifecycle()
     val activeTab = state.activeTab
     val isStartPage = UrlUtils.isStartPage(activeTab?.url)
     val context = LocalContext.current
@@ -151,7 +152,13 @@ fun BrowserScreen(
         !isQuickPanelOpen &&
         !state.findInPageVisible &&
         !isImeVisible &&
-        !webChromeState.isFullscreenVideo
+        !webChromeState.isFullscreenVideo &&
+        !mediaPipState.isInPipMode
+
+    LaunchedEffect(activeTab?.id, isStartPage) {
+        val visibleMediaTabId = if (isStartPage) null else activeTab?.id
+        com.example.core.webengine.OrbitMediaPipController.clearIfNotTab(visibleMediaTabId)
+    }
 
     val latestIsStartPage = rememberUpdatedState(isStartPage)
     val latestActiveTabId = rememberUpdatedState(activeTab?.id)
@@ -322,7 +329,8 @@ fun BrowserScreen(
     }
 
     BackHandler(
-        enabled = !webChromeState.isFullscreenVideo && (
+        enabled = !webChromeState.isFullscreenVideo &&
+            !mediaPipState.isInPipMode && (
             isQuickPanelOpen ||
                 state.isOmniboxFocused ||
                 state.findInPageVisible ||
@@ -393,7 +401,7 @@ fun BrowserScreen(
                 context = context, activeTab = activeTab, preferences = state.preferences, viewModel = viewModel,
                 sessionPool = sessionPool, chromeUiHandlers = webChromeState.handlers,
                 pullRefreshCallbacks = pullRefreshCallbacks, canAllowHideBars = canAllowHideBars,
-                showBars = null, isFullscreenVideo = webChromeState.isFullscreenVideo,
+                showBars = null, isFullscreenVideo = webChromeState.isFullscreenVideo || mediaPipState.isInPipMode,
                 isImeVisible = isImeVisible, imeBottomPx = imeBottomPx,
                 isOmniboxFocused = state.isOmniboxFocused, isQuickPanelOpen = isQuickPanelOpen,
                 findInPageVisible = state.findInPageVisible, pullRefreshFraction = pullRefreshFraction,
@@ -524,5 +532,12 @@ fun BrowserScreen(
     BrowserWebPromptHost(
         request = webChromeState.activeWebPrompt,
         onDismissed = webChromeState.dismissWebPrompt
+    )
+
+    BrowserSitePermissionHost(
+        siteRequest = webChromeState.activeSitePermissionPrompt,
+        androidRequest = webChromeState.activeAndroidPermissionPrompt,
+        onDismissSiteRequest = webChromeState.dismissSitePermissionPrompt,
+        onDismissAndroidRequest = webChromeState.dismissAndroidPermissionPrompt
     )
 }

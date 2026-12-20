@@ -93,7 +93,7 @@ fun ToolsMenuSheet(
     OrbitModalBottomSheet(
         onDismissRequest = onDismiss,
         scrollable = true,
-        verticalSpacing = 8.dp
+        verticalSpacing = 10.dp
     ) {
         OrbitSheetHeader(
             title = "Orbit",
@@ -351,7 +351,7 @@ private fun GesturesQuickAccordion(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {

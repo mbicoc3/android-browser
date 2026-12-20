@@ -205,6 +205,10 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesDataStore.setClearHistoryOnExit(enabled) }
     }
 
+    fun setHttpsFirstMode(enabled: Boolean) {
+        viewModelScope.launch { preferencesDataStore.setHttpsFirstMode(enabled) }
+    }
+
     fun setHideBarsOnScroll(enabled: Boolean) {
         viewModelScope.launch { preferencesDataStore.setHideBarsOnScroll(enabled) }
     }

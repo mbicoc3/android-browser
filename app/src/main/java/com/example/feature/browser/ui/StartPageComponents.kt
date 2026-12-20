@@ -35,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -135,11 +136,12 @@ internal fun StartPageHeaderRow(
             Surface(
                 onClick = onAvatarClick,
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .size(38.dp)
                     .testTag("start_avatar_button"),
                 shape = CircleShape,
                 color = pillBg,
-                border = BorderStroke(1.5.dp, pillBorder)
+                border = BorderStroke(1.2.dp, pillBorder)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -155,8 +157,9 @@ internal fun StartPageHeaderRow(
                 onClick = onToggleIncognito,
                 shape = OrbitShapeTokens.GroupCard,
                 color = if (isIncognito) OrbitIncognitoPurple.copy(alpha = 0.18f) else pillBg,
-                border = BorderStroke(if (isIncognito) 1.3.dp else OrbitBorders.Standard, pillBorder),
+                border = BorderStroke(if (isIncognito) 1.2.dp else OrbitBorders.Hairline, pillBorder),
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .semantics {
                         contentDescription = toggleDesc
                         role = Role.Switch
@@ -193,7 +196,7 @@ internal fun StartPageHeaderRow(
         ) {
             Icon(
                 imageVector = Icons.Outlined.Tune,
-                contentDescription = "Customize Home Page",
+                contentDescription = stringResource(R.string.customize_title),
                 tint = customizeColor
             )
         }

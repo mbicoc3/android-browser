@@ -1,13 +1,20 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Strict allowlist backup rules for Android 8.0–11 (API 26–30).
+  When any <include> rule is present, Android Auto Backup excludes all other files,
+  databases, shared preferences, caches, and external directories by default.
+
+  Excluded by design (never backed up):
+  - database: orbit_browser.db (-wal/-shm) — contains Keystore-encrypted Password & Privacy
+    Vaults, history, tabs, and site records; androidx.work.workdb (transient job queue).
+  - sharedpref: orbit_password_browser_bridge.xml — tied to device-local noBackupFilesDir DEK.
+  - file: mozilla/ (GeckoView cookies, auth tokens, localStorage, IndexedDB, extensions),
+    orbit_crash_logs/, filter_lists/, downloads/, shortcut_icons/.
+  - noBackupFilesDir: orbit_vault_browser_envelope.bin & orbit_vault_jvm_wrap.bin.
+  - external: Pictures/ wallpapers & Documents/ offline PDFs.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <include
+        domain="file"
+        path="datastore/orbit_browser_settings.preferences_pb" />
 </full-backup-content>

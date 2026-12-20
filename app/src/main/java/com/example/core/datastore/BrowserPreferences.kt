@@ -250,5 +250,6 @@ data class BrowserPreferences(
     val shieldUseNativeRust: Boolean = true,
     val systemAutofillEnabled: Boolean = true,
     val systemAutofillInPrivateTabs: Boolean = false,
-    val browserAutofillMode: BrowserAutofillMode = BrowserAutofillMode.SMART
+    val browserAutofillMode: BrowserAutofillMode = BrowserAutofillMode.SMART,
+    val httpsFirstMode: Boolean = true
 )

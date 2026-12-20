@@ -1,0 +1,552 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Orbit</string>
+    <string name="tagline">দ্রুত · মডিউলার · গোপনীয়</string>
+
+    <!-- Omnibox & Navigation -->
+    <string name="omnibox_placeholder">খুঁজুন বা ওয়েব ঠিকানা লিখুন</string>
+    <string name="action_back">পিছনে</string>
+    <string name="action_forward">সামনে</string>
+    <string name="action_reload">রিলোড</string>
+    <string name="action_stop">লোডিং থামান</string>
+    <string name="action_home">স্টার্ট পেজ</string>
+    <string name="action_tabs">খোলা ট্যাবসমূহ</string>
+    <string name="action_tools">ব্রাউজার টুলস</string>
+    <string name="action_bookmark">বুকমার্ক করুন</string>
+    <string name="action_close">বন্ধ করুন</string>
+    <string name="action_clear">মুছে ফেলুন</string>
+    <string name="action_add">যোগ করুন</string>
+    <string name="action_delete">ডিলিট</string>
+    <string name="action_open">খুলুন</string>
+    <string name="action_retry">আবার চেষ্টা করুন</string>
+    <string name="action_cancel">বাতিল</string>
+    <string name="action_save">সংরক্ষণ</string>
+    <string name="action_rename">নাম পরিবর্তন</string>
+
+    <!-- Start Page -->
+    <string name="start_greeting">ঝামেলাহীনভাবে ব্রাউজ করুন</string>
+    <string name="start_subtitle">মডিউলার অ্যান্ড্রয়েড ওয়েব ইঞ্জিন</string>
+    <string name="section_speed_dial">স্পিড ডায়াল</string>
+    <string name="section_registered_tools">ব্রাউজার টুলস</string>
+    <string name="incognito_banner">ইনকগনিটো মোড · হিস্ট্রি ও কুকি সংরক্ষিত হবে না</string>
+
+    <!-- Tabs -->
+    <string name="tabs_title">ট্যাব</string>
+    <string name="tabs_new">নতুন ট্যাব</string>
+    <string name="tabs_new_incognito">ইনকগনিটো</string>
+    <string name="tabs_close_all">সব বন্ধ করুন</string>
+    <string name="tabs_standard_section">সাধারণ ট্যাব</string>
+    <string name="tabs_incognito_section">প্রাইভেট</string>
+    <string name="tabs_empty_title">কোনো খোলা ট্যাব নেই</string>
+    <string name="tabs_private_empty_title">কোনো প্রাইভেট ট্যাব নেই</string>
+    <string name="tabs_search_placeholder">ট্যাব খুঁজুন</string>
+    <string name="tabs_empty_subtitle">নতুন ব্রাউজিং সেশন শুরু করুন অথবা একটি প্রাইভেট ট্যাব খুলুন।</string>
+    <string name="tabs_view_card">কার্ড ভিউ</string>
+    <string name="tabs_view_list">লিস্ট ভিউ</string>
+    <string name="tabs_previews_on">প্রিভিউ চালু</string>
+    <string name="tabs_previews_off">প্রিভিউ বন্ধ</string>
+    <string name="tabs_badge_private">প্রাইভেট</string>
+    <string name="tabs_badge_active">সক্রিয়</string>
+    <string name="tabs_default_title">স্টার্ট পেজ</string>
+    <string name="tabs_start_host">orbit://start</string>
+    <string name="tabs_select">নির্বাচন</string>
+    <string name="tabs_select_all">সব নির্বাচন</string>
+    <string name="tabs_selected_count">%1$d টি নির্বাচিত</string>
+    <string name="tabs_move_group">গ্রুপে সরান</string>
+    <string name="tabs_move_single_title">ট্যাব সরান</string>
+    <string name="tabs_move_batch_title">%1$d টি ট্যাব সরান</string>
+    <string name="tabs_ungroup">আনগ্রুপ</string>
+
+    <!-- Bookmarks -->
+    <string name="bookmarks_title">বুকমার্ক</string>
+    <string name="bookmarks_search">বুকমার্ক খুঁজুন</string>
+    <string name="bookmarks_add">বুকমার্ক যোগ করুন</string>
+    <string name="bookmarks_empty_title">এখনো কোনো বুকমার্ক সংরক্ষিত নেই</string>
+    <string name="bookmarks_empty_subtitle">পেজ স্থানীয়ভাবে Room ডাটাবেসে সংরক্ষণ করতে ব্রাউজিংয়ের সময় স্টার আইকনে ট্যাপ করুন।</string>
+
+    <!-- History -->
+    <string name="history_title">হিস্ট্রি</string>
+    <string name="history_search">হিস্ট্রি খুঁজুন</string>
+    <string name="history_clear_all">সব মুছুন</string>
+    <string name="history_empty_title">ব্রাউজিং হিস্ট্রি খালি</string>
+    <string name="history_empty_subtitle">ইনকগনিটো মোড ছাড়া ভিজিট করা পেজগুলো এখানে দেখা যাবে।</string>
+
+    <!-- Downloads -->
+    <string name="downloads_title">ডাউনলোড</string>
+    <string name="downloads_new">URL ডাউনলোড</string>
+    <string name="downloads_empty_title">কোনো ডাউনলোড সারিতে নেই</string>
+    <string name="downloads_empty_subtitle">Orbit-এ ফাইলগুলো WorkManager দিয়ে সমান্তরাল চাঙ্কে দ্রুত ডাউনলোড হয়।</string>
+    <string name="downloads_folder_title">সংরক্ষণের স্থান</string>
+    <string name="downloads_choose_folder">ফোল্ডার বেছে নিন</string>
+    <string name="downloads_reset_folder">ডিফল্টে ফিরুন</string>
+    <string name="downloads_settings_title">ডাউনলোড সেটিংস</string>
+    <string name="downloads_confirm_title">ডাউনলোড নিশ্চিত করুন</string>
+    <string name="downloads_confirm_start">ডাউনলোড শুরু</string>
+    <string name="downloads_confirm_toggle">ডাউনলোডের আগে জিজ্ঞেস করুন</string>
+    <string name="downloads_confirm_subtitle">সংরক্ষণের আগে ফাইলের নাম, সাইজ, ফোল্ডার ও চাঙ্ক স্পিড দেখুন</string>
+    <string name="downloads_chunks_title">সমান্তরাল চাঙ্ক (স্পিড বুস্ট)</string>
+    <string name="downloads_wifi_only">শুধু Wi-Fi-এ ডাউনলোড</string>
+    <string name="downloads_wifi_only_subtitle">মোবাইল ডাটায় ডাউনলোড বিরতি বা স্থগিত রাখুন</string>
+    <string name="downloads_clear_finished">সম্পন্নগুলো মুছুন</string>
+    <string name="downloads_pause">বিরতি</string>
+    <string name="downloads_resume">পুনরায় শুরু</string>
+    <string name="downloads_share">শেয়ার</string>
+
+    <!-- Privacy Vault -->
+    <string name="vault_title">প্রাইভেসি ভল্ট</string>
+    <string name="vault_subtitle">Android Keystore দিয়ে AES-256-GCM এনক্রিপ্টেড</string>
+    <string name="vault_add">নতুন এনক্রিপ্টেড এন্ট্রি</string>
+    <string name="vault_empty_title">আপনার ভল্ট খালি</string>
+    <string name="vault_empty_subtitle">হার্ডওয়্যার-সমর্থিত Android Keystore দিয়ে এনক্রিপ্ট করে সংবেদনশীল লিংক বা ব্যক্তিগত নোট রাখুন।</string>
+
+    <!-- Settings -->
+    <string name="settings_title">সেটিংস</string>
+    <string name="settings_search_engine">ডিফল্ট সার্চ ইঞ্জিন</string>
+    <string name="settings_privacy">গোপনীয়তা ও শিল্ড</string>
+    <string name="settings_engine">GeckoView ইঞ্জিন ও ডিসপ্লে</string>
+    <string name="settings_maintenance">স্টোরেজ ও ব্যাকগ্রাউন্ড টাস্ক</string>
+    <string name="settings_run_cleanup">এখনই ক্যাশ পরিষ্কার করুন</string>
+
+    <!-- Tools Hub -->
+    <string name="tools_hub_title">টুলস ও মডিউল</string>
+    <string name="tools_hub_subtitle">Orbit-এ নিবন্ধিত ফিচার মডিউলসমূহ</string>
+
+    <!-- Site Data Manager -->
+    <string name="site_data_title">সাইট ডাটা ম্যানেজার</string>
+    <string name="site_data_subtitle">কুকিজ · স্টোরেজ · IndexedDB · ক্যাশ</string>
+    <string name="site_data_search">সাইট ডোমেইন বা অরিজিন খুঁজুন</string>
+    <string name="site_data_empty_title">কোনো সাইট স্টোরেজ ডাটা পাওয়া যায়নি</string>
+    <string name="site_data_empty_subtitle">কুকিজ, লোকাল স্টোরেজ, সেশন স্টোরেজ, IndexedDB বা ক্যাশ পরীক্ষা ও বেছে বেছে মুছতে সাধারণ মোডে ওয়েবসাইট ভিজিট করুন।</string>
+    <string name="site_data_clear_all_site">এই সাইটের সব ডাটা মুছুন</string>
+    <string name="site_data_inspect_icon_desc">সাইটের কুকিজ ও স্টোরেজ দেখুন</string>
+
+    <!-- Ad & Tracker Shield -->
+    <string name="shield_title">অ্যাড ও ট্র্যাকার শিল্ড</string>
+    <string name="shield_subtitle">EasyPrivacy · AdGuard · কসমেটিক CSS</string>
+
+    <!-- Tools Menu Quick Controls -->
+    <string name="menu_protection_title">ট্র্যাক ও অ্যাড সুরক্ষা</string>
+    <string name="menu_track_ad_blocker">ট্র্যাক সুরক্ষা ও অ্যাড ব্লকার</string>
+    <string name="menu_track_ad_blocker_on">ট্র্যাকার ও বিজ্ঞাপন ব্লক হচ্ছে (EasyPrivacy, AdGuard)</string>
+    <string name="menu_track_ad_blocker_off">বন্ধ · ট্র্যাকার ও বিজ্ঞাপন অনুমোদিত</string>
+    <string name="menu_cosmetic_filtering">কসমেটিক অ্যাড হাইডিং</string>
+    <string name="menu_cosmetic_filtering_on">বিজ্ঞাপন ব্যানার ও ফাঁকা অংশ লুকানো হচ্ছে</string>
+    <string name="menu_cosmetic_filtering_off">বন্ধ · পেজের লেআউট অপরিবর্তিত</string>
+    <string name="menu_cosmetic_requires_shield">প্রথমে ট্র্যাক ও অ্যাড ব্লকার চালু করুন</string>
+    <string name="menu_reload_page">রিলোড</string>
+    <string name="menu_copy_page_url">URL কপি করুন</string>
+    <string name="menu_select_all_page">সব নির্বাচন করুন</string>
+    <string name="menu_copy_selection">নির্বাচিত অংশ কপি করুন</string>
+
+    <!-- Web Context Menu -->
+    <string name="ctx_open_link">লিংক খুলুন</string>
+    <string name="ctx_open_new_tab">নতুন ট্যাব</string>
+    <string name="ctx_open_incognito">প্রাইভেট</string>
+    <string name="ctx_open_external_app">অ্যাপে খুলুন</string>
+    <string name="ctx_open_image_tab">ছবি দেখুন</string>
+    <string name="ctx_copy_link">লিংক কপি করুন</string>
+    <string name="ctx_copy_image_link">ছবির URL কপি করুন</string>
+    <string name="ctx_copy_link_text">লিংকের লেখা কপি করুন</string>
+    <string name="ctx_select_text">লেখা নির্বাচন করুন</string>
+    <string name="ctx_select_text_subtitle">কপি করার জন্য লেখা হাইলাইট করুন</string>
+    <string name="ctx_search_text">ওয়েবে খুঁজুন</string>
+    <string name="ctx_save_image">ছবি সংরক্ষণ করুন</string>
+    <string name="ctx_download_link">লিংক ডাউনলোড করুন</string>
+    <string name="ctx_save_downloads_subtitle">Orbit ব্যাকগ্রাউন্ড ডাউনলোডারে সংরক্ষণ করুন</string>
+    <string name="ctx_save_bookmark">বুকমার্কে রাখুন</string>
+    <string name="ctx_save_bookmark_subtitle">লিংকটি Orbit বুকমার্কে সংরক্ষণ করুন</string>
+    <string name="ctx_pin_to_home">হোমে পিন করুন</string>
+    <string name="ctx_pin_to_home_subtitle">স্টার্ট পেজ স্পিড ডায়ালে শর্টকাট যোগ করুন</string>
+    <string name="ctx_share_link">লিংক শেয়ার করুন</string>
+    <string name="msg_link_copied">লিংক ক্লিপবোর্ডে কপি হয়েছে</string>
+    <string name="msg_link_text_copied">লিংকের লেখা ক্লিপবোর্ডে কপি হয়েছে</string>
+    <string name="msg_selection_copied">নির্বাচিত লেখা কপি হয়েছে</string>
+    <string name="msg_no_selection">পেজে কোনো লেখা নির্বাচিত নেই</string>
+    <string name="msg_saved_to_app">Orbit বুকমার্কে সংরক্ষিত হয়েছে</string>
+    <string name="msg_no_external_app">এই লিংক খোলার মতো কোনো অ্যাপ পাওয়া যায়নি</string>
+
+    <!-- Multipurpose URL Bar & Direct Image Inspector -->
+    <string name="omnibox_image_badge_desc">সরাসরি ছবির মাপ</string>
+    <string name="omnibox_action_paste_go">পেস্ট ও যান</string>
+    <string name="omnibox_action_paste_search">পেস্ট ও খুঁজুন</string>
+    <string name="omnibox_action_edit_url">URL এডিট করুন</string>
+    <string name="omnibox_action_go">যান</string>
+    <string name="omnibox_action_copy_url">URL কপি</string>
+    <string name="omnibox_action_download">ডাউনলোড</string>
+    <string name="omnibox_action_share">শেয়ার</string>
+    <string name="omnibox_action_site_data">সাইট ডাটা</string>
+    <string name="omnibox_action_find">খুঁজুন</string>
+    <string name="omnibox_action_desktop">ডেস্কটপ</string>
+    <string name="omnibox_action_pin">হোমে পিন</string>
+    <string name="omnibox_action_private">প্রাইভেট ট্যাব</string>
+    <string name="omnibox_quick_actions_title">দ্রুত কাজ</string>
+    <string name="omnibox_search_with">দিয়ে খুঁজুন</string>
+    <string name="omnibox_result_copied">ফলাফল ক্লিপবোর্ডে কপি হয়েছে</string>
+    <string name="omnibox_url_actions_desc">URL বার দ্রুত অ্যাকশন</string>
+
+    <!-- Start Page Wallpaper / Background -->
+    <string name="ctx_set_background_image">ব্যাকগ্রাউন্ড ছবি হিসেবে সেট করুন</string>
+    <string name="ctx_set_background_subtitle">বাইরে সংরক্ষণ করে স্টার্ট পেজ ওয়ালপেপার হিসেবে ব্যবহার করুন</string>
+    <string name="msg_setting_background">ব্যাকগ্রাউন্ড ছবি সংরক্ষণ হচ্ছে…</string>
+    <string name="msg_background_updated">স্টার্ট পেজের ব্যাকগ্রাউন্ড ছবি আপডেট হয়েছে</string>
+    <string name="msg_background_failed">ব্যাকগ্রাউন্ড ছবি সেট করা যায়নি</string>
+    <string name="customize_title">কাস্টমাইজ</string>
+    <string name="customize_theme_section">থিম</string>
+    <string name="customize_background_section">ব্যাকগ্রাউন্ড</string>
+    <string name="customize_bg_solid">সলিড</string>
+    <string name="customize_bg_image">ছবি</string>
+    <string name="customize_pick_local_image">গ্যালারি</string>
+    <string name="customize_recent_wallpapers">সাম্প্রতিক</string>
+    <string name="customize_builtin_wallpapers">বিল্ট-ইন</string>
+    <string name="customize_image_url_title">ছবির URL</string>
+    <string name="customize_url_label">URL</string>
+    <string name="customize_crop_action">ক্রপ</string>
+    <string name="settings_start_bg_section">স্টার্ট পেজ ব্যাকগ্রাউন্ড</string>
+    <string name="wallpaper_adjust_title">ব্যাকগ্রাউন্ড সমন্বয়</string>
+    <string name="wallpaper_adjust_dummy_ui">প্রিভিউ UI</string>
+    <string name="wallpaper_adjust_reset">রিসেট</string>
+    <string name="wallpaper_adjust_save">প্রয়োগ করুন</string>
+
+    <!-- 3-Dot Page Menu & Offline Pages -->
+    <string name="action_more_options">পেজ অপশন</string>
+    <string name="more_menu_add_bookmark">বুকমার্ক যোগ</string>
+    <string name="more_menu_bookmarked">বুকমার্কড</string>
+    <string name="more_menu_share">শেয়ার</string>
+    <string name="more_menu_quick_share">কুইক শেয়ার</string>
+    <string name="more_menu_quick_share_app">%1$s দিয়ে দ্রুত শেয়ার</string>
+    <string name="action_new_tab_or_home">নতুন ট্যাব, হোমের জন্য ধরে রাখুন বা সোয়াইপ করুন</string>
+    <string name="more_menu_desktop_agent">ডেস্কটপ এজেন্ট</string>
+    <string name="more_menu_add_speed_dial">স্পিড ডায়ালে যোগ</string>
+    <string name="more_menu_find_page">এই ওয়েবপেজে খুঁজুন</string>
+    <string name="more_menu_save_offline">অফলাইনে সংরক্ষণ</string>
+    <string name="more_menu_site_data">সাইট ডাটা ও কুকিজ</string>
+    <string name="offline_pages_title">অফলাইন পেজ</string>
+    <string name="offline_pages_subtitle">অফলাইনে পড়ার জন্য সংরক্ষিত সম্পূর্ণ ওয়েবপেজ</string>
+    <string name="offline_pages_search">অফলাইন পেজ খুঁজুন</string>
+    <string name="offline_pages_empty_title">কোনো অফলাইন পেজ সংরক্ষিত নেই</string>
+    <string name="offline_pages_empty_subtitle">ইন্টারনেট ছাড়া পড়তে যেকোনো ওয়েবপেজে উপরের ডানদিকের ৩-ডট মেনু খুলে অফলাইনে সংরক্ষণ বেছে নিন।</string>
+    <string name="offline_pages_clear_all">সব মুছুন</string>
+    <string name="msg_saving_offline">ওয়েবপেজ অফলাইনে সংরক্ষণ হচ্ছে…</string>
+    <string name="msg_saved_offline">অফলাইনে পড়ার জন্য সংরক্ষিত হয়েছে</string>
+    <string name="msg_save_offline_failed">এই ওয়েবপেজ অফলাইনে সংরক্ষণ করা যায়নি</string>
+
+    <!-- Speed Dial Collections & Gestures -->
+    <string name="shortcut_add_title">শর্টকাট যোগ করুন</string>
+    <string name="shortcut_edit_title">শর্টকাট এডিট করুন</string>
+    <string name="shortcut_actions_edit">এডিট</string>
+    <string name="shortcut_actions_refresh_short">আইকন রিফ্রেশ</string>
+    <string name="shortcut_actions_move_to">কালেকশনে সরান</string>
+    <string name="shortcut_actions_refresh_icon">ওয়েবসাইট আইকন রিফ্রেশ</string>
+    <string name="shortcut_invalid_url">সঠিক ওয়েবসাইট URL লিখুন (যেমন: github.com)</string>
+    <string name="shortcut_collection_empty">শর্টকাট যোগ করতে + ট্যাপ করুন অথবা এখানে সরাতে যেকোনো শর্টকাটে দীর্ঘক্ষণ চাপুন।</string>
+    <string name="shortcut_rename_collection">কালেকশনের নাম পরিবর্তন</string>
+    <string name="gestures_title">দ্রুত টাচ জেসচার</string>
+    <string name="gestures_subtitle">Orbit ব্রাউজারে সোয়াইপ জেসচারসমূহ</string>
+
+    <!-- Website Sandboxes -->
+    <string name="sandboxes_title">স্যান্ডবক্স</string>
+    <string name="sandboxes_new">নতুন স্যান্ডবক্স</string>
+    <string name="sandboxes_search">স্যান্ডবক্স খুঁজুন</string>
+    <string name="sandboxes_empty_title">কোনো স্যান্ডবক্স নেই</string>
+    <string name="sandboxes_empty_subtitle">প্রতিটি সাইটের জন্য আলাদা বিচ্ছিন্ন সেশন তৈরি করুন।</string>
+    <string name="more_menu_sandbox">স্যান্ডবক্সে খুলুন</string>
+    <string name="more_menu_sandbox_active">স্যান্ডবক্স: %1$s</string>
+
+    <!-- Image Collections -->
+    <string name="collections_title">কালেকশন</string>
+    <string name="collections_subtitle_count">%1$d টি সংগৃহীত</string>
+    <string name="collections_search">সংগৃহীত ছবি খুঁজুন</string>
+    <string name="collections_add">ছবির URL সংগ্রহ করুন</string>
+    <string name="collections_add_subtitle">শুধু URL সংরক্ষণ করে অস্থায়ী থাম্বনেইল দেখুন</string>
+    <string name="collections_empty_title">এখনো কোনো ছবি সংগৃহীত হয়নি</string>
+    <string name="collections_empty_subtitle">স্টোরেজ না ভরেই লিংক সংরক্ষণ করতে যেকোনো ছবিতে দীর্ঘক্ষণ চাপুন বা ছবির URL-এ সংগ্রহ ট্যাপ করুন।</string>
+    <string name="collections_clear_all">সব মুছুন</string>
+    <string name="collections_clear_all_title">ছবির কালেকশন মুছবেন?</string>
+    <string name="collections_clear_all_message">এটি কালেকশন থেকে সব সংরক্ষিত ছবির URL মুছে দেবে। ওয়েবপেজ বুকমার্কে কোনো প্রভাব পড়বে না।</string>
+    <string name="collections_field_image_url">ছবির URL</string>
+    <string name="collections_field_title">শিরোনাম (ঐচ্ছিক)</string>
+    <string name="collections_field_folder">কালেকশন</string>
+    <string name="collections_preview_unavailable">প্রিভিউ নেই</string>
+    <string name="collections_action_open_image">URL খুলুন</string>
+    <string name="collections_action_source_page">মূল পেজ</string>
+    <string name="collections_collect_image">ছবি সংগ্রহ</string>
+    <string name="collections_collect_action">সংগ্রহ</string>
+    <string name="collections_deep_scrape">ডিপ স্ক্রেপ</string>
+    <string name="collections_start_scrape">স্ক্রেপ</string>
+    <string name="collections_scrape_page">পেজের ছবি স্ক্রেপ করুন</string>
+    <string name="collections_field_source_url">পেজ বা ছবির URL</string>
+    <string name="collections_select_all">সব</string>
+    <string name="collections_select_none">কোনোটিই না</string>
+    <string name="collections_save_selected">সংরক্ষণ (%1$d)</string>
+    <string name="collections_move_to">কালেকশনে সরান</string>
+    <string name="collections_retry">আবার চেষ্টা</string>
+    <string name="collections_download_started">ডাউনলোড সারিতে যুক্ত হয়েছে</string>
+    <string name="ctx_collect_image">কালেকশনে সংরক্ষণ</string>
+    <string name="ctx_scrape_images">ছবি স্ক্রেপ করুন</string>
+    <string name="ctx_collect_image_subtitle">থাম্বনেইল প্রিভিউসহ ছবির URL সংগ্রহ করুন</string>
+    <string name="msg_collected_image">ইমেজ কালেকশনে সংরক্ষিত হয়েছে</string>
+
+    <!-- Web JS Dialogs -->
+    <string name="js_dialog_alert_title">পেজ নোটিশ</string>
+    <string name="js_dialog_confirm_title">নিশ্চিত করুন</string>
+    <string name="js_dialog_prompt_title">তথ্য প্রয়োজন</string>
+    <string name="js_dialog_ok">ঠিক আছে</string>
+    <string name="js_dialog_prompt_placeholder">মান লিখুন</string>
+    <string name="settings_hide_bars_on_scroll">স্ক্রল করলে URL ও কন্ট্রোল বার লুকান</string>
+
+    <!-- Session Snapshots -->
+    <string name="snapshots_title">স্ন্যাপশট</string>
+    <string name="snapshots_save_current">স্ন্যাপশট সংরক্ষণ</string>
+    <string name="snapshots_search">স্ন্যাপশট খুঁজুন</string>
+    <string name="snapshots_empty_title">কোনো স্ন্যাপশট সংরক্ষিত নেই</string>
+    <string name="snapshots_clear_all">সব মুছুন</string>
+    <string name="snapshots_clear_all_title">সব স্ন্যাপশট মুছবেন?</string>
+    <string name="snapshots_field_name">স্ন্যাপশটের নাম</string>
+    <string name="snapshots_rename_title">স্ন্যাপশটের নাম পরিবর্তন</string>
+    <string name="snapshots_restore_replace">প্রতিস্থাপন</string>
+    <string name="snapshots_restore_merge">একত্র করুন</string>
+    <string name="snapshots_update_current">বর্তমান ট্যাব দিয়ে আপডেট</string>
+    <string name="snapshots_tabs_badge">%1$d ট্যাব</string>
+    <string name="snapshots_groups_badge">%1$d গ্রুপ</string>
+    <string name="snapshots_saved_msg">সেশন স্ন্যাপশট সংরক্ষিত হয়েছে</string>
+    <string name="snapshots_updated_msg">স্ন্যাপশট আপডেট হয়েছে</string>
+
+    <!-- Notifications -->
+    <string name="settings_notifications">নোটিফিকেশন</string>
+    <string name="notifications_system_status">সিস্টেম অনুমতি</string>
+    <string name="notifications_status_allowed">অনুমোদিত</string>
+    <string name="notifications_status_blocked">ব্লক করা</string>
+    <string name="notifications_allow_action">অনুমতি দিন</string>
+    <string name="notifications_system_settings">সিস্টেম সেটিংস</string>
+    <string name="notifications_test_action">টেস্ট</string>
+    <string name="notifications_master_toggle">নোটিফিকেশন চালু করুন</string>
+    <string name="notifications_downloads_toggle">ডাউনলোড অ্যালার্ট</string>
+    <string name="notifications_private_downloads_toggle">প্রাইভেট ট্যাব ডাউনলোড অ্যালার্ট</string>
+    <string name="notifications_test_title">Orbit ব্রাউজার</string>
+    <string name="notifications_test_body">নোটিফিকেশন সক্রিয় আছে</string>
+    <string name="notifications_download_done_title">ডাউনলোড সম্পন্ন</string>
+    <string name="notifications_download_failed_title">ডাউনলোড ব্যর্থ</string>
+    <string name="notifications_private_download_done">প্রাইভেট ডাউনলোড সম্পন্ন</string>
+    <string name="notifications_private_download_failed">প্রাইভেট ডাউনলোড ব্যর্থ</string>
+    <string name="notifications_channel_downloads">ডাউনলোড</string>
+    <string name="notifications_channel_general">ব্রাউজার অ্যালার্ট</string>
+
+    <!-- Empty Filter States -->
+    <string name="action_clear_filters">ফিল্টার মুছুন</string>
+    <string name="action_show_all">সব দেখান</string>
+    <string name="tabs_search_empty_title">মিল পাওয়া যায়নি এমন ট্যাব</string>
+    <string name="bookmarks_filter_empty_title">কোনো মিল পাওয়া যায়নি</string>
+    <string name="history_search_empty_title">মিলযুক্ত কোনো হিস্ট্রি নেই</string>
+    <string name="downloads_filter_empty_title">এই ফিল্টারে কোনো ডাউনলোড নেই</string>
+    <string name="offline_pages_search_empty_title">মিলযুক্ত কোনো অফলাইন পেজ নেই</string>
+    <string name="collections_filter_empty_title">মিলযুক্ত কোনো ছবি নেই</string>
+    <string name="snapshots_search_empty_title">মিলযুক্ত কোনো স্ন্যাপশট নেই</string>
+    <string name="sandboxes_search_empty_title">মিলযুক্ত কোনো স্যান্ডবক্স নেই</string>
+    <string name="site_data_filter_empty_title">মিলযুক্ত কোনো সাইট নেই</string>
+
+    <!-- RAM Saver & Many-Tab Controls -->
+    <string name="tabs_badge_sleeping">স্লিপ</string>
+    <string name="tabs_sleep_inactive">নিষ্ক্রিয় ট্যাব স্লিপ করুন</string>
+    <string name="tabs_sleep_selected">স্লিপ</string>
+    <string name="tabs_clean_duplicates">%1$d ডুপ্লিকেট মুছুন</string>
+    <string name="tabs_jump_active">সক্রিয় ট্যাব</string>
+    <string name="tabs_memory_status">%1$d চালু · %2$d স্লিপিং</string>
+    <string name="tabs_memory_live_only">%1$d চালু</string>
+    <string name="settings_memory_section">RAM সেভার ও পারফরম্যান্স</string>
+    <string name="settings_ram_saver_toggle">নিষ্ক্রিয় ট্যাব স্বয়ংক্রিয় স্লিপ</string>
+    <string name="settings_ram_saver_subtitle">হিস্ট্রি ও স্ক্রল অবস্থান ঠিক রেখে ব্যাকগ্রাউন্ডের নিষ্ক্রিয় ট্যাব হাইবারনেট করুন</string>
+    <string name="settings_ram_saver_sleep_now">এখনই ব্যাকগ্রাউন্ড ট্যাব স্লিপ করুন</string>
+    <string name="settings_keep_mobile_in_browser">মোবাইল সাইট ব্রাউজারেই রাখুন</string>
+    <string name="settings_keep_mobile_in_browser_subtitle">অ্যাপে যেতে বাধ্য না করে X, Reddit ও Instagram মোবাইল ভিউতে চালান</string>
+
+    <!-- System Autofill Service -->
+    <string name="autofill_service_label">Orbit পাসওয়ার্ড অটোফিল</string>
+    <string name="autofill_pick_vault_title">Orbit ভল্ট দিয়ে অটোফিল</string>
+    <string name="autofill_more_accounts_title">অন্য Orbit অ্যাকাউন্ট বেছে নিন</string>
+    <string name="autofill_pick_vault_subtitle">%1$s এর সংরক্ষিত লগইন খুঁজুন বা বেছে নিন</string>
+    <string name="autofill_unlock_saved_title">Orbit ভল্ট আনলক করুন (%1$d সংরক্ষিত)</string>
+    <string name="autofill_unlock_vault_title">Orbit ভল্ট আনলক করুন</string>
+    <string name="autofill_unlock_vault_subtitle">যাচাই করে %1$s অটোফিল করতে ট্যাপ করুন</string>
+    <string name="autofill_http_blocked_title">HTTP সাইটে অটোফিল স্থগিত</string>
+    <string name="autofill_http_blocked_subtitle">অনিরাপদ HTTP সাইট (%1$s) — দেখতে আনলক করুন</string>
+    <string name="autofill_allow_http_action">HTTP অটোফিল অনুমোদন</string>
+    <string name="autofill_auth_title">Orbit অটোফিল</string>
+    <string name="autofill_auth_biometric_title">অটোফিলের জন্য যাচাই করুন</string>
+    <string name="autofill_auth_use_master">মাস্টার পাসওয়ার্ড ব্যবহার করুন</string>
+    <string name="autofill_auth_locked_heading">Orbit লোকাল ভল্ট আনলক করুন</string>
+    <string name="autofill_auth_biometric_button">ফোন লক / বায়োমেট্রিক্স দিয়ে আনলক</string>
+    <string name="autofill_auth_master_label">মাস্টার পাসওয়ার্ড</string>
+    <string name="autofill_auth_unlock_action">আনলক</string>
+    <string name="autofill_vault_uninitialized_title">অটোফিল ব্যবহার করতে প্রথমে Orbit-এর ভেতরে পাসওয়ার্ড ভল্ট সেটআপ করুন।</string>
+    <string name="autofill_save_title">Orbit ভল্টে লগইন সংরক্ষণ</string>
+    <string name="autofill_save_label_title">লেবেল</string>
+    <string name="autofill_save_label_username">ইউজারনেম বা ইমেইল</string>
+    <string name="autofill_never_for_site">কখনই না</string>
+    <string name="autofill_save_error">এই মুহূর্তে লগইন তথ্য সংরক্ষণ করা যাচ্ছে না</string>
+    <string name="autofill_unlock_to_save">সংরক্ষণ করতে প্রথমে Orbit ভল্ট আনলক করুন</string>
+    <string name="autofill_search_placeholder">সংরক্ষিত লগইন খুঁজুন</string>
+    <string name="autofill_suggested_for">%1$s এর জন্য প্রস্তাবিত</string>
+    <string name="autofill_all_accounts">সব সংরক্ষিত অ্যাকাউন্ট</string>
+    <string name="autofill_fill_chip">পূরণ</string>
+    <string name="autofill_settings_title">অ্যান্ড্রয়েড সিস্টেম অটোফিল</string>
+    <string name="autofill_settings_subtitle">অন্যান্য অ্যাপ ও ব্রাউজারে পাসওয়ার্ড অটোফিল করুন</string>
+    <string name="autofill_status_active">সক্রিয়</string>
+    <string name="autofill_status_off">চালু নেই</string>
+    <string name="autofill_status_unsupported">শুধু Android 8+</string>
+    <string name="autofill_action_enable">Orbit কে অটোফিল সার্ভিস হিসেবে সেট করুন</string>
+    <string name="autofill_action_manage">সিস্টেম অটোফিল পরিচালনা</string>
+
+    <!-- Shield Auto-Update & Native Rust Engine -->
+    <string name="shield_section_auto_update">ফিল্টার অটো-আপডেট ও ইঞ্জিন</string>
+    <string name="shield_auto_update_title">ফিল্টার আপডেট সময়সূচি</string>
+    <string name="shield_last_synced">সর্বশেষ সিঙ্ক: %1$s</string>
+    <string name="shield_using_builtin">বিল্ট-ইন সিড রুলস ব্যবহৃত হচ্ছে</string>
+    <string name="shield_sync_wifi_only_title">শুধু Wi-Fi-এ আপডেট</string>
+    <string name="shield_sync_wifi_only_subtitle">শুধু আনমিটারড Wi-Fi-এ EasyPrivacy ও AdGuard স্বয়ংক্রিয়ভাবে সিঙ্ক করুন</string>
+    <string name="shield_sync_wifi_manual_hint">স্বয়ংক্রিয় ব্যাকগ্রাউন্ড আপডেট চালু করতে উপরের একটি সময় বিরতি বেছে নিন</string>
+    <string name="shield_network_wifi">Wi-Fi</string>
+    <string name="shield_network_any">যেকোনো নেটওয়ার্ক</string>
+    <string name="shield_native_rust_title">নেটিভ Rust অ্যাডব্লক ইঞ্জিন</string>
+    <string name="shield_native_rust_active_subtitle">দ্রুত ফিল্টারিংয়ের জন্য Brave adblock-rust JNI লাইব্রেরি সক্রিয়</string>
+    <string name="shield_native_rust_inactive_subtitle">স্থগিত — OrbitFilterEngine (Kotlin ABP + Cosmetic) সক্রিয়</string>
+    <string name="shield_native_rust_not_bundled_title">ঐচ্ছিক নেটিভ Rust ইঞ্জিন</string>
+    <string name="shield_native_rust_not_bundled_subtitle">এই APK-তে যুক্ত নেই — OrbitFilterEngine Kotlin ফলব্যাক সক্রিয়</string>
+    <string name="shield_engine_kotlin_badge">Kotlin ABP</string>
+
+    <!-- Free Site Unblock (No VPN) -->
+    <string name="unblock_section_title">ফ্রি সাইট আনব্লক (VPN ছাড়া)</string>
+    <string name="unblock_section_subtitle">এনক্রিপ্টেড DoH + TLS SNI স্প্লিটিং দিয়ে ডিভাইসেই ISP DNS ব্লক ও DPI ফিল্টার বাইপাস করুন</string>
+    <string name="unblock_test_action">আনব্লক ইঞ্জিন পরীক্ষা করুন</string>
+    <string name="unblock_status_bypassed">%1$d রিকোয়েস্ট টানেলড · %2$s</string>
+    <string name="unblock_status_gecko_proxy_bypassed">GeckoView 127.0.0.1:%1$d · %2$d টানেলড · %3$s</string>
+    <string name="unblock_status_gecko_proxy_ready">GeckoView প্রক্সি 127.0.0.1:%1$d সক্রিয় · Anti-DPI SNI স্প্লিটিং</string>
+    <string name="unblock_status_ready">প্রস্তুত · লোকাল DoH + Anti-DPI টানেল সক্রিয়</string>
+    <string name="unblock_status_off">বন্ধ · সাধারণ ISP নেটওয়ার্ক সক্রিয়</string>
+    <string name="menu_site_unblock_label">সাইট আনব্লক</string>
+    <string name="menu_site_unblock_active">আনব্লক · %1$s</string>
+    <string name="unblock_banner_title">সাইট ব্লক করা বা লোড হচ্ছে না</string>
+    <string name="unblock_banner_subtitle">%1$s লোড করতে Orbit-এর ফ্রি DoH + Anti-DPI বাইপাস চেষ্টা করুন</string>
+    <string name="unblock_banner_action_enable">আনব্লক ও আবার চেষ্টা</string>
+    <string name="unblock_banner_action_rotate">DNS বদলে চেষ্টা করুন</string>
+
+    <!-- WebExtensions (GeckoView) -->
+    <string name="extensions_title">এক্সটেনশন</string>
+    <string name="extensions_subtitle">Firefox ও লোকাল .xpi অ্যাড-অন</string>
+    <string name="extensions_browse_amo">অ্যাড-অন ব্রাউজ করুন (AMO)</string>
+    <string name="extensions_install_xpi">.xpi ইনস্টল</string>
+    <string name="extensions_empty_title">কোনো এক্সটেনশন ইনস্টল করা নেই</string>
+    <string name="extensions_empty_subtitle">Mozilla Add-ons (AMO) থেকে সরাসরি অথবা লোকাল .xpi ফাইল বেছে অ্যাড-অন ইনস্টল করুন।</string>
+    <string name="extensions_private_toggle">প্রাইভেট ট্যাবে অনুমোদন</string>
+    <string name="extensions_open_popup">পপআপ খুলুন</string>
+    <string name="extensions_open_options">অপশন</string>
+    <string name="extensions_popup_reload">এক্সটেনশন পপআপ রিলোড</string>
+    <string name="extensions_remove_title">এক্সটেনশন সরাবেন?</string>
+    <string name="extensions_remove_message">%1$s সরিয়ে Orbit থেকে এর সব ডাটা মুছে ফেলবেন?</string>
+    <string name="extensions_prompt_title">এক্সটেনশন ইনস্টল করবেন?</string>
+    <string name="extensions_prompt_update_title">এক্সটেনশন আপডেট করবেন?</string>
+    <string name="extensions_prompt_permissions">চাওয়া অনুমতিসমূহ</string>
+    <string name="extensions_prompt_origins">সাইট অ্যাক্সেস</string>
+    <string name="extensions_prompt_no_special_perms">অতিরিক্ত কোনো অনুমতি চাওয়া হয়নি।</string>
+    <string name="more_menu_extensions">এক্সটেনশন</string>
+    <string name="more_menu_installed_extensions">অ্যাড-অন</string>
+    <string name="settings_manage_extensions">এক্সটেনশন পরিচালনা (AMO ও .xpi)</string>
+    <string name="extensions_prompt_allow">এক্সটেনশন যোগ করুন</string>
+
+    <!-- Multitask Mini Browser Sheet & Unified Tools Sheet -->
+    <string name="menu_gestures_title">দ্রুত টাচ জেসচার</string>
+    <string name="mini_browser_title">মিনি ব্রাউজার</string>
+    <string name="mini_browser_quick_pill">মিনি</string>
+    <string name="mini_browser_resume_pill">মিনি চালু করুন</string>
+    <string name="mini_browser_omnibox_placeholder">মিনি শিটে খুঁজুন বা URL লিখুন</string>
+    <string name="mini_browser_expand_tall">শিট বড় করুন</string>
+    <string name="mini_browser_shrink_split">স্প্লিট ভিউ উচ্চতা</string>
+    <string name="mini_browser_minimize">শিট মিনিমাইজ করুন</string>
+    <string name="mini_browser_close_end">মিনি সেশন শেষ করুন</string>
+    <string name="mini_browser_promote_tab">পূর্ণ ট্যাবে খুলুন</string>
+    <string name="mini_browser_swap_tabs">মূল ট্যাবের সাথে অদলবদল</string>
+    <string name="mini_browser_pull_main">মূল ট্যাব লোড করুন</string>
+    <string name="mini_browser_running_tabs">চলমান ট্যাব</string>
+    <string name="mini_browser_new_main_tab">নতুন মূল ট্যাব</string>
+    <string name="mini_browser_start_subtitle">সব চলমান ট্যাব হাতের নাগালে রেখে দ্বিতীয় ওয়েবসাইট ব্রাউজ করুন</string>
+    <string name="mini_browser_private_mode">প্রাইভেট মিনি</string>
+    <string name="mini_browser_open_current">বর্তমান পেজ লোড করুন</string>
+    <string name="mini_browser_speed_dial">দ্রুত চালু</string>
+    <string name="more_menu_mini_browser">মিনি ব্রাউজার খুলুন</string>
+    <string name="more_menu_resume_mini">মিনি চালু: %1$s</string>
+    <string name="ctx_open_mini_browser">মিনি শিটে খুলুন</string>
+    <string name="start_incognito_off">ইনকগনিটো</string>
+    <string name="start_incognito_on">প্রাইভেট</string>
+    <string name="start_toggle_incognito_desc">ইনকগনিটো মোড পরিবর্তন</string>
+    <string name="search_engine_selector_desc">সার্চ ইঞ্জিন: %1$s</string>
+    <string name="more_menu_system_autofill">সিস্টেম অটোফিল</string>
+    <string name="autofill_use_system_provider">সিস্টেম অটোফিল ব্যবহার</string>
+    <string name="autofill_trigger_unavailable">পূরণ করতে একটি লগইন ফিল্ডে ফোকাস করুন ও অ্যান্ড্রয়েড অটোফিল চালু করুন</string>
+    <string name="autofill_browser_enabled_title">ব্রাউজারে সিস্টেম অটোফিল</string>
+    <string name="autofill_browser_enabled_subtitle">ওয়েবপেজে Google, Bitwarden বা Proton Pass-এর মতো অ্যান্ড্রয়েড অটোফিল সার্ভিস ব্যবহারের অনুমতি দিন</string>
+    <string name="autofill_private_tabs_title">প্রাইভেট ট্যাবে অটোফিল</string>
+    <string name="autofill_private_tabs_subtitle">বন্ধ থাকলে ইনকগনিটো সেশনে OS অটোফিল ও সেভ প্রম্পট ব্লক হবে</string>
+    <string name="autofill_priority_title">ব্রাউজার অটোফিল অগ্রাধিকার</string>
+    <string name="autofill_provider_active">সক্রিয় OS সার্ভিস: %1$s</string>
+    <string name="autofill_provider_none">কোনো অ্যান্ড্রয়েড অটোফিল সার্ভিস নির্বাচিত নেই</string>
+    <string name="autofill_google_restriction_note">দ্রষ্টব্য: Google Password Manager শুধুমাত্র অনুমোদিত ব্রাউজারে ওয়েব অটোফিল সমর্থন করে। Orbit Vault এবং Bitwarden বা Proton Pass সরাসরি কাজ করে।</string>
+
+    <!-- Native Web Prompts -->
+    <string name="web_prompt_choice_title">অপশন বেছে নিন</string>
+    <string name="web_prompt_choice_multiple_title">অপশনগুলো বেছে নিন</string>
+    <string name="web_prompt_date_title">তারিখ বেছে নিন</string>
+    <string name="web_prompt_time_title">সময় বেছে নিন</string>
+    <string name="web_prompt_datetime_title">তারিখ ও সময় বেছে নিন</string>
+    <string name="web_prompt_month_title">মাস বেছে নিন (YYYY-MM)</string>
+    <string name="web_prompt_week_title">সপ্তাহ বেছে নিন (YYYY-Www)</string>
+    <string name="web_prompt_color_title">রং বেছে নিন</string>
+    <string name="web_prompt_color_hex_label">হেক্স রং (#RRGGBB)</string>
+    <string name="web_prompt_auth_title">সাইন ইন প্রয়োজন</string>
+    <string name="web_prompt_auth_proxy_title">প্রক্সি যাচাইকরণ</string>
+    <string name="web_prompt_auth_failed">আগের তথ্য বাতিল হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।</string>
+    <string name="web_prompt_auth_username">ইউজারনেম</string>
+    <string name="web_prompt_auth_password">পাসওয়ার্ড</string>
+    <string name="web_prompt_repost_title">ফর্ম পুনরায় সাবমিট নিশ্চিত করুন</string>
+    <string name="web_prompt_repost_message">এই পেজ রিলোড করলে আগের ফর্ম সাবমিশন বা পেমেন্ট আবার হতে পারে।</string>
+    <string name="web_prompt_repost_confirm">আবার সাবমিট</string>
+    <string name="web_prompt_before_unload_title">সাইট ছাড়বেন?</string>
+    <string name="web_prompt_before_unload_message">এই পেজে করা আপনার পরিবর্তনগুলো সংরক্ষিত নাও হতে পারে।</string>
+    <string name="web_prompt_before_unload_confirm">ছেড়ে যান</string>
+    <string name="web_prompt_popup_title">পপ-আপ উইন্ডো অনুমোদন করবেন?</string>
+    <string name="web_prompt_popup_message">এই সাইটটি একটি পপ-আপ উইন্ডো খুলতে চায়:</string>
+    <string name="web_prompt_popup_allow">অনুমোদন</string>
+    <string name="web_prompt_done">সম্পন্ন</string>
+
+    <!-- HTTPS-First Mode & HTTP Warnings -->
+    <string name="settings_https_first_title">HTTPS-First মোড</string>
+    <string name="settings_https_first_subtitle">পাবলিক HTTP সাইট স্বয়ংক্রিয়ভাবে HTTPS-এ উন্নীত করুন এবং এনক্রিপশন ছাড়া ব্রাউজ করার আগে সতর্ক করুন</string>
+    <string name="https_insecure_icon_desc">অনিরাপদ (এনক্রিপ্টবিহীন HTTP সংযোগ)</string>
+    <string name="https_warning_title">সংযোগটি নিরাপদ নয় (HTTP)</string>
+    <string name="https_warning_subtitle">%1$s সাইটে আপনার তথ্য এনক্রিপ্ট করা নয়।</string>
+    <string name="https_warning_action_upgrade">HTTPS-এ যান</string>
+    <string name="https_warning_action_dismiss">চালিয়ে যান</string>
+    <string name="https_fallback_title">HTTPS পাওয়া যায়নি</string>
+    <string name="https_fallback_subtitle">%1$s HTTPS দিয়ে লোড করা যায়নি। এনক্রিপ্টবিহীন HTTP ব্যবহার করেই এগোবেন?</string>
+    <string name="https_fallback_action_continue">HTTP-তে চালিয়ে যান</string>
+
+    <!-- Site Permissions -->
+    <string name="site_permissions_title">সাইট পারমিশন</string>
+    <string name="site_permissions_defaults_title">ডিফল্ট সাইট পারমিশন</string>
+    <string name="site_permissions_defaults_subtitle">ওয়েবসাইটগুলো ডিফল্টভাবে কী চাইতে বা ব্যবহার করতে পারবে তা নির্ধারণ করুন</string>
+    <string name="site_permissions_site_subtitle">শুধুমাত্র এই ওয়েবসাইটের জন্য পরিবর্তন</string>
+    <string name="site_permissions_prompt_title">অনুমতির অনুরোধ</string>
+    <string name="site_permissions_prompt_message">%1$s কে %2$s ব্যবহারের অনুমতি দেবেন?</string>
+    <string name="site_permissions_prompt_remember">এই সাইটের জন্য আমার সিদ্ধান্ত মনে রাখুন</string>
+    <string name="site_permissions_prompt_incognito_note">শুধুমাত্র এই প্রাইভেট সেশনের জন্য প্রযোজ্য</string>
+    <string name="site_permissions_action_allow">অনুমোদন</string>
+    <string name="site_permissions_action_block">ব্লক</string>
+    <string name="site_permissions_action_reset">পারমিশন রিসেট</string>
+    <string name="site_permissions_badge_custom">%1$d কাস্টম</string>
+    <string name="site_permissions_badge_default">ডিফল্ট</string>
+    <string name="site_permissions_reset_msg">সাইট পারমিশন ডিফল্টে রিসেট হয়েছে</string>
+    <string name="settings_site_permissions_title">সাইট পারমিশন ও ডাটা</string>
+    <string name="settings_site_permissions_subtitle">লোকেশন, ক্যামেরা, মাইক্রোফোন, নোটিফিকেশন, কুকিজ ও স্টোরেজ পরিচালনা করুন</string>
+
+    <!-- Picture-in-Picture Media Controls -->
+    <string name="pip_action_play">চালান</string>
+    <string name="pip_action_pause">বিরতি</string>
+</resources>

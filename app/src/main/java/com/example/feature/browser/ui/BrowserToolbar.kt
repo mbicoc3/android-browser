@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.ContentPasteGo
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
@@ -83,6 +84,7 @@ import com.example.core.ui.components.rememberSynchronizedTextFieldState
 import com.example.core.ui.theme.OrbitIncognitoPurple
 import com.example.core.ui.theme.OrbitMonoStyle
 import com.example.core.ui.theme.OrbitSpacing
+import com.example.core.webengine.HttpsFirstPolicy
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.OmniboxLocalMatch
 import com.example.feature.extensions.model.InstalledExtensionUi
@@ -125,6 +127,7 @@ fun BrowserOmniboxBar(
     val currentUrl = activeTab?.url.orEmpty()
     val isStartPage = UrlUtils.isStartPage(currentUrl)
     val isSecure = UrlUtils.isSecureHttps(currentUrl)
+    val isInsecureHttp = !isStartPage && HttpsFirstPolicy.isInsecureHttpPage(currentUrl)
     val isIncognito = activeTab?.isIncognito == true
     val directImage = activeTab?.directImage
     val context = LocalContext.current
@@ -240,16 +243,21 @@ fun BrowserOmniboxBar(
                                 } else {
                                     Icon(
                                         imageVector = when {
+                                            isInsecureHttp -> Icons.Outlined.LockOpen
                                             isIncognito -> Icons.Outlined.Security
                                             isSecure -> Icons.Outlined.Lock
                                             else -> Icons.Outlined.Public
                                         },
-                                        contentDescription = if (inspectAction != null) {
-                                            stringResource(R.string.site_data_inspect_icon_desc)
-                                        } else {
-                                            null
+                                        contentDescription = when {
+                                            isInsecureHttp -> stringResource(R.string.https_insecure_icon_desc)
+                                            inspectAction != null -> stringResource(R.string.site_data_inspect_icon_desc)
+                                            else -> null
                                         },
-                                        tint = if (isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = when {
+                                            isInsecureHttp -> MaterialTheme.colorScheme.error
+                                            isIncognito -> OrbitIncognitoPurple
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }

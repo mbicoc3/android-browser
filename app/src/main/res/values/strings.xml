@@ -515,4 +515,38 @@
     <string name="web_prompt_popup_message">This site wants to open a pop-up window:</string>
     <string name="web_prompt_popup_allow">Allow</string>
     <string name="web_prompt_done">Done</string>
+
+    <!-- HTTPS-First Mode & HTTP Warnings -->
+    <string name="settings_https_first_title">HTTPS-First Mode</string>
+    <string name="settings_https_first_subtitle">Automatically upgrade public HTTP sites to HTTPS and warn before unencrypted browsing</string>
+    <string name="https_insecure_icon_desc">Not secure (unencrypted HTTP connection)</string>
+    <string name="https_warning_title">Connection isn\'t secure (HTTP)</string>
+    <string name="https_warning_subtitle">Your data on %1$s is not encrypted.</string>
+    <string name="https_warning_action_upgrade">Switch to HTTPS</string>
+    <string name="https_warning_action_dismiss">Continue</string>
+    <string name="https_fallback_title">HTTPS unavailable</string>
+    <string name="https_fallback_subtitle">%1$s couldn\'t load over HTTPS. Continue using unencrypted HTTP?</string>
+    <string name="https_fallback_action_continue">Continue to HTTP</string>
+
+    <!-- Site Permissions -->
+    <string name="site_permissions_title">Site Permissions</string>
+    <string name="site_permissions_defaults_title">Default Site Permissions</string>
+    <string name="site_permissions_defaults_subtitle">Choose what websites can ask for or access by default</string>
+    <string name="site_permissions_site_subtitle">Overrides for this website only</string>
+    <string name="site_permissions_prompt_title">Permission Request</string>
+    <string name="site_permissions_prompt_message">Allow %1$s to use %2$s?</string>
+    <string name="site_permissions_prompt_remember">Remember my decision for this site</string>
+    <string name="site_permissions_prompt_incognito_note">Applies only to this private session</string>
+    <string name="site_permissions_action_allow">Allow</string>
+    <string name="site_permissions_action_block">Block</string>
+    <string name="site_permissions_action_reset">Reset Permissions</string>
+    <string name="site_permissions_badge_custom">%1$d custom</string>
+    <string name="site_permissions_badge_default">Default</string>
+    <string name="site_permissions_reset_msg">Site permissions reset to default</string>
+    <string name="settings_site_permissions_title">Site Permissions &amp; Data</string>
+    <string name="settings_site_permissions_subtitle">Manage Location, Camera, Microphone, Notifications, Cookies &amp; Storage</string>
+
+    <!-- Picture-in-Picture Media Controls -->
+    <string name="pip_action_play">Play</string>
+    <string name="pip_action_pause">Pause</string>
 </resources>

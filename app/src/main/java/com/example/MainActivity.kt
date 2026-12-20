@@ -1,6 +1,10 @@
 package com.example
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -21,6 +25,7 @@ import com.example.core.datastore.BrowserPreferences
 import com.example.core.ui.theme.OrbitBrowserTheme
 import com.example.core.webengine.GeckoRuntimeManager
 import com.example.core.webengine.OrbitCompanionBridge
+import com.example.core.webengine.OrbitMediaPipController
 import com.example.core.webengine.OrbitSessionPool
 import com.example.feature.browser.model.WebCommand
 import com.example.feature.browser.viewmodel.BrowserViewModel
@@ -43,10 +48,19 @@ class MainActivity : FragmentActivity() {
     private var removeRuntimeListener: (() -> Unit)? = null
     private var externalOpenRequestId by mutableIntStateOf(0)
     private var pendingNavigateRoute by mutableStateOf<String?>(null)
+    private var pipReceiverRegistered = false
+    private val pipActionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (OrbitMediaPipController.isValidPipActionIntent(intent)) {
+                OrbitMediaPipController.togglePlayPause()
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        registerPipReceiverIfNeeded()
 
         val appContainer = (application as OrbitApplication).container
         browserViewModel = ViewModelProvider(
@@ -138,7 +152,23 @@ class MainActivity : FragmentActivity() {
             val navController = rememberNavController()
             val uiState by browserViewModel.uiState.collectAsStateWithLifecycle()
             val memoryStats by sessionPool.memoryStats.collectAsStateWithLifecycle()
+            val mediaPipState by OrbitMediaPipController.state.collectAsStateWithLifecycle()
             val isIncognito = uiState.activeTab?.isIncognito == true
+
+            LaunchedEffect(
+                mediaPipState.canEnterPip,
+                mediaPipState.isPlaying,
+                mediaPipState.aspectWidth,
+                mediaPipState.aspectHeight
+            ) {
+                if (OrbitMediaPipController.isPipSupported(this@MainActivity)) {
+                    runCatching {
+                        setPictureInPictureParams(
+                            OrbitMediaPipController.buildPipParams(this@MainActivity, mediaPipState)
+                        )
+                    }
+                }
+            }
 
             LaunchedEffect(uiState.preferences.tabPreviewEnabled) {
                 if (!uiState.preferences.tabPreviewEnabled) {
@@ -281,6 +311,42 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
+        val pipState = OrbitMediaPipController.state.value
+        if (pipState.canEnterPip &&
+            !isInPictureInPictureMode &&
+            OrbitMediaPipController.isPipSupported(this)
+        ) {
+            runCatching {
+                enterPictureInPictureMode(OrbitMediaPipController.buildPipParams(this, pipState))
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        OrbitMediaPipController.setInPipMode(isInPictureInPictureMode)
+    }
+
+    private fun registerPipReceiverIfNeeded() {
+        if (pipReceiverRegistered) return
+        val filter = IntentFilter(OrbitMediaPipController.ACTION_PIP_PLAY_PAUSE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(pipActionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            // API 26-32 avoids ContextCompat's DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION crash;
+            // broadcasts are authenticated via OrbitMediaPipController's per-process nonce.
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(pipActionReceiver, filter)
+        }
+        pipReceiverRegistered = true
+    }
+
     override fun onStop() {
         super.onStop()
         sessionPool.onAppBackgrounded()
@@ -290,6 +356,13 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        if (pipReceiverRegistered) {
+            runCatching { unregisterReceiver(pipActionReceiver) }
+            pipReceiverRegistered = false
+        }
+        if (!isChangingConfigurations) {
+            OrbitMediaPipController.reset()
+        }
         removeTrackerListener?.invoke()
         removeTrackerListener = null
         removeRuntimeListener?.invoke()

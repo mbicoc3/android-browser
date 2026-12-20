@@ -15,6 +15,7 @@ import com.example.feature.browser.model.TabGroupModel
 import com.example.feature.browser.model.WebCommand
 import com.example.core.webengine.EngineDownloadRequest
 import com.example.core.webengine.EngineSessionCallbacks
+import com.example.core.webengine.HttpsFirstPolicy
 import com.example.feature.browser.repository.BrowserRepository
 import com.example.feature.sandbox.model.SandboxModel
 import com.example.feature.sandbox.repository.SandboxRepository
@@ -506,8 +507,16 @@ class BrowserViewModel(
         loadUrlInActiveTab(resolvedUrl)
     }
 
-    fun loadUrlInActiveTab(url: String) {
+    fun loadUrlInActiveTab(rawUrl: String) {
         val activeTab = _uiState.value.activeTab ?: return
+        val httpsFirstEnabled = _uiState.value.preferences.httpsFirstMode
+        val upgradedUrl = HttpsFirstPolicy.resolveNavigationUpgrade(
+            tabId = activeTab.id,
+            rawUrl = rawUrl,
+            httpsFirstEnabled = httpsFirstEnabled,
+            isRedirect = false
+        )
+        val url = upgradedUrl ?: rawUrl
         val goingToStart = UrlUtils.isStartPage(url)
         _uiState.update { state ->
             state.copy(

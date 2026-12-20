@@ -27,10 +27,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.webengine.SitePermissionsStore
 import com.example.R
 import com.example.core.common.UrlUtils
 import com.example.core.ui.components.OrbitConfirmDialog
@@ -50,6 +52,9 @@ fun SiteDataScreen(
     onBack: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val permissionsStore = remember(context) { SitePermissionsStore.getInstance(context) }
+    val permissionsSnapshot by permissionsStore.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var confirmGlobalClear by remember { mutableStateOf(false) }
     var pendingClearSiteOrigin by remember { mutableStateOf<String?>(null) }
@@ -116,6 +121,18 @@ fun SiteDataScreen(
                         onRequestClearAllSite = {
                             pendingClearSiteOrigin = activeOrigin
                             pendingReturnToList = false
+                        },
+                        sitePermissionsSlot = {
+                            SitePermissionsCard(
+                                origin = activeOrigin,
+                                snapshot = permissionsSnapshot,
+                                onSetSitePermission = { type, decision ->
+                                    permissionsStore.setSiteDecision(activeOrigin, type, decision)
+                                },
+                                onResetSitePermissions = {
+                                    permissionsStore.resetSitePermissions(activeOrigin)
+                                }
+                            )
                         }
                     )
                 } else {
@@ -139,6 +156,14 @@ fun SiteDataScreen(
                                 onToggleCategory = viewModel::toggleGlobalCategory,
                                 onClearSingleCategory = viewModel::clearSingleGlobalCategory,
                                 onRequestClearSelected = { confirmGlobalClear = true }
+                            )
+                        }
+
+                        item {
+                            DefaultSitePermissionsCard(
+                                snapshot = permissionsSnapshot,
+                                onSetDefault = permissionsStore::setGlobalDefault,
+                                onResetAllSiteOverrides = permissionsStore::resetAllSiteOverrides
                             )
                         }
 
@@ -246,6 +271,7 @@ fun SiteDataScreen(
             dismissText = stringResource(R.string.action_cancel),
             onConfirm = {
                 pendingClearSiteOrigin = null
+                permissionsStore.resetSitePermissions(targetOrigin)
                 viewModel.clearAllForSite(targetOrigin, returnToListAfter = pendingReturnToList)
             },
             onDismiss = { pendingClearSiteOrigin = null }

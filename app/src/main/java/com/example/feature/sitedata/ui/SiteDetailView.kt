@@ -65,6 +65,7 @@ fun SiteDetailContent(
     onRefreshProbe: () -> Unit,
     onClearCategory: (SiteDataCategory, String?) -> Unit,
     onRequestClearAllSite: () -> Unit,
+    sitePermissionsSlot: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBackToList)
@@ -169,6 +170,12 @@ fun SiteDetailContent(
                             .testTag("site_detail_clear_all_button")
                     )
                 }
+            }
+        }
+
+        if (sitePermissionsSlot != null) {
+            item {
+                sitePermissionsSlot()
             }
         }
 

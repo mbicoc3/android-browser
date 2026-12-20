@@ -92,36 +92,79 @@ internal object GeckoSessionRuntimeSupport {
             ?: lastDispatchedUrl?.takeIf { !UrlUtils.isStartPage(it) }
     }
 
+    fun mapGeckoContentPermission(permission: Int): SitePermissionType? = when (permission) {
+        GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> SitePermissionType.LOCATION
+        GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> SitePermissionType.NOTIFICATIONS
+        GeckoSession.PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS -> SitePermissionType.PROTECTED_MEDIA
+        GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE -> SitePermissionType.AUTOPLAY
+        GeckoSession.PermissionDelegate.PERMISSION_PERSISTENT_STORAGE -> SitePermissionType.PERSISTENT_STORAGE
+        else -> null
+    }
+
     fun resolveContentPermissionDecision(
         permission: Int,
         isIncognito: Boolean,
         privateMode: Boolean,
-        blockTrackers: Boolean
-    ): Int = when (permission) {
-        GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE,
-        GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE ->
-            GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
-        GeckoSession.PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS,
-        GeckoSession.PermissionDelegate.PERMISSION_PERSISTENT_STORAGE ->
-            if (!isIncognito && !privateMode) {
+        blockTrackers: Boolean,
+        uri: String? = null,
+        permissionsStore: SitePermissionsStore? = null
+    ): Int {
+        if (permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE) {
+            return GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+        }
+        if (permission == GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS ||
+            permission == GeckoSession.PermissionDelegate.PERMISSION_TRACKING
+        ) {
+            return if (!blockTrackers) {
                 GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
             } else {
                 GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
             }
-        GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS,
-        GeckoSession.PermissionDelegate.PERMISSION_TRACKING ->
-            if (!blockTrackers) {
-                GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
-            } else {
-                GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+        }
+        val mappedType = mapGeckoContentPermission(permission)
+        if (mappedType != null && permissionsStore != null) {
+            return when (permissionsStore.resolveDecision(uri, mappedType, isIncognito || privateMode)) {
+                SitePermissionDecision.ALLOW -> GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+                SitePermissionDecision.BLOCK -> GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                SitePermissionDecision.ASK -> GeckoSession.PermissionDelegate.ContentPermission.VALUE_PROMPT
             }
-        else -> GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+        }
+        return when (permission) {
+            GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE ->
+                GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+            GeckoSession.PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS,
+            GeckoSession.PermissionDelegate.PERMISSION_PERSISTENT_STORAGE ->
+                if (!isIncognito && !privateMode) {
+                    GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+                } else {
+                    GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                }
+            else -> GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+        }
+    }
+
+    fun selectPreferredMediaSource(
+        sources: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
+        preferFrontCamera: Boolean = true
+    ): GeckoSession.PermissionDelegate.MediaSource? {
+        if (sources.isNullOrEmpty()) return null
+        if (preferFrontCamera) {
+            sources.firstOrNull {
+                it.source == GeckoSession.PermissionDelegate.MediaSource.SOURCE_CAMERA &&
+                    it.name?.contains("front", ignoreCase = true) == true
+            }?.let { return it }
+        }
+        return sources.firstOrNull()
     }
 
     fun buildPermissionDelegate(
         appContext: Context,
         isIncognito: Boolean,
-        preferencesProvider: () -> BrowserPreferences
+        preferencesProvider: () -> BrowserPreferences,
+        tabId: String = "",
+        currentUrlProvider: () -> String = { "" },
+        chromeHandlersProvider: () -> EngineChromeUiHandlers? = { null },
+        permissionsStore: SitePermissionsStore = SitePermissionsStore.getInstance(appContext)
     ): GeckoSession.PermissionDelegate = object : GeckoSession.PermissionDelegate {
         override fun onAndroidPermissionsRequest(
             session: GeckoSession,
@@ -129,23 +172,87 @@ internal object GeckoSessionRuntimeSupport {
             callback: GeckoSession.PermissionDelegate.Callback
         ) {
             val requested = permissions?.filter { it.isNotBlank() }.orEmpty()
-            val allGranted = requested.isNotEmpty() && requested.all { perm ->
-                ContextCompat.checkSelfPermission(appContext, perm) == PackageManager.PERMISSION_GRANTED
+            if (requested.isEmpty()) {
+                callback.reject()
+                return
             }
-            if (allGranted) callback.grant() else callback.reject()
+            val missing = requested.filter { perm ->
+                ContextCompat.checkSelfPermission(appContext, perm) != PackageManager.PERMISSION_GRANTED
+            }
+            if (missing.isEmpty()) {
+                callback.grant()
+                return
+            }
+            val promptHandler = chromeHandlersProvider()?.onAndroidPermissionsPrompt
+            if (promptHandler == null) {
+                callback.reject()
+                return
+            }
+            promptHandler(
+                AndroidPermissionPromptRequest(
+                    tabId = tabId,
+                    permissions = missing,
+                    onResult = { granted ->
+                        if (granted) callback.grant() else callback.reject()
+                    }
+                )
+            )
         }
 
         override fun onContentPermissionRequest(
             session: GeckoSession,
             perm: GeckoSession.PermissionDelegate.ContentPermission
         ): GeckoResult<Int> {
+            val targetUrl = perm.uri.takeIf { it.isNotBlank() } ?: currentUrlProvider()
+            val effectivePrivate = isIncognito || perm.privateMode
             val decision = resolveContentPermissionDecision(
                 permission = perm.permission,
                 isIncognito = isIncognito,
                 privateMode = perm.privateMode,
-                blockTrackers = preferencesProvider().blockTrackers
+                blockTrackers = preferencesProvider().blockTrackers,
+                uri = targetUrl,
+                permissionsStore = permissionsStore
             )
-            return GeckoResult.fromValue(decision)
+            if (decision != GeckoSession.PermissionDelegate.ContentPermission.VALUE_PROMPT) {
+                return GeckoResult.fromValue(decision)
+            }
+            val mappedType = mapGeckoContentPermission(perm.permission)
+                ?: return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+            val promptHandler = chromeHandlersProvider()?.onSitePermissionPrompt
+                ?: return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+
+            val result = GeckoResult<Int>()
+            promptHandler(
+                SitePermissionPromptRequest(
+                    tabId = tabId,
+                    url = targetUrl,
+                    permissions = listOf(mappedType),
+                    isIncognito = effectivePrivate,
+                    onAllow = { remember ->
+                        if (remember) {
+                            permissionsStore.setSiteDecision(
+                                targetUrl,
+                                mappedType,
+                                SitePermissionDecision.ALLOW,
+                                isIncognito = effectivePrivate
+                            )
+                        }
+                        result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+                    },
+                    onBlock = { remember ->
+                        if (remember) {
+                            permissionsStore.setSiteDecision(
+                                targetUrl,
+                                mappedType,
+                                SitePermissionDecision.BLOCK,
+                                isIncognito = effectivePrivate
+                            )
+                        }
+                        result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+                    }
+                )
+            )
+            return result
         }
 
         override fun onMediaPermissionRequest(
@@ -155,7 +262,84 @@ internal object GeckoSessionRuntimeSupport {
             audio: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
             callback: GeckoSession.PermissionDelegate.MediaCallback
         ) {
-            callback.reject()
+            val targetUrl = uri.takeIf { it.isNotBlank() } ?: currentUrlProvider()
+            val videoSource = selectPreferredMediaSource(video)
+            val audioSource = selectPreferredMediaSource(audio, preferFrontCamera = false)
+            val requestedTypes = buildList {
+                if (videoSource != null) add(SitePermissionType.CAMERA)
+                if (audioSource != null) add(SitePermissionType.MICROPHONE)
+            }
+            if (requestedTypes.isEmpty()) {
+                callback.reject()
+                return
+            }
+            val decisions = requestedTypes.associateWith { type ->
+                permissionsStore.resolveDecision(targetUrl, type, isIncognito)
+            }
+            if (decisions.values.all { it == SitePermissionDecision.BLOCK }) {
+                callback.reject()
+                return
+            }
+            val allowedVideo = if (decisions[SitePermissionType.CAMERA] == SitePermissionDecision.ALLOW) videoSource else null
+            val allowedAudio = if (decisions[SitePermissionType.MICROPHONE] == SitePermissionDecision.ALLOW) audioSource else null
+            val needsPromptTypes = requestedTypes.filter { decisions[it] == SitePermissionDecision.ASK }
+            if (needsPromptTypes.isEmpty()) {
+                if (allowedVideo != null || allowedAudio != null) {
+                    callback.grant(allowedVideo, allowedAudio)
+                } else {
+                    callback.reject()
+                }
+                return
+            }
+            val promptHandler = chromeHandlersProvider()?.onSitePermissionPrompt
+            if (promptHandler == null) {
+                callback.reject()
+                return
+            }
+            promptHandler(
+                SitePermissionPromptRequest(
+                    tabId = tabId,
+                    url = targetUrl,
+                    permissions = needsPromptTypes,
+                    isIncognito = isIncognito,
+                    onAllow = { remember ->
+                        if (remember) {
+                            needsPromptTypes.forEach { type ->
+                                permissionsStore.setSiteDecision(
+                                    targetUrl,
+                                    type,
+                                    SitePermissionDecision.ALLOW,
+                                    isIncognito = isIncognito
+                                )
+                            }
+                        }
+                        val grantVideo = allowedVideo ?: videoSource?.takeIf { SitePermissionType.CAMERA in needsPromptTypes }
+                        val grantAudio = allowedAudio ?: audioSource?.takeIf { SitePermissionType.MICROPHONE in needsPromptTypes }
+                        if (grantVideo != null || grantAudio != null) {
+                            callback.grant(grantVideo, grantAudio)
+                        } else {
+                            callback.reject()
+                        }
+                    },
+                    onBlock = { remember ->
+                        if (remember) {
+                            needsPromptTypes.forEach { type ->
+                                permissionsStore.setSiteDecision(
+                                    targetUrl,
+                                    type,
+                                    SitePermissionDecision.BLOCK,
+                                    isIncognito = isIncognito
+                                )
+                            }
+                        }
+                        if (allowedVideo != null || allowedAudio != null) {
+                            callback.grant(allowedVideo, allowedAudio)
+                        } else {
+                            callback.reject()
+                        }
+                    }
+                )
+            )
         }
     }
 

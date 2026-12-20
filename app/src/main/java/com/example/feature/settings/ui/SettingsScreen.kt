@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
@@ -48,11 +49,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.common.SearchEngine
+import com.example.core.ui.components.OrbitGroupDivider
+import com.example.core.ui.components.OrbitGroupedSwitchRow
 import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitRadioOptionRow
-import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSectionHeader
-import com.example.core.ui.components.OrbitSettingSwitchRow
+import com.example.core.ui.components.OrbitSettingNavRow
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTopBar
 import com.example.core.ui.theme.OrbitSpacing
@@ -123,7 +125,7 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .testTag("settings_list"),
-            contentPadding = PaddingValues(OrbitSpacing.md),
+            contentPadding = PaddingValues(horizontal = OrbitSpacing.md, vertical = OrbitSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
         ) {
             item {
@@ -187,42 +189,48 @@ fun SettingsScreen(
                 OrbitSectionHeader(title = stringResource(R.string.settings_privacy))
             }
             item {
-                OrbitSettingSwitchRow(
-                    title = "Tracker & Ad Shield",
-                    icon = Icons.Outlined.Shield,
-                    checked = prefs.blockTrackers,
-                    onCheckedChange = viewModel::setBlockTrackers,
-                    testTag = "setting_block_trackers"
-                )
-            }
-            item {
-                OrbitSettingSwitchRow(
-                    title = "Cosmetic Element Filtering",
-                    icon = Icons.Outlined.AutoFixHigh,
-                    checked = prefs.cosmeticFilteringEnabled,
-                    onCheckedChange = viewModel::setCosmeticFilteringEnabled,
-                    testTag = "setting_cosmetic_filtering"
-                )
-            }
-            item {
                 OrbitSurfaceCard {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(OrbitSpacing.md),
-                        verticalArrangement = Arrangement.spacedBy(OrbitSpacing.xs)
-                    ) {
-                        OrbitSecondaryButton(
-                            text = "Manage Filter Lists (${prefs.shieldUpdateInterval.shortLabel} · ${if (prefs.shieldSyncWifiOnly) "Wi-Fi" else "Any"})",
+                    Column {
+                        OrbitGroupedSwitchRow(
+                            title = "Tracker & Ad Shield",
+                            icon = Icons.Outlined.Shield,
+                            checked = prefs.blockTrackers,
+                            onCheckedChange = viewModel::setBlockTrackers,
+                            testTag = "setting_block_trackers"
+                        )
+                        OrbitGroupDivider()
+                        OrbitGroupedSwitchRow(
+                            title = "Cosmetic Element Filtering",
+                            icon = Icons.Outlined.AutoFixHigh,
+                            checked = prefs.cosmeticFilteringEnabled,
+                            onCheckedChange = viewModel::setCosmeticFilteringEnabled,
+                            testTag = "setting_cosmetic_filtering"
+                        )
+                        OrbitGroupDivider()
+                        OrbitGroupedSwitchRow(
+                            title = stringResource(R.string.settings_https_first_title),
+                            subtitle = stringResource(R.string.settings_https_first_subtitle),
+                            icon = Icons.Outlined.Lock,
+                            checked = prefs.httpsFirstMode,
+                            onCheckedChange = viewModel::setHttpsFirstMode,
+                            testTag = "setting_https_first_mode"
+                        )
+                        OrbitGroupDivider()
+                        OrbitSettingNavRow(
+                            title = "Manage Filter Lists",
+                            subtitle = "EasyPrivacy · AdGuard · Cosmetic CSS",
+                            trailingText = "${prefs.shieldUpdateInterval.shortLabel} · ${if (prefs.shieldSyncWifiOnly) "Wi-Fi" else "Any"}",
                             icon = Icons.Outlined.Shield,
                             onClick = onOpenShield,
-                            modifier = Modifier.fillMaxWidth().testTag("settings_open_shield_button")
+                            testTag = "settings_open_shield_button"
                         )
-                        OrbitSecondaryButton(
-                            text = "Password Manager & Autofill Vault",
+                        OrbitGroupDivider()
+                        OrbitSettingNavRow(
+                            title = "Password Manager & Autofill Vault",
+                            subtitle = "Encrypted logins & Android autofill",
                             icon = Icons.Outlined.Key,
                             onClick = onOpenPasswords,
-                            modifier = Modifier.fillMaxWidth().testTag("settings_open_passwords_button")
+                            testTag = "settings_open_passwords_button"
                         )
                     }
                 }
@@ -261,22 +269,25 @@ fun SettingsScreen(
                 )
             }
             item {
-                OrbitSettingSwitchRow(
-                    title = "Enable JavaScript",
-                    icon = Icons.Outlined.Code,
-                    checked = prefs.javaScriptEnabled,
-                    onCheckedChange = viewModel::setJavaScriptEnabled,
-                    testTag = "setting_javascript"
-                )
-            }
-            item {
-                OrbitSettingSwitchRow(
-                    title = "Clear History on Exit",
-                    icon = Icons.Outlined.DeleteSweep,
-                    checked = prefs.clearHistoryOnExit,
-                    onCheckedChange = viewModel::setClearHistoryOnExit,
-                    testTag = "setting_clear_on_exit"
-                )
+                OrbitSurfaceCard {
+                    Column {
+                        OrbitGroupedSwitchRow(
+                            title = "Enable JavaScript",
+                            icon = Icons.Outlined.Code,
+                            checked = prefs.javaScriptEnabled,
+                            onCheckedChange = viewModel::setJavaScriptEnabled,
+                            testTag = "setting_javascript"
+                        )
+                        OrbitGroupDivider()
+                        OrbitGroupedSwitchRow(
+                            title = "Clear History on Exit",
+                            icon = Icons.Outlined.DeleteSweep,
+                            checked = prefs.clearHistoryOnExit,
+                            onCheckedChange = viewModel::setClearHistoryOnExit,
+                            testTag = "setting_clear_on_exit"
+                        )
+                    }
+                }
             }
 
             item {
@@ -286,50 +297,50 @@ fun SettingsScreen(
                 SettingsEngineCard(onOpenExtensions = onOpenExtensions)
             }
             item {
-                OrbitSettingSwitchRow(
-                    title = "Force Dark Web Pages",
-                    icon = Icons.Outlined.DarkMode,
-                    checked = prefs.forceDarkWeb,
-                    onCheckedChange = viewModel::setForceDarkWeb,
-                    testTag = "setting_force_dark_web"
-                )
-            }
-            item {
-                OrbitSettingSwitchRow(
-                    title = "Desktop Mode by Default",
-                    icon = Icons.Outlined.DesktopWindows,
-                    checked = prefs.desktopModeDefault,
-                    onCheckedChange = viewModel::setDesktopModeDefault,
-                    testTag = "setting_desktop_default"
-                )
-            }
-            item {
-                OrbitSettingSwitchRow(
-                    title = stringResource(R.string.settings_keep_mobile_in_browser),
-                    subtitle = stringResource(R.string.settings_keep_mobile_in_browser_subtitle),
-                    icon = Icons.Outlined.PhoneAndroid,
-                    checked = prefs.keepMobileSitesInBrowser,
-                    onCheckedChange = viewModel::setKeepMobileSitesInBrowser,
-                    testTag = "setting_keep_mobile_in_browser"
-                )
-            }
-            item {
-                OrbitSettingSwitchRow(
-                    title = "Tab Card Previews",
-                    icon = Icons.Outlined.PhotoLibrary,
-                    checked = prefs.tabPreviewEnabled,
-                    onCheckedChange = viewModel::setTabPreviewEnabled,
-                    testTag = "setting_tab_previews"
-                )
-            }
-            item {
-                OrbitSettingSwitchRow(
-                    title = stringResource(R.string.settings_hide_bars_on_scroll),
-                    icon = Icons.Outlined.UnfoldLess,
-                    checked = prefs.hideBarsOnScroll,
-                    onCheckedChange = viewModel::setHideBarsOnScroll,
-                    testTag = "setting_hide_bars_on_scroll"
-                )
+                OrbitSurfaceCard {
+                    Column {
+                        OrbitGroupedSwitchRow(
+                            title = "Force Dark Web Pages",
+                            icon = Icons.Outlined.DarkMode,
+                            checked = prefs.forceDarkWeb,
+                            onCheckedChange = viewModel::setForceDarkWeb,
+                            testTag = "setting_force_dark_web"
+                        )
+                        OrbitGroupDivider()
+                        OrbitGroupedSwitchRow(
+                            title = "Desktop Mode by Default",
+                            icon = Icons.Outlined.DesktopWindows,
+                            checked = prefs.desktopModeDefault,
+                            onCheckedChange = viewModel::setDesktopModeDefault,
+                            testTag = "setting_desktop_default"
+                        )
+                        OrbitGroupDivider()
+                        OrbitGroupedSwitchRow(
+                            title = stringResource(R.string.settings_keep_mobile_in_browser),
+                            subtitle = stringResource(R.string.settings_keep_mobile_in_browser_subtitle),
+                            icon = Icons.Outlined.PhoneAndroid,
+                            checked = prefs.keepMobileSitesInBrowser,
+                            onCheckedChange = viewModel::setKeepMobileSitesInBrowser,
+                            testTag = "setting_keep_mobile_in_browser"
+                        )
+                        OrbitGroupDivider()
+                        OrbitGroupedSwitchRow(
+                            title = "Tab Card Previews",
+                            icon = Icons.Outlined.PhotoLibrary,
+                            checked = prefs.tabPreviewEnabled,
+                            onCheckedChange = viewModel::setTabPreviewEnabled,
+                            testTag = "setting_tab_previews"
+                        )
+                        OrbitGroupDivider()
+                        OrbitGroupedSwitchRow(
+                            title = stringResource(R.string.settings_hide_bars_on_scroll),
+                            icon = Icons.Outlined.UnfoldLess,
+                            checked = prefs.hideBarsOnScroll,
+                            onCheckedChange = viewModel::setHideBarsOnScroll,
+                            testTag = "setting_hide_bars_on_scroll"
+                        )
+                    }
+                }
             }
 
             item {
@@ -370,36 +381,38 @@ fun SettingsScreen(
             }
             item {
                 OrbitSurfaceCard {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(OrbitSpacing.md),
-                        verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
-                    ) {
-                        OrbitSecondaryButton(
-                            text = "Downloads (${prefs.downloadFolderLabel} · ${prefs.downloadChunkCount}x)",
+                    Column {
+                        OrbitSettingNavRow(
+                            title = stringResource(R.string.downloads_title),
+                            subtitle = prefs.downloadFolderLabel,
+                            trailingText = "${prefs.downloadChunkCount}x",
                             icon = Icons.Outlined.Download,
                             onClick = onOpenDownloads,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_open_downloads_button")
+                            testTag = "settings_open_downloads_button"
                         )
-                        OrbitSecondaryButton(
-                            text = "Manage Site Data, Cookies & Cache",
+                        OrbitGroupDivider()
+                        OrbitSettingNavRow(
+                            title = stringResource(R.string.settings_site_permissions_title),
+                            subtitle = stringResource(R.string.settings_site_permissions_subtitle),
                             icon = Icons.Outlined.Storage,
                             onClick = onOpenSiteData,
+                            testTag = "settings_open_site_data_button"
+                        )
+                        OrbitGroupDivider(insetStart = false)
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("settings_open_site_data_button")
-                        )
-                        OrbitPrimaryButton(
-                            text = stringResource(R.string.settings_run_cleanup),
-                            icon = Icons.Outlined.CleaningServices,
-                            onClick = viewModel::triggerImmediateMaintenance,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("run_maintenance_button")
-                        )
+                                .padding(horizontal = OrbitSpacing.md, vertical = OrbitSpacing.sm)
+                        ) {
+                            OrbitPrimaryButton(
+                                text = stringResource(R.string.settings_run_cleanup),
+                                icon = Icons.Outlined.CleaningServices,
+                                onClick = viewModel::triggerImmediateMaintenance,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("run_maintenance_button")
+                            )
+                        }
                     }
                 }
             }
@@ -419,23 +432,24 @@ internal fun SettingsEngineCard(
     onOpenExtensions: () -> Unit
 ) {
     OrbitSurfaceCard {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(OrbitSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
-        ) {
-            Text(
-                text = "Active Backend: ${WebEngineBackend.MOZILLA_GECKOVIEW.displayName}",
-                style = MaterialTheme.typography.titleMedium
-            )
-            OrbitSecondaryButton(
-                text = stringResource(R.string.settings_manage_extensions),
-                icon = Icons.Outlined.Extension,
-                onClick = onOpenExtensions,
+        Column {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("settings_open_extensions_button")
+                    .padding(horizontal = OrbitSpacing.medium, vertical = OrbitSpacing.sm)
+            ) {
+                Text(
+                    text = "Active Backend: ${WebEngineBackend.MOZILLA_GECKOVIEW.displayName}",
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+            OrbitGroupDivider(insetStart = false)
+            OrbitSettingNavRow(
+                title = stringResource(R.string.settings_manage_extensions),
+                subtitle = stringResource(R.string.extensions_subtitle),
+                icon = Icons.Outlined.Extension,
+                onClick = onOpenExtensions,
+                testTag = "settings_open_extensions_button"
             )
         }
     }

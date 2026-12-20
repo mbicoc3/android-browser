@@ -156,53 +156,16 @@ fun OrbitSettingSwitchRow(
             null
         }
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = OrbitSpacing.medium, vertical = OrbitSpacing.ten),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier.size(OrbitSizes.IconBoxMedium),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (checked) OrbitTheme.colors.onSurface else OrbitTheme.colors.onSurfaceVariant,
-                        modifier = Modifier.size(OrbitSizes.IconMenu)
-                    )
-                }
-                Spacer(modifier = Modifier.width(OrbitSpacing.sm))
-                Column {
-                    Text(
-                        text = title,
-                        style = OrbitTheme.typography.titleSmall,
-                        color = OrbitTheme.colors.onSurface
-                    )
-                    if (subtitle.isNotBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = OrbitTheme.typography.bodySmall,
-                            color = OrbitTheme.colors.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.width(OrbitSpacing.sm))
-            OrbitSwitch(
-                checked = checked,
-                enabled = enabled,
-                activeTint = activeTint,
-                onCheckedChange = onCheckedChange,
-                modifier = Modifier.testTag(testTag)
-            )
-        }
+        OrbitGroupedSwitchRow(
+            title = title,
+            icon = icon,
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            testTag = testTag,
+            subtitle = subtitle,
+            enabled = enabled,
+            activeTint = activeTint
+        )
     }
 }
 

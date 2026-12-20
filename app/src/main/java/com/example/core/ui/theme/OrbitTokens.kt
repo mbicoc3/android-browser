@@ -60,6 +60,7 @@ object OrbitSizes {
     val OmniboxHeight = 40.dp
     val StartSearchHeight = 52.dp
     val TopBarHeight = 52.dp
+    val SettingsIconBox = 34.dp
     val BentoTileMinHeight = 68.dp
     val BentoRowHeight = 70.dp
     val SpeedDialTileHeight = 94.dp

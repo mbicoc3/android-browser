@@ -76,6 +76,14 @@ internal object GeckoWebSessionDelegateBinder {
                 if (!isErrorPage) {
                     host.errorTargetUrl = null
                     host.errorDataUri = null
+                    if (UrlUtils.isStartPage(resolvedUrl)) {
+                        OrbitMediaPipController.clearTab(host.tabId)
+                    }
+                    if (HttpsFirstPolicy.isInsecureHttpPage(resolvedUrl) || UrlUtils.isStartPage(resolvedUrl)) {
+                        HttpsFirstPolicy.defaultTracker.clearFailedUpgradeOffer(host.tabId)
+                    } else if (UrlUtils.isSecureHttps(resolvedUrl)) {
+                        HttpsFirstPolicy.defaultTracker.clearUpgradeStateForTab(host.tabId)
+                    }
                 }
                 host.currentUrl = resolvedUrl
                 host.lastDispatchedUrl = resolvedUrl
@@ -106,6 +114,27 @@ internal object GeckoWebSessionDelegateBinder {
                 session: GeckoSession,
                 request: GeckoSession.NavigationDelegate.LoadRequest
             ): GeckoResult<AllowOrDeny> {
+                if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT &&
+                    host.preferencesProvider().httpsFirstMode
+                ) {
+                    val upgraded = HttpsFirstPolicy.resolveNavigationUpgrade(
+                        tabId = host.tabId,
+                        rawUrl = request.uri,
+                        httpsFirstEnabled = true,
+                        isRedirect = request.isRedirect
+                    )
+                    if (upgraded != null) {
+                        host.loadUrl(upgraded)
+                        return GeckoResult.fromValue(AllowOrDeny.DENY)
+                    }
+                    val offer = HttpsFirstPolicy.defaultTracker.failedUpgradeOffers.value[host.tabId]
+                    if (request.isRedirect &&
+                        offer != null &&
+                        offer.httpFallbackUrl.equals(request.uri.trim(), ignoreCase = true)
+                    ) {
+                        return GeckoResult.fromValue(AllowOrDeny.DENY)
+                    }
+                }
                 val decision = GeckoSessionDelegates.handleNavigationRequest(
                     context = host.appContext,
                     rawUrl = request.uri,
@@ -131,6 +160,10 @@ internal object GeckoWebSessionDelegateBinder {
 
             override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String>? {
                 val failedUri = uri?.takeIf { it.isNotBlank() } ?: host.pendingTargetUrl ?: host.currentUrl
+                val httpFallbackUrl = HttpsFirstPolicy.defaultTracker.consumeUpgradeFallback(host.tabId, failedUri)
+                if (!httpFallbackUrl.isNullOrBlank() && !failedUri.isNullOrBlank()) {
+                    HttpsFirstPolicy.defaultTracker.recordFailedUpgradeOffer(host.tabId, failedUri, httpFallbackUrl)
+                }
                 if (!failedUri.isNullOrBlank() && GeckoSessionDelegates.isLikelyBlockedNetworkError(error)) {
                     host.callbacks.onMainFrameNetworkError(
                         host.tabId,
@@ -224,6 +257,7 @@ internal object GeckoWebSessionDelegateBinder {
             }
 
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
+                OrbitMediaPipController.setFullscreenFallback(host.tabId, fullScreen)
                 host.chromeHandlersProvider()?.onFullscreenChanged?.invoke(fullScreen)
             }
 
@@ -254,9 +288,15 @@ internal object GeckoWebSessionDelegateBinder {
                 host.mainHandler.post { host.chromeHandlersProvider()?.onCloseTabRequested?.invoke() }
             }
 
-            override fun onCrash(session: GeckoSession) = host.onContentProcessLost()
+            override fun onCrash(session: GeckoSession) {
+                OrbitMediaPipController.clearTab(host.tabId)
+                host.onContentProcessLost()
+            }
 
-            override fun onKill(session: GeckoSession) = host.onContentProcessLost()
+            override fun onKill(session: GeckoSession) {
+                OrbitMediaPipController.clearTab(host.tabId)
+                host.onContentProcessLost()
+            }
         }
 
         geckoSession.contentBlockingDelegate = object : ContentBlocking.Delegate {
@@ -268,7 +308,10 @@ internal object GeckoWebSessionDelegateBinder {
         geckoSession.permissionDelegate = GeckoSessionRuntimeSupport.buildPermissionDelegate(
             appContext = host.appContext,
             isIncognito = host.isIncognito,
-            preferencesProvider = host.preferencesProvider
+            preferencesProvider = host.preferencesProvider,
+            tabId = host.tabId,
+            currentUrlProvider = { host.currentUrl.orEmpty() },
+            chromeHandlersProvider = host.chromeHandlersProvider
         )
 
         geckoSession.promptDelegate = GeckoSessionDelegates.buildPromptDelegate(
@@ -276,6 +319,8 @@ internal object GeckoWebSessionDelegateBinder {
             urlProvider = { host.currentUrl.orEmpty() },
             chromeHandlersProvider = host.chromeHandlersProvider
         )
+
+        geckoSession.mediaSessionDelegate = OrbitMediaPipController.createMediaSessionDelegate(host.tabId)
 
         GeckoSessionRuntimeSupport.attachScrollTracking(geckoSession, host.mainHandler) { scrollY ->
             host.onScrollUpdated(scrollY)

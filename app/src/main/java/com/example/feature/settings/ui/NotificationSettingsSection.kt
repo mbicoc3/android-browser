@@ -1,6 +1,7 @@
 package com.example.feature.settings.ui
 
 import android.Manifest
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -124,7 +125,9 @@ fun NotificationSettingsSection(
                             icon = Icons.Outlined.NotificationsActive,
                             contentPadding = PaddingValues(horizontal = 12.dp),
                             onClick = {
-                                runtimePermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    runtimePermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -158,7 +161,11 @@ fun NotificationSettingsSection(
             checked = preferences.notificationsEnabled,
             onCheckedChange = { checked ->
                 onNotificationsEnabledChange(checked)
-                if (checked && permissionSnapshot.runtimePermissionRequired && !permissionSnapshot.runtimePermissionGranted) {
+                if (checked &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    permissionSnapshot.runtimePermissionRequired &&
+                    !permissionSnapshot.runtimePermissionGranted
+                ) {
                     runtimePermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             },

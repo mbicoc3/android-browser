@@ -36,10 +36,12 @@ import com.example.core.ui.components.OrbitDialog
 import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitTextField
+import com.example.core.webengine.AndroidPermissionPromptRequest
 import com.example.core.webengine.EngineChromeUiHandlers
 import com.example.core.webengine.EngineFileChooserRequest
 import com.example.core.webengine.EngineJsDialogRequest
 import com.example.core.webengine.EngineWebPromptRequest
+import com.example.core.webengine.SitePermissionPromptRequest
 import org.mozilla.geckoview.GeckoSession
 
 @Stable
@@ -48,13 +50,19 @@ internal class BrowserWebChromeState(
     fullscreenProvider: () -> Boolean,
     activeJsDialogProvider: () -> EngineJsDialogRequest?,
     activeWebPromptProvider: () -> EngineWebPromptRequest?,
+    activeSitePermissionProvider: () -> SitePermissionPromptRequest?,
+    activeAndroidPermissionProvider: () -> AndroidPermissionPromptRequest?,
     val clearFullscreenFlag: () -> Unit,
     val dismissJsDialog: () -> Unit,
-    val dismissWebPrompt: () -> Unit
+    val dismissWebPrompt: () -> Unit,
+    val dismissSitePermissionPrompt: () -> Unit,
+    val dismissAndroidPermissionPrompt: () -> Unit
 ) {
     private val _fullscreenProvider = fullscreenProvider
     private val _activeJsDialogProvider = activeJsDialogProvider
     private val _activeWebPromptProvider = activeWebPromptProvider
+    private val _activeSitePermissionProvider = activeSitePermissionProvider
+    private val _activeAndroidPermissionProvider = activeAndroidPermissionProvider
 
     val isFullscreenVideo: Boolean
         get() = _fullscreenProvider()
@@ -64,6 +72,12 @@ internal class BrowserWebChromeState(
 
     val activeWebPrompt: EngineWebPromptRequest?
         get() = _activeWebPromptProvider()
+
+    val activeSitePermissionPrompt: SitePermissionPromptRequest?
+        get() = _activeSitePermissionProvider()
+
+    val activeAndroidPermissionPrompt: AndroidPermissionPromptRequest?
+        get() = _activeAndroidPermissionProvider()
 }
 
 @Composable
@@ -77,6 +91,8 @@ internal fun rememberBrowserWebChromeState(
     var isFullscreenVideo by remember { mutableStateOf(false) }
     var activeJsDialog by remember { mutableStateOf<EngineJsDialogRequest?>(null) }
     var activeWebPrompt by remember { mutableStateOf<EngineWebPromptRequest?>(null) }
+    var activeSitePermission by remember { mutableStateOf<SitePermissionPromptRequest?>(null) }
+    var activeAndroidPermission by remember { mutableStateOf<AndroidPermissionPromptRequest?>(null) }
     val fileChooserHandler = rememberEngineFileChooserLauncher()
     val latestPopupHandler = rememberUpdatedState(onOpenPopupUrl)
     val latestPopupSessionHandler = rememberUpdatedState(onOpenPopupSession)
@@ -94,6 +110,12 @@ internal fun rememberBrowserWebChromeState(
             },
             onWebPrompt = { prompt ->
                 activeWebPrompt = prompt
+            },
+            onSitePermissionPrompt = { req ->
+                activeSitePermission = req
+            },
+            onAndroidPermissionsPrompt = { req ->
+                activeAndroidPermission = req
             },
             onOpenPopupUrl = { url ->
                 latestPopupHandler.value?.invoke(url)
@@ -115,6 +137,8 @@ internal fun rememberBrowserWebChromeState(
             isFullscreenVideo = false
             activeJsDialog = null
             activeWebPrompt = null
+            activeSitePermission = null
+            activeAndroidPermission = null
         }
     }
 
@@ -124,9 +148,13 @@ internal fun rememberBrowserWebChromeState(
             fullscreenProvider = { isFullscreenVideo },
             activeJsDialogProvider = { activeJsDialog },
             activeWebPromptProvider = { activeWebPrompt },
+            activeSitePermissionProvider = { activeSitePermission },
+            activeAndroidPermissionProvider = { activeAndroidPermission },
             clearFullscreenFlag = { isFullscreenVideo = false },
             dismissJsDialog = { activeJsDialog = null },
-            dismissWebPrompt = { activeWebPrompt = null }
+            dismissWebPrompt = { activeWebPrompt = null },
+            dismissSitePermissionPrompt = { activeSitePermission = null },
+            dismissAndroidPermissionPrompt = { activeAndroidPermission = null }
         )
     }
 }

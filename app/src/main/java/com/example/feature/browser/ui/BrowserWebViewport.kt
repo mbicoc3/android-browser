@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
 import com.example.core.datastore.SiteUnblockMode
@@ -44,6 +45,7 @@ import com.example.core.ui.theme.OrbitSpacing
 import com.example.core.webengine.EngineChromeUiHandlers
 import com.example.core.webengine.EngineDownloadRequest
 import com.example.core.webengine.GeckoWebEngineSession
+import com.example.core.webengine.HttpsFirstPolicy
 import com.example.core.webengine.OrbitGeckoContainer
 import com.example.core.webengine.OrbitSessionPool
 import com.example.core.webengine.OrbitViewportMetrics
@@ -346,28 +348,65 @@ internal fun BrowserWebStage(
                         }
                 )
 
-                if (blockedSiteHint != null) {
-                    BlockedSiteRecoveryBanner(
+                val failedUpgradeOffers by HttpsFirstPolicy.defaultTracker.failedUpgradeOffers.collectAsStateWithLifecycle()
+                val dismissedHttpHosts by HttpsFirstPolicy.defaultTracker.dismissedWarningHostsFlow.collectAsStateWithLifecycle()
+                val fallbackOffer = failedUpgradeOffers[activeTab.id]
+                val activeHost = HttpsFirstPolicy.extractNormalizedHost(activeTab.url)
+                val showInsecureWarning = blockedSiteHint == null &&
+                    fallbackOffer == null &&
+                    HttpsFirstPolicy.isInsecureHttpPage(activeTab.url) &&
+                    (activeHost == null || activeHost !in dismissedHttpHosts)
+                val bannerModifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(
+                        start = OrbitSpacing.md,
+                        end = OrbitSpacing.md,
+                        bottom = (if (isImeVisible) imeBottomDp else navBottomDp) + 12.dp
+                    )
+                    .graphicsLayer {
+                        translationY = if (isImeVisible) {
+                            0f
+                        } else {
+                            val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
+                            val barExtraPx = (scrollCoordinator.bottomChromeHeightPx - navBottomPx).coerceAtLeast(0f)
+                            -barExtraPx * shownRatio
+                        }
+                    }
+
+                when {
+                    blockedSiteHint != null -> BlockedSiteRecoveryBanner(
                         hint = blockedSiteHint,
                         isFullUnblockActive = preferences.siteUnblockMode == SiteUnblockMode.DOH_AND_DPI,
                         onRetryWithUnblock = onEnableUnblockAndRetry,
                         onDismiss = onDismissBlockedSiteHint,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(
-                                start = OrbitSpacing.md,
-                                end = OrbitSpacing.md,
-                                bottom = (if (isImeVisible) imeBottomDp else navBottomDp) + 12.dp
-                            )
-                            .graphicsLayer {
-                                translationY = if (isImeVisible) {
-                                    0f
-                                } else {
-                                    val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
-                                    val barExtraPx = (scrollCoordinator.bottomChromeHeightPx - navBottomPx).coerceAtLeast(0f)
-                                    -barExtraPx * shownRatio
-                                }
-                            }
+                        modifier = bannerModifier
+                    )
+                    fallbackOffer != null -> BrowserInsecureHttpBanner(
+                        url = fallbackOffer.httpFallbackUrl,
+                        isUpgradeFallbackOffer = true,
+                        onPrimaryAction = {
+                            HttpsFirstPolicy.defaultTracker.allowHttpHost(fallbackOffer.httpFallbackUrl)
+                            HttpsFirstPolicy.defaultTracker.clearFailedUpgradeOffer(activeTab.id)
+                            viewModel.loadUrlInActiveTab(fallbackOffer.httpFallbackUrl)
+                        },
+                        onDismiss = {
+                            HttpsFirstPolicy.defaultTracker.clearFailedUpgradeOffer(activeTab.id)
+                        },
+                        modifier = bannerModifier
+                    )
+                    showInsecureWarning -> BrowserInsecureHttpBanner(
+                        url = activeTab.url,
+                        isUpgradeFallbackOffer = false,
+                        onPrimaryAction = {
+                            HttpsFirstPolicy.defaultTracker.disallowHttpHost(activeTab.url)
+                            val httpsUrl = HttpsFirstPolicy.upgradeHttpToHttps(activeTab.url)
+                            HttpsFirstPolicy.defaultTracker.recordUpgradeAttempt(activeTab.id, httpsUrl, activeTab.url)
+                            viewModel.loadUrlInActiveTab(httpsUrl)
+                        },
+                        onDismiss = {
+                            HttpsFirstPolicy.defaultTracker.dismissWarningForHost(activeTab.url)
+                        },
+                        modifier = bannerModifier
                     )
                 }
             }
