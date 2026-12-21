@@ -91,7 +91,14 @@ data class EngineChoiceOption(
 
 enum class EngineDateTimeMode { DATE, TIME, DATETIME_LOCAL, MONTH, WEEK }
 
-enum class EngineConfirmActionKind { REPOST, BEFORE_UNLOAD, POPUP }
+enum class EngineConfirmActionKind {
+    REPOST,
+    BEFORE_UNLOAD,
+    POPUP,
+    FOLDER_UPLOAD,
+    SLOW_SCRIPT,
+    REDIRECT
+}
 
 sealed interface EngineWebPromptRequest {
     val tabId: String

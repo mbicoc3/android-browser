@@ -2,6 +2,8 @@ package com.example.feature.browser.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
@@ -25,8 +27,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -38,10 +42,15 @@ import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
 import com.example.core.ui.components.OrbitModalBottomSheet
 import com.example.core.ui.theme.OrbitIncognitoPurple
+import com.example.core.webengine.BlockDecision
+import com.example.core.webengine.ContentBlockerEngine
+import com.example.core.webengine.EngineChromeUiHandlers
 import com.example.core.webengine.EngineDownloadRequest
 import com.example.core.webengine.GeckoWebEngineSession
 import com.example.core.webengine.OrbitGeckoView
 import com.example.core.webengine.OrbitSessionPool
+import com.example.core.webengine.WebResourceCategory
+import org.mozilla.geckoview.GeckoSession
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.MINI_BROWSER_SESSION_ID
 import com.example.feature.browser.model.MiniBrowserUiState
@@ -91,14 +100,78 @@ internal fun MiniBrowserSheet(
     onGeckoViewChanged: (OrbitGeckoView?) -> Unit = {}
 ) {
     val surfaceColorArgb = MaterialTheme.colorScheme.surface.toArgb()
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var activePopupWrapper by remember { mutableStateOf<GeckoWebEngineSession?>(null) }
+    var popupChromeHandlersRef by remember { mutableStateOf<EngineChromeUiHandlers?>(null) }
+    val closeActivePopup: () -> Unit = remember(sessionPool) {
+        {
+            val closing = activePopupWrapper
+            activePopupWrapper = null
+            closing?.destroySession()
+            sessionPool.getMiniSessionIfPresent()?.resumeSession()
+        }
+    }
+    val postCloseActivePopup: () -> Unit = remember(mainHandler, closeActivePopup) {
+        {
+            mainHandler.post { closeActivePopup() }
+        }
+    }
     val webChromeState = rememberBrowserWebChromeState(
         activeTabId = MINI_BROWSER_SESSION_ID,
         onOpenPopupUrl = { popupUrl ->
             viewModel.loadUrlInMiniBrowser(popupUrl)
         },
-        onCloseTabRequested = viewModel::closeMiniBrowser,
+        onOpenPopupSession = { popupUri ->
+            activePopupWrapper?.destroySession()
+            val opener = sessionPool.getMiniSessionIfPresent() as? GeckoWebEngineSession
+            opener?.keepAliveWithoutFocus()
+            val initialUrl = popupUri.trim().takeIf { it.isNotBlank() && !UrlUtils.isStartPage(it) }
+            val noopBlocker = object : ContentBlockerEngine {
+                override fun evaluateRequest(
+                    requestUrl: String,
+                    documentHost: String?,
+                    category: WebResourceCategory
+                ): BlockDecision = BlockDecision(shouldBlock = false)
+
+                override fun cosmeticCssForHost(host: String?): String? = null
+            }
+            val popupWrapper = GeckoWebEngineSession(
+                context = context,
+                tabId = "${MINI_BROWSER_SESSION_ID}_popup",
+                isIncognito = miniState.isIncognito,
+                sandboxProfileName = null,
+                initialDesktopMode = false,
+                preferencesProvider = { preferences },
+                contentBlocker = noopBlocker,
+                callbacks = viewModel.miniSessionCallbacks,
+                contextMenuProvider = { onContextMenuRequested },
+                chromeHandlersProvider = { popupChromeHandlersRef },
+                downloadInterceptProvider = { onDownloadRequestDetailed },
+                deferOpen = true,
+                initialDispatchedUrl = initialUrl
+            )
+            popupWrapper.geckoSession.contentDelegate?.let { existingContent ->
+                popupWrapper.geckoSession.contentDelegate = object : GeckoSession.ContentDelegate by existingContent {
+                    override fun onCloseRequest(session: GeckoSession) {
+                        popupWrapper.syncExternalOpenStateIfNeeded()
+                        postCloseActivePopup()
+                    }
+                    override fun onCrash(session: GeckoSession) { postCloseActivePopup() }
+                    override fun onKill(session: GeckoSession) { postCloseActivePopup() }
+                }
+            }
+            activePopupWrapper = popupWrapper
+            popupWrapper.geckoSession
+        },
+        onCloseTabRequested = {
+            if (activePopupWrapper != null) closeActivePopup() else viewModel.closeMiniBrowser()
+        },
+        onCloseSpecificTabRequested = { tabId ->
+            if (tabId == "${MINI_BROWSER_SESSION_ID}_popup") closeActivePopup() else viewModel.closeMiniBrowser()
+        },
         onInstallExtensionFromUrl = onInstallExtensionFromUrl
     )
+    popupChromeHandlersRef = webChromeState.handlers
     val latestContextMenu = rememberUpdatedState(onContextMenuRequested)
     val latestDownloadDetailed = rememberUpdatedState(onDownloadRequestDetailed)
     val stableContextMenu = remember { { target: WebContextMenuTarget -> latestContextMenu.value(target) } }
@@ -106,6 +179,8 @@ internal fun MiniBrowserSheet(
 
     DisposableEffect(miniState.isSheetVisible) {
         onDispose {
+            activePopupWrapper?.destroySession()
+            activePopupWrapper = null
             sessionPool.getMiniSessionIfPresent()?.pauseSession()
         }
     }
@@ -125,12 +200,23 @@ internal fun MiniBrowserSheet(
         onLoadTabInMini = viewModel::loadTabIntoMiniBrowser,
         onPullActiveTabToMini = viewModel::pullActiveMainTabToMiniBrowser,
         onLoadUrlInMini = viewModel::loadUrlInMiniBrowser,
-        onBack = viewModel::goBackMiniBrowser,
+        onBack = {
+            val popup = activePopupWrapper
+            if (popup != null) {
+                if (popup.canGoBack) popup.goBack() else closeActivePopup()
+            } else {
+                viewModel.goBackMiniBrowser()
+            }
+        },
         onForward = viewModel::goForwardMiniBrowser,
         onSwapWithMain = viewModel::swapMainAndMiniBrowser,
         onPromoteToTab = viewModel::promoteMiniBrowserToMainTab,
         onMinimize = viewModel::minimizeMiniBrowser,
-        onClose = viewModel::closeMiniBrowser
+        onClose = {
+            activePopupWrapper?.destroySession()
+            activePopupWrapper = null
+            viewModel.closeMiniBrowser()
+        }
     ) {
         AndroidView(
             modifier = Modifier
@@ -183,30 +269,39 @@ internal fun MiniBrowserSheet(
                     sessionPool.markExternalSystemAutofillApplied(MINI_BROWSER_SESSION_ID)
                 }
 
-                val geckoWrapper = session as? GeckoWebEngineSession
-                if (geckoWrapper != null) {
-                    if (geckoView.session !== geckoWrapper.geckoSession) {
+                val miniWrapper = session as? GeckoWebEngineSession
+                val displayWrapper = activePopupWrapper ?: miniWrapper
+                if (activePopupWrapper != null) {
+                    miniWrapper?.keepAliveWithoutFocus()
+                    activePopupWrapper?.resumeSession()
+                }
+                if (displayWrapper != null) {
+                    displayWrapper.syncExternalOpenStateIfNeeded()
+                    if (geckoView.session !== displayWrapper.geckoSession) {
                         if (geckoView.session != null) {
                             runCatching { geckoView.releaseSession() }
                         }
-                        geckoView.setSession(geckoWrapper.geckoSession)
+                        geckoView.setSession(displayWrapper.geckoSession)
                     }
-                    geckoWrapper.attachGeckoView(geckoView)
+                    displayWrapper.attachGeckoView(geckoView)
                 }
 
-                if (pendingUrl != null && !UrlUtils.isStartPage(pendingUrl)) {
-                    session.loadUrl(pendingUrl)
-                } else if (session.currentUrl.isNullOrBlank() &&
-                    miniState.hasActiveSession &&
-                    !UrlUtils.isStartPage(miniState.url) &&
-                    session.lastDispatchedUrl != miniState.url
-                ) {
-                    session.loadUrl(miniState.url)
+                if (activePopupWrapper == null) {
+                    if (pendingUrl != null && !UrlUtils.isStartPage(pendingUrl)) {
+                        session.loadUrl(pendingUrl)
+                    } else if (session.currentUrl.isNullOrBlank() &&
+                        miniState.hasActiveSession &&
+                        !UrlUtils.isStartPage(miniState.url) &&
+                        session.lastDispatchedUrl != miniState.url
+                    ) {
+                        session.loadUrl(miniState.url)
+                    }
                 }
             },
             onRelease = { geckoView ->
                 onGeckoViewChanged(null)
                 geckoView.onSystemAutofillApplied = null
+                activePopupWrapper?.detachGeckoView(geckoView)
                 (sessionPool.getMiniSessionIfPresent() as? GeckoWebEngineSession)?.detachGeckoView(geckoView)
                 runCatching { geckoView.releaseSession() }
                 sessionPool.getMiniSessionIfPresent()?.pauseSession()
@@ -222,6 +317,13 @@ internal fun MiniBrowserSheet(
     BrowserWebPromptHost(
         request = webChromeState.activeWebPrompt,
         onDismissed = webChromeState.dismissWebPrompt
+    )
+
+    BrowserSitePermissionHost(
+        siteRequest = webChromeState.activeSitePermissionPrompt,
+        androidRequest = webChromeState.activeAndroidPermissionPrompt,
+        onDismissSiteRequest = webChromeState.dismissSitePermissionPrompt,
+        onDismissAndroidRequest = webChromeState.dismissAndroidPermissionPrompt
     )
 }
 

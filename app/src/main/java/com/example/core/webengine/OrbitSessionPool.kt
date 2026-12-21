@@ -49,6 +49,7 @@ class OrbitSessionPool(
     private val lruAccessOrder = LinkedHashMap<String, Long>(16, 0.75f, true)
     private val incognitoByTabId = ConcurrentHashMap<String, Boolean>()
     private val sandboxProfileByTabId = ConcurrentHashMap<String, String>()
+    private val openerTabIdByPopupId = ConcurrentHashMap<String, String>()
     private val lastSettingsSignature = ConcurrentHashMap<String, String>()
     private val runtimePreferences = ConcurrentHashMap<String, AtomicReference<BrowserPreferences>>()
     private val contextMenuCallbacks = ConcurrentHashMap<String, AtomicReference<((WebContextMenuTarget) -> Unit)?>>()
@@ -164,20 +165,35 @@ class OrbitSessionPool(
         tab: BrowserTabModel,
         preferences: BrowserPreferences,
         callbacks: EngineSessionCallbacks,
-        initialDispatchedUrl: String? = null
+        initialDispatchedUrl: String? = null,
+        openerTabId: String? = null
     ): org.mozilla.geckoview.GeckoSession {
         val targetProfile = if (tab.isIncognito) null else tab.sandboxProfileName
         val normalizedProfile = targetProfile.orEmpty()
         val signature = buildSettingsSignature(tab, preferences, normalizedProfile)
         incognitoByTabId[tab.id] = tab.isIncognito
         sandboxProfileByTabId[tab.id] = normalizedProfile
+        val validOpenerId = openerTabId?.takeIf { it.isNotBlank() && it != tab.id }
+        if (validOpenerId != null) {
+            openerTabIdByPopupId[tab.id] = validOpenerId
+        }
         val prefRef = runtimePreferences.computeIfAbsent(tab.id) { AtomicReference(preferences) }
         prefRef.set(preferences)
-        val contextRef = contextMenuCallbacks.computeIfAbsent(tab.id) { AtomicReference(null) }
-        val downloadRef = downloadCallbacks.computeIfAbsent(tab.id) { AtomicReference(null) }
-        val detailedDownloadRef = detailedDownloadCallbacks.computeIfAbsent(tab.id) { AtomicReference(null) }
-        val chromeRef = chromeHandlers.computeIfAbsent(tab.id) { AtomicReference(null) }
-        val scrollRef = scrollCallbacks.computeIfAbsent(tab.id) { AtomicReference(null) }
+        val contextRef = contextMenuCallbacks.computeIfAbsent(tab.id) {
+            AtomicReference(validOpenerId?.let { contextMenuCallbacks[it]?.get() })
+        }
+        val downloadRef = downloadCallbacks.computeIfAbsent(tab.id) {
+            AtomicReference(validOpenerId?.let { downloadCallbacks[it]?.get() })
+        }
+        val detailedDownloadRef = detailedDownloadCallbacks.computeIfAbsent(tab.id) {
+            AtomicReference(validOpenerId?.let { detailedDownloadCallbacks[it]?.get() })
+        }
+        val chromeRef = chromeHandlers.computeIfAbsent(tab.id) {
+            AtomicReference(validOpenerId?.let { chromeHandlers[it]?.get() })
+        }
+        val scrollRef = scrollCallbacks.computeIfAbsent(tab.id) {
+            AtomicReference(validOpenerId?.let { scrollCallbacks[it]?.get() })
+        }
 
         synchronized(lruLock) {
             lruAccessOrder[tab.id] = System.currentTimeMillis()
@@ -239,13 +255,28 @@ class OrbitSessionPool(
                 lruAccessOrder[newActiveTabId] = System.currentTimeMillis()
             }
         }
+        val keepAliveOpenerIds = if (isActiveTabStartPage) emptySet() else collectActiveOpenerIds(newActiveTabId)
         sessions.forEach { (tabId, session) ->
-            if (!isActiveTabStartPage && tabId == newActiveTabId) {
-                session.resumeSession()
-            } else {
-                session.pauseSession()
+            when {
+                !isActiveTabStartPage && tabId == newActiveTabId -> session.resumeSession()
+                tabId in keepAliveOpenerIds -> (session as? GeckoWebEngineSession)?.keepAliveWithoutFocus()
+                else -> session.pauseSession()
             }
         }
+    }
+
+    fun getOpenerTabId(popupTabId: String): String? = openerTabIdByPopupId[popupTabId]
+
+    private fun collectActiveOpenerIds(activeTabId: String?): Set<String> {
+        if (activeTabId.isNullOrBlank()) return emptySet()
+        val result = linkedSetOf<String>()
+        var current: String? = openerTabIdByPopupId[activeTabId]
+        var depth = 0
+        while (!current.isNullOrBlank() && depth < 4 && current != activeTabId && result.add(current)) {
+            current = openerTabIdByPopupId[current]
+            depth++
+        }
+        return result
     }
 
     fun onAppBackgrounded() {
@@ -262,11 +293,12 @@ class OrbitSessionPool(
             sessions.values.forEach { it.pauseSession() }
             return
         }
+        val keepAliveOpenerIds = collectActiveOpenerIds(activeTabId)
         sessions.forEach { (tabId, session) ->
-            if (tabId == activeTabId) {
-                session.resumeSession()
-            } else {
-                session.pauseSession()
+            when {
+                tabId == activeTabId -> session.resumeSession()
+                tabId in keepAliveOpenerIds -> (session as? GeckoWebEngineSession)?.keepAliveWithoutFocus()
+                else -> session.pauseSession()
             }
         }
     }
@@ -301,12 +333,14 @@ class OrbitSessionPool(
             lruAccessOrder.keys.filter { sessions.containsKey(it) } +
                 sessions.keys.filter { !lruAccessOrder.containsKey(it) }
         }
+        val protectedOpenerIds = collectActiveOpenerIds(activeTabId)
         val targets = WebTabHibernationStore.selectPoolEvictionCandidates(
             liveOrderOldestFirst = orderedIds,
             tabsById = tabsById,
             activeTabId = activeTabId,
             preferences = preferences,
-            nowMs = nowMs
+            nowMs = nowMs,
+            protectedTabIds = protectedOpenerIds
         )
         if (targets.isEmpty()) return emptySet()
         val hibernated = linkedSetOf<String>()
@@ -321,8 +355,9 @@ class OrbitSessionPool(
     fun onTrimMemory(level: Int, activeTabId: String?): Set<String> {
         val hibernated = linkedSetOf<String>()
         if (WebTabHibernationStore.shouldHibernateBackgroundOnTrim(level)) {
+            val protectedOpenerIds = collectActiveOpenerIds(activeTabId)
             sessions.keys.toList()
-                .filter { it != activeTabId }
+                .filter { it != activeTabId && it !in protectedOpenerIds }
                 .forEach { bgTabId ->
                     if (hibernateTab(bgTabId, capturePreview = false)) {
                         hibernated.add(bgTabId)
@@ -426,6 +461,8 @@ class OrbitSessionPool(
         previewStore.remove(tabId)
         incognitoByTabId.remove(tabId)
         sandboxProfileByTabId.remove(tabId)
+        openerTabIdByPopupId.remove(tabId)
+        openerTabIdByPopupId.entries.removeIf { it.value == tabId }
         lastSettingsSignature.remove(tabId)
         runtimePreferences.remove(tabId)
         contextMenuCallbacks.remove(tabId)?.set(null)
@@ -510,6 +547,7 @@ class OrbitSessionPool(
         previewStore.clear()
         incognitoByTabId.clear()
         sandboxProfileByTabId.clear()
+        openerTabIdByPopupId.clear()
         lastSettingsSignature.clear()
         runtimePreferences.clear()
         contextMenuCallbacks.values.forEach { it.set(null) }

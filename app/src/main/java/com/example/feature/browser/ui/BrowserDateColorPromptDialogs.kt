@@ -20,6 +20,9 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
@@ -55,11 +58,29 @@ internal fun DateTimePromptDialog(
 ) {
     val usesDatePicker = request.mode == EngineDateTimeMode.DATE || request.mode == EngineDateTimeMode.DATETIME_LOCAL
     val usesTimePicker = request.mode == EngineDateTimeMode.TIME || request.mode == EngineDateTimeMode.DATETIME_LOCAL
-    val initialDateMillis = remember(request) { parseInitialDateMillis(request.defaultValue) }
+    val minDateMillis = remember(request.minValue) { parseOptionalDateMillis(request.minValue) }
+    val maxDateMillis = remember(request.maxValue) { parseOptionalDateMillis(request.maxValue) }
+    val initialDateMillis = remember(request, minDateMillis, maxDateMillis) {
+        clampDateMillis(parseInitialDateMillis(request.defaultValue), minDateMillis, maxDateMillis)
+    }
+    val selectableDates = remember(minDateMillis, maxDateMillis) {
+        buildSelectableDates(minDateMillis, maxDateMillis)
+    }
     val (initialHour, initialMinute) = remember(request) { parseInitialTime(request.defaultValue) }
-    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialDateMillis)
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = initialDateMillis,
+        selectableDates = selectableDates
+    )
     val timePickerState = rememberTimePickerState(initialHour = initialHour, initialMinute = initialMinute, is24Hour = true)
     var rawMonthOrWeek by remember(request) { mutableStateOf(request.defaultValue) }
+    val normalizedMonthOrWeek = remember(rawMonthOrWeek, request.mode) {
+        when (request.mode) {
+            EngineDateTimeMode.MONTH -> normalizeMonthInput(rawMonthOrWeek)
+            EngineDateTimeMode.WEEK -> normalizeWeekInput(rawMonthOrWeek)
+            else -> null
+        }
+    }
+    val isMonthOrWeekValid = usesDatePicker || usesTimePicker || rawMonthOrWeek.isBlank() || normalizedMonthOrWeek != null
 
     val titleRes = when (request.mode) {
         EngineDateTimeMode.DATE -> R.string.web_prompt_date_title
@@ -73,8 +94,11 @@ internal fun DateTimePromptDialog(
         onDismissRequest = onCancel,
         title = request.title.ifBlank { stringResource(titleRes) },
         icon = if (request.mode == EngineDateTimeMode.TIME) Icons.Outlined.Schedule else Icons.Outlined.CalendarMonth,
-        maxBodyHeight = 520.dp,
+        maxBodyHeight = 540.dp,
         actions = {
+            TextButton(onClick = { onConfirm("") }) {
+                Text(text = stringResource(R.string.action_clear))
+            }
             OrbitSecondaryButton(
                 text = stringResource(R.string.action_cancel),
                 onClick = onCancel,
@@ -82,6 +106,7 @@ internal fun DateTimePromptDialog(
             )
             OrbitPrimaryButton(
                 text = stringResource(R.string.web_prompt_done),
+                enabled = isMonthOrWeekValid,
                 onClick = {
                     val formatted = when (request.mode) {
                         EngineDateTimeMode.DATE -> formatEpochMillisAsDate(datePickerState.selectedDateMillis)
@@ -91,7 +116,8 @@ internal fun DateTimePromptDialog(
                             val t = String.format(Locale.US, "%02d:%02d", timePickerState.hour, timePickerState.minute)
                             "${d}T$t"
                         }
-                        EngineDateTimeMode.MONTH, EngineDateTimeMode.WEEK -> rawMonthOrWeek.trim()
+                        EngineDateTimeMode.MONTH, EngineDateTimeMode.WEEK ->
+                            if (rawMonthOrWeek.isBlank()) "" else normalizedMonthOrWeek.orEmpty()
                     }
                     onConfirm(formatted)
                 },
@@ -113,6 +139,16 @@ internal fun DateTimePromptDialog(
                 onValueChange = { rawMonthOrWeek = it },
                 placeholder = if (request.mode == EngineDateTimeMode.MONTH) "2026-12" else "2026-W50"
             )
+            if (!isMonthOrWeekValid) {
+                Text(
+                    text = stringResource(
+                        if (request.mode == EngineDateTimeMode.MONTH) R.string.web_prompt_month_hint
+                        else R.string.web_prompt_week_hint
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         }
     }
 }
@@ -124,10 +160,11 @@ internal fun ColorPromptDialog(
     onConfirm: (String) -> Unit,
     onCancel: () -> Unit
 ) {
-    var hexInput by remember(request) { mutableStateOf(normalizeHexColor(request.defaultValue)) }
+    var hexInput by remember(request) { mutableStateOf(normalizeHexColorOrNull(request.defaultValue) ?: "#2563EB") }
+    val resolvedHex = remember(hexInput) { normalizeHexColorOrNull(hexInput) }
     val paletteColors = remember(request) {
         (request.predefinedValues + DEFAULT_COLOR_SWATCHES)
-            .map(::normalizeHexColor)
+            .mapNotNull(::normalizeHexColorOrNull)
             .distinct()
             .take(12)
     }
@@ -144,7 +181,8 @@ internal fun ColorPromptDialog(
             )
             OrbitPrimaryButton(
                 text = stringResource(R.string.web_prompt_done),
-                onClick = { onConfirm(normalizeHexColor(hexInput)) },
+                enabled = resolvedHex != null,
+                onClick = { resolvedHex?.let(onConfirm) },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -156,7 +194,7 @@ internal fun ColorPromptDialog(
         ) {
             paletteColors.forEach { hex ->
                 val color = parseColorOrNull(hex) ?: MaterialTheme.colorScheme.primary
-                val selected = hex.equals(normalizeHexColor(hexInput), ignoreCase = true)
+                val selected = resolvedHex != null && hex.equals(resolvedHex, ignoreCase = true)
                 Box(
                     modifier = Modifier
                         .size(48.dp)
@@ -186,6 +224,13 @@ internal fun ColorPromptDialog(
             onValueChange = { hexInput = it.take(7) },
             placeholder = stringResource(R.string.web_prompt_color_hex_label)
         )
+        if (resolvedHex == null) {
+            Text(
+                text = stringResource(R.string.web_prompt_color_invalid),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
     }
 }
 
@@ -195,11 +240,55 @@ private val DEFAULT_COLOR_SWATCHES = listOf(
     "#111827", "#6B7280", "#E5E7EB", "#FFFFFF"
 )
 
-private fun parseInitialDateMillis(value: String): Long {
-    val datePart = value.substringBefore('T').trim()
-    val parsed = runCatching { LocalDate.parse(datePart) }.getOrNull() ?: LocalDate.now()
-    return parsed.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+internal fun parseOptionalDateMillis(value: String?): Long? {
+    val datePart = value?.substringBefore('T')?.trim().orEmpty()
+    if (datePart.isEmpty()) return null
+    return runCatching { LocalDate.parse(datePart).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
 }
+
+internal fun clampDateMillis(target: Long, minMillis: Long?, maxMillis: Long?): Long {
+    var clamped = target
+    if (minMillis != null && clamped < minMillis) clamped = minMillis
+    if (maxMillis != null && clamped > maxMillis) clamped = maxMillis
+    return clamped
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun buildSelectableDates(minMillis: Long?, maxMillis: Long?): SelectableDates =
+    object : SelectableDates {
+        override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+            if (minMillis != null && utcTimeMillis < minMillis) return false
+            if (maxMillis != null && utcTimeMillis > maxMillis) return false
+            return true
+        }
+
+        override fun isSelectableYear(year: Int): Boolean {
+            val minYear = minMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).year }
+            val maxYear = maxMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).year }
+            if (minYear != null && year < minYear) return false
+            if (maxYear != null && year > maxYear) return false
+            return true
+        }
+    }
+
+internal fun normalizeMonthInput(raw: String): String? {
+    val match = Regex("^(\\d{4})-(\\d{1,2})$").matchEntire(raw.trim()) ?: return null
+    val year = match.groupValues[1].toIntOrNull() ?: return null
+    val month = match.groupValues[2].toIntOrNull() ?: return null
+    if (year !in 1..9999 || month !in 1..12) return null
+    return String.format(Locale.US, "%04d-%02d", year, month)
+}
+
+internal fun normalizeWeekInput(raw: String): String? {
+    val match = Regex("^(\\d{4})-[Ww](\\d{1,2})$").matchEntire(raw.trim()) ?: return null
+    val year = match.groupValues[1].toIntOrNull() ?: return null
+    val week = match.groupValues[2].toIntOrNull() ?: return null
+    if (year !in 1..9999 || week !in 1..53) return null
+    return String.format(Locale.US, "%04d-W%02d", year, week)
+}
+
+private fun parseInitialDateMillis(value: String): Long =
+    parseOptionalDateMillis(value) ?: LocalDate.now().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
 private fun formatEpochMillisAsDate(millis: Long?): String {
     val date = if (millis != null) {
@@ -218,9 +307,16 @@ private fun parseInitialTime(value: String): Pair<Int, Int> {
     return h to m
 }
 
-private fun normalizeHexColor(raw: String): String {
-    val cleaned = raw.trim().let { if (it.startsWith("#")) it else "#$it" }
-    return if (Regex("^#[0-9a-fA-F]{6}$").matches(cleaned)) cleaned.uppercase(Locale.US) else "#2563EB"
+internal fun normalizeHexColorOrNull(raw: String): String? {
+    val trimmed = raw.trim().removePrefix("#")
+    val expanded = when {
+        Regex("^[0-9a-fA-F]{6}$").matches(trimmed) -> trimmed
+        Regex("^[0-9a-fA-F]{3}$").matches(trimmed) -> buildString(6) {
+            trimmed.forEach { ch -> append(ch).append(ch) }
+        }
+        else -> return null
+    }
+    return "#${expanded.uppercase(Locale.US)}"
 }
 
 private fun parseColorOrNull(hex: String): Color? = runCatching { Color(AndroidColor.parseColor(hex)) }.getOrNull()

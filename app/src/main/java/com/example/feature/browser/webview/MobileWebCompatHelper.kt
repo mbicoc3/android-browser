@@ -102,7 +102,8 @@ internal object MobileWebCompatHelper {
 
         val scheme = extractSchemeLower(trimmed)
         if (scheme == "http" || scheme == "https" || scheme == "about" ||
-            scheme == "data" || scheme == "blob" || scheme == "file"
+            scheme == "data" || scheme == "blob" || scheme == "file" ||
+            scheme == "javascript"
         ) {
             if (keepInBrowser && (scheme == "http" || scheme == "https")) {
                 val targetHost = com.example.core.common.UrlUtils.extractHost(trimmed)
@@ -192,7 +193,9 @@ internal object MobileWebCompatHelper {
                   }
                 }
                 if(${unlockScrollForHost}){
-                  var hasModal=!!document.querySelector('dialog[open],[role="dialog"],[aria-modal="true"],[data-radix-portal],[data-headlessui-portal]');
+                  var p=(location.pathname||'').toLowerCase();
+                  var isAuthOrConsent=/\/(dialog|oauth|login|signin|signup|consent|checkpoint|two_step_verification|privacy\/consent|cookie)/.test(p);
+                  var hasModal=isAuthOrConsent||!!document.querySelector('dialog[open],[role="dialog"],[aria-modal="true"],[data-radix-portal],[data-headlessui-portal]');
                   if(!hasModal){
                     try{hasModal=!!document.querySelector('[popover]:popover-open');}catch(_p){}
                   }

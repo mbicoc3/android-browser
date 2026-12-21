@@ -96,7 +96,6 @@ object BuiltInFilterRules {
         "||adservice.google.com^",
         "||pagead2.googlesyndication.com^",
         "||googlesyndication.com^",
-        "||connect.facebook.net^",
         "||pixel.facebook.com^",
         "||analytics.tiktok.com^",
         "||ads-twitter.com^",

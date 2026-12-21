@@ -111,11 +111,12 @@ class WebTabHibernationStore(
             tabsById: Map<String, BrowserTabModel>,
             activeTabId: String?,
             preferences: BrowserPreferences,
-            nowMs: Long = System.currentTimeMillis()
+            nowMs: Long = System.currentTimeMillis(),
+            protectedTabIds: Set<String> = emptySet()
         ): List<String> {
             val candidates = linkedSetOf<String>()
             val eligiblePool = liveOrderOldestFirst.filter { tabId ->
-                if (tabId == activeTabId) return@filter false
+                if (tabId == activeTabId || tabId in protectedTabIds) return@filter false
                 val tab = tabsById[tabId]
                 tab == null || (!tab.isLoading && !UrlUtils.isStartPage(tab.url))
             }

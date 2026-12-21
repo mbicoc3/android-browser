@@ -514,6 +514,19 @@
     <string name="web_prompt_popup_title">Allow Pop-up Window?</string>
     <string name="web_prompt_popup_message">This site wants to open a pop-up window:</string>
     <string name="web_prompt_popup_allow">Allow</string>
+    <string name="web_prompt_folder_title">Upload Folder?</string>
+    <string name="web_prompt_folder_message">This website will be able to read all files inside:</string>
+    <string name="web_prompt_folder_confirm">Upload</string>
+    <string name="web_prompt_slow_script_title">Page Script Is Unresponsive</string>
+    <string name="web_prompt_slow_script_message">A script on this page is taking too long. You can stop it or keep waiting.</string>
+    <string name="web_prompt_slow_script_stop">Stop Script</string>
+    <string name="web_prompt_slow_script_wait">Wait</string>
+    <string name="web_prompt_redirect_title">Allow Redirect?</string>
+    <string name="web_prompt_redirect_message">This site wants to redirect you to:</string>
+    <string name="web_prompt_redirect_allow">Allow</string>
+    <string name="web_prompt_month_hint">Format: YYYY-MM (e.g. 2026-08)</string>
+    <string name="web_prompt_week_hint">Format: YYYY-Www (e.g. 2026-W32)</string>
+    <string name="web_prompt_color_invalid">Enter a valid hex color (#RGB or #RRGGBB)</string>
     <string name="web_prompt_done">Done</string>
 
     <!-- HTTPS-First Mode & HTTP Warnings -->

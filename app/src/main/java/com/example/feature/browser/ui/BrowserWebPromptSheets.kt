@@ -16,10 +16,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -339,42 +341,66 @@ private fun ConfirmActionPromptDialog(
     onCancel: () -> Unit
 ) {
     val hostLabel = UrlUtils.extractHost(request.url).ifBlank { request.url }
-    val (titleRes, msgRes, actionRes, icon) = when (request.kind) {
+    val meta = when (request.kind) {
         EngineConfirmActionKind.REPOST -> ConfirmUiMeta(
             R.string.web_prompt_repost_title,
             R.string.web_prompt_repost_message,
             R.string.web_prompt_repost_confirm,
+            R.string.action_cancel,
             Icons.Outlined.Refresh
         )
         EngineConfirmActionKind.BEFORE_UNLOAD -> ConfirmUiMeta(
             R.string.web_prompt_before_unload_title,
             R.string.web_prompt_before_unload_message,
             R.string.web_prompt_before_unload_confirm,
+            R.string.action_cancel,
             Icons.Outlined.WarningAmber
         )
         EngineConfirmActionKind.POPUP -> ConfirmUiMeta(
             R.string.web_prompt_popup_title,
             R.string.web_prompt_popup_message,
             R.string.web_prompt_popup_allow,
+            R.string.action_cancel,
+            Icons.Outlined.OpenInNew
+        )
+        EngineConfirmActionKind.FOLDER_UPLOAD -> ConfirmUiMeta(
+            R.string.web_prompt_folder_title,
+            R.string.web_prompt_folder_message,
+            R.string.web_prompt_folder_confirm,
+            R.string.action_cancel,
+            Icons.Outlined.FolderOpen
+        )
+        EngineConfirmActionKind.SLOW_SCRIPT -> ConfirmUiMeta(
+            R.string.web_prompt_slow_script_title,
+            R.string.web_prompt_slow_script_message,
+            R.string.web_prompt_slow_script_stop,
+            R.string.web_prompt_slow_script_wait,
+            Icons.Outlined.Speed
+        )
+        EngineConfirmActionKind.REDIRECT -> ConfirmUiMeta(
+            R.string.web_prompt_redirect_title,
+            R.string.web_prompt_redirect_message,
+            R.string.web_prompt_redirect_allow,
+            R.string.action_cancel,
             Icons.Outlined.OpenInNew
         )
     }
 
     OrbitDialog(
         onDismissRequest = onCancel,
-        title = stringResource(titleRes),
+        title = stringResource(meta.titleRes),
         subtitle = hostLabel,
-        icon = icon,
+        icon = meta.icon,
         actions = {
             OrbitSecondaryButton(
-                text = stringResource(R.string.action_cancel),
+                text = stringResource(meta.cancelRes),
                 onClick = onCancel,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("confirm_prompt_cancel")
             )
             OrbitPrimaryButton(
-                text = stringResource(actionRes),
+                text = stringResource(meta.actionRes),
                 onClick = onConfirm,
                 modifier = Modifier
                     .weight(1f)
@@ -383,7 +409,7 @@ private fun ConfirmActionPromptDialog(
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(text = stringResource(msgRes), style = MaterialTheme.typography.bodyMedium)
+            Text(text = stringResource(meta.msgRes), style = MaterialTheme.typography.bodyMedium)
             if (request.targetUrl.isNotBlank()) {
                 Text(
                     text = request.targetUrl,
@@ -402,5 +428,6 @@ private data class ConfirmUiMeta(
     val titleRes: Int,
     val msgRes: Int,
     val actionRes: Int,
+    val cancelRes: Int,
     val icon: ImageVector
 )

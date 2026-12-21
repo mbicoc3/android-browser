@@ -402,7 +402,19 @@ class GeckoWebEngineSession(
         GeckoRuntimeManager.getSessionExtensionHost()?.registerSession(tabId, geckoSession, isSessionActive)
     }
 
-    private fun syncExternalOpenStateIfNeeded() {
+    internal fun keepAliveWithoutFocus() {
+        if (isDestroyed) return
+        syncExternalOpenStateIfNeeded()
+        if (isOpen || geckoSession.isOpen) {
+            isSessionActive = false
+            geckoSession.setActive(true)
+            runCatching {
+                geckoSession.setFocused(false)
+            }
+        }
+    }
+
+    internal fun syncExternalOpenStateIfNeeded() {
         if (isDestroyed || isOpen || !geckoSession.isOpen) return
         deferredExternalOpenPending = false
         isOpen = true
@@ -412,7 +424,10 @@ class GeckoWebEngineSession(
         GeckoRuntimeManager.getSessionExtensionHost()?.registerSession(tabId, geckoSession, isSessionActive)
         if (isSessionActive) {
             geckoSession.setActive(true)
-            runCatching { geckoSession.setFocused(true) }
+            runCatching {
+                geckoSession.setFocused(true)
+                GeckoRuntimeManager.webExtensionControllerOrNull()?.setTabActive(geckoSession, true)
+            }
         }
     }
 
@@ -544,6 +559,7 @@ class GeckoWebEngineSession(
                     lastKnownScrollY = scrollY
                     onScrollPositionChanged(scrollY)
                 }
+                override fun printContext(): Context? = self.attachedGeckoViewRef?.get()?.context ?: self.appContext
             }
         )
     }

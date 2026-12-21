@@ -634,19 +634,28 @@ class BrowserViewModel(
     fun openExtensionCreatedTab(
         url: String,
         selectTab: Boolean = true,
-        isIncognito: Boolean = false
+        isIncognito: Boolean = false,
+        sandboxProfileName: String? = null,
+        groupId: String? = null,
+        isDesktopMode: Boolean? = null
     ): BrowserTabModel {
         val now = System.currentTimeMillis()
         val effectiveUrl = url.trim().ifBlank { UrlUtils.START_PAGE_URL }
         val isStart = UrlUtils.isStartPage(effectiveUrl)
+        val effectiveSandbox = if (isIncognito) null else sandboxProfileName?.takeIf { it.isNotBlank() }
+        val validGroupId = groupId?.takeIf { gid ->
+            _uiState.value.tabGroups.any { it.id == gid && it.isIncognito == isIncognito }
+        }
         val newTab = BrowserTabModel(
             id = UUID.randomUUID().toString(),
             title = if (isStart) "Start Page" else UrlUtils.extractHost(effectiveUrl),
             url = effectiveUrl,
             isIncognito = isIncognito,
-            isDesktopMode = _uiState.value.preferences.desktopModeDefault,
+            isDesktopMode = isDesktopMode ?: _uiState.value.preferences.desktopModeDefault,
+            sandboxProfileName = effectiveSandbox,
             isLoading = !isStart,
             progress = if (isStart) 0 else 15,
+            groupId = validGroupId,
             lastActiveAt = now
         )
         var previousTabId = ""

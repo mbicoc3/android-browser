@@ -1,6 +1,7 @@
 package com.example.core.webengine
 
 import android.content.Context
+import com.example.core.common.OrbitShareHelper
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
@@ -274,6 +275,85 @@ internal object GeckoPromptDelegateFactory {
                 )
             )
             return result
+        }
+
+        override fun onFolderUploadPrompt(
+            session: GeckoSession,
+            prompt: GeckoSession.PromptDelegate.FolderUploadPrompt
+        ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
+            val handler = chromeHandlersProvider()?.onWebPrompt ?: return null
+            val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+            handler(
+                EngineWebPromptRequest.ConfirmAction(
+                    tabId = tabId,
+                    url = urlProvider(),
+                    kind = EngineConfirmActionKind.FOLDER_UPLOAD,
+                    targetUrl = prompt.directoryName.orEmpty(),
+                    onConfirm = { result.complete(prompt.confirm(AllowOrDeny.ALLOW)) },
+                    onCancel = { result.complete(prompt.confirm(AllowOrDeny.DENY)) }
+                )
+            )
+            return result
+        }
+
+        override fun onRedirectPrompt(
+            session: GeckoSession,
+            prompt: GeckoSession.PromptDelegate.RedirectPrompt
+        ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
+            val handler = chromeHandlersProvider()?.onWebPrompt ?: return null
+            val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+            handler(
+                EngineWebPromptRequest.ConfirmAction(
+                    tabId = tabId,
+                    url = urlProvider(),
+                    kind = EngineConfirmActionKind.REDIRECT,
+                    targetUrl = prompt.targetUri.orEmpty(),
+                    onConfirm = { result.complete(prompt.confirm(AllowOrDeny.ALLOW)) },
+                    onCancel = { result.complete(prompt.confirm(AllowOrDeny.DENY)) }
+                )
+            )
+            return result
+        }
+
+        override fun onSharePrompt(
+            session: GeckoSession,
+            prompt: GeckoSession.PromptDelegate.SharePrompt
+        ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
+            val ctx = appContextProvider() ?: return GeckoResult.fromValue(
+                prompt.confirm(GeckoSession.PromptDelegate.SharePrompt.Result.FAILURE)
+            )
+            val payload = buildWebShareText(
+                title = prompt.title,
+                text = prompt.text,
+                uri = prompt.uri
+            )
+            if (payload.isBlank()) {
+                return GeckoResult.fromValue(
+                    prompt.confirm(GeckoSession.PromptDelegate.SharePrompt.Result.ABORT)
+                )
+            }
+            val shared = runCatching {
+                OrbitShareHelper.shareWithChooser(ctx, prompt.title, payload)
+                true
+            }.getOrDefault(false)
+            return GeckoResult.fromValue(
+                prompt.confirm(
+                    if (shared) GeckoSession.PromptDelegate.SharePrompt.Result.SUCCESS
+                    else GeckoSession.PromptDelegate.SharePrompt.Result.FAILURE
+                )
+            )
+        }
+    }
+
+    internal fun buildWebShareText(title: String?, text: String?, uri: String?): String {
+        val cleanText = text?.trim().orEmpty()
+        val cleanUri = uri?.trim().orEmpty()
+        return when {
+            cleanText.isNotBlank() && cleanUri.isNotBlank() ->
+                if (cleanText.contains(cleanUri)) cleanText else "$cleanText\n$cleanUri"
+            cleanUri.isNotBlank() -> cleanUri
+            cleanText.isNotBlank() -> cleanText
+            else -> title?.trim().orEmpty()
         }
     }
 

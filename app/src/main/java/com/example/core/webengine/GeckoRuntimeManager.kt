@@ -159,7 +159,6 @@ object GeckoRuntimeManager {
                     antiTracking(
                         ContentBlocking.AntiTracking.AD or
                             ContentBlocking.AntiTracking.ANALYTIC or
-                            ContentBlocking.AntiTracking.SOCIAL or
                             ContentBlocking.AntiTracking.CRYPTOMINING or
                             ContentBlocking.AntiTracking.FINGERPRINTING
                     )
@@ -190,7 +189,6 @@ object GeckoRuntimeManager {
             cb.setAntiTracking(
                 ContentBlocking.AntiTracking.AD or
                     ContentBlocking.AntiTracking.ANALYTIC or
-                    ContentBlocking.AntiTracking.SOCIAL or
                     ContentBlocking.AntiTracking.CRYPTOMINING or
                     ContentBlocking.AntiTracking.FINGERPRINTING
             )

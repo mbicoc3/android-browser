@@ -107,14 +107,23 @@ internal object GeckoSessionRuntimeSupport {
         privateMode: Boolean,
         blockTrackers: Boolean,
         uri: String? = null,
-        permissionsStore: SitePermissionsStore? = null
+        permissionsStore: SitePermissionsStore? = null,
+        thirdPartyOrigin: String? = null
     ): Int {
         if (permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE) {
             return GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
         }
-        if (permission == GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS ||
-            permission == GeckoSession.PermissionDelegate.PERMISSION_TRACKING
-        ) {
+        if (permission == GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS) {
+            return if (!blockTrackers ||
+                isSsoIdentityOrigin(uri) ||
+                isSsoIdentityOrigin(thirdPartyOrigin)
+            ) {
+                GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+            } else {
+                GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+            }
+        }
+        if (permission == GeckoSession.PermissionDelegate.PERMISSION_TRACKING) {
             return if (!blockTrackers) {
                 GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
             } else {
@@ -140,6 +149,40 @@ internal object GeckoSessionRuntimeSupport {
                     GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
                 }
             else -> GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+        }
+    }
+
+    private val SSO_IDENTITY_DOMAINS = setOf(
+        "accounts.google.com",
+        "google.com",
+        "gstatic.com",
+        "googleusercontent.com",
+        "facebook.com",
+        "fbcdn.net",
+        "fbsbx.com",
+        "appleid.apple.com",
+        "login.microsoftonline.com",
+        "login.live.com",
+        "github.com",
+        "gitlab.com",
+        "discord.com",
+        "auth0.com",
+        "okta.com",
+        "twitter.com",
+        "x.com",
+        "linkedin.com",
+        "reddit.com",
+        "challenges.cloudflare.com",
+        "recaptcha.net",
+        "hcaptcha.com"
+    )
+
+    internal fun isSsoIdentityOrigin(uri: String?): Boolean {
+        if (uri.isNullOrBlank()) return false
+        val host = UrlUtils.extractHost(uri).trim().lowercase().trimEnd('.')
+        if (host.isBlank() || host.contains('/') || host.contains(' ')) return false
+        return SSO_IDENTITY_DOMAINS.any { domain ->
+            host == domain || host.endsWith(".$domain")
         }
     }
 
@@ -211,7 +254,8 @@ internal object GeckoSessionRuntimeSupport {
                 privateMode = perm.privateMode,
                 blockTrackers = preferencesProvider().blockTrackers,
                 uri = targetUrl,
-                permissionsStore = permissionsStore
+                permissionsStore = permissionsStore,
+                thirdPartyOrigin = perm.thirdPartyOrigin
             )
             if (decision != GeckoSession.PermissionDelegate.ContentPermission.VALUE_PROMPT) {
                 return GeckoResult.fromValue(decision)

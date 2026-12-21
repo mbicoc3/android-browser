@@ -118,21 +118,29 @@ fun BrowserScreen(
             val initialUrl = popupUri.trim()
                 .takeIf { it.isNotBlank() && !UrlUtils.isStartPage(it) }
                 ?: UrlUtils.POPUP_BLANK_URL
+            val isPrivate = activeTab?.isIncognito == true
             val createdTab = viewModel.openExtensionCreatedTab(
                 url = initialUrl,
                 selectTab = true,
-                isIncognito = activeTab?.isIncognito == true
+                isIncognito = isPrivate,
+                sandboxProfileName = if (isPrivate) null else activeTab?.sandboxProfileName,
+                groupId = activeTab?.groupId,
+                isDesktopMode = activeTab?.isDesktopMode
             )
             sessionPool.createDeferredExtensionTabSession(
                 context = context,
                 tab = createdTab,
                 preferences = state.preferences,
                 callbacks = viewModel,
-                initialDispatchedUrl = initialUrl.takeIf { it != UrlUtils.POPUP_BLANK_URL }
+                initialDispatchedUrl = initialUrl.takeIf { it != UrlUtils.POPUP_BLANK_URL },
+                openerTabId = activeTab?.id
             )
         },
         onCloseTabRequested = {
             activeTab?.id?.let(viewModel::closeTab)
+        },
+        onCloseSpecificTabRequested = { tabId ->
+            viewModel.closeTab(tabId)
         },
         onInstallExtensionFromUrl = onInstallExtensionFromUrl
     )

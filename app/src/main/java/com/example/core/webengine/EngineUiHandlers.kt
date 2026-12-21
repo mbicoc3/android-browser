@@ -40,6 +40,7 @@ data class EngineChromeUiHandlers(
     val onOpenPopupUrl: ((String) -> Unit)? = null,
     val onOpenPopupSession: ((String) -> org.mozilla.geckoview.GeckoSession?)? = null,
     val onCloseTabRequested: (() -> Unit)? = null,
+    val onCloseSpecificTabRequested: ((tabId: String) -> Unit)? = null,
     val onInstallExtensionFromUrl: ((String) -> Unit)? = null
 )
 

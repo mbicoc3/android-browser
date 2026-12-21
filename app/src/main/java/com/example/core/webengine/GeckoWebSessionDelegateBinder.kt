@@ -13,6 +13,7 @@ import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.SlowScriptResponse
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
 
@@ -52,6 +53,7 @@ internal object GeckoWebSessionDelegateBinder {
         fun dispatchDownloadRequest(req: EngineDownloadRequest)
         fun onContentProcessLost()
         fun onScrollUpdated(scrollY: Int)
+        fun printContext(): Context? = appContext
     }
 
     fun bind(geckoSession: GeckoSession, host: Host) {
@@ -114,6 +116,7 @@ internal object GeckoWebSessionDelegateBinder {
                 session: GeckoSession,
                 request: GeckoSession.NavigationDelegate.LoadRequest
             ): GeckoResult<AllowOrDeny> {
+                host.syncExternalOpenStateIfNeeded()
                 if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT &&
                     host.preferencesProvider().httpsFirstMode
                 ) {
@@ -146,14 +149,34 @@ internal object GeckoWebSessionDelegateBinder {
                 return GeckoResult.fromValue(decision)
             }
 
+            override fun onSubframeLoadRequest(
+                session: GeckoSession,
+                request: GeckoSession.NavigationDelegate.LoadRequest
+            ): GeckoResult<AllowOrDeny>? {
+                host.syncExternalOpenStateIfNeeded()
+                return null
+            }
+
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                val trimmed = uri.trim()
+                if (trimmed.isNotBlank() && isExternalPopupScheme(trimmed)) {
+                    GeckoSessionDelegates.handleNavigationRequest(
+                        context = host.appContext,
+                        rawUrl = trimmed,
+                        currentDocHost = host.currentDocHost,
+                        isRedirect = false,
+                        keepInBrowser = host.preferencesProvider().keepMobileSitesInBrowser,
+                        onLoadFallback = { fallbackUrl -> host.loadUrl(fallbackUrl) }
+                    )
+                    return GeckoResult.fromValue(null)
+                }
                 val handlers = host.chromeHandlersProvider() ?: return GeckoResult.fromValue(null)
                 val popupSession = handlers.onOpenPopupSession?.invoke(uri)
                 if (popupSession != null) {
                     return GeckoResult.fromValue(popupSession)
                 }
-                if (uri.isNotBlank()) {
-                    host.mainHandler.post { handlers.onOpenPopupUrl?.invoke(uri) }
+                if (trimmed.isNotBlank()) {
+                    host.mainHandler.post { handlers.onOpenPopupUrl?.invoke(trimmed) }
                 }
                 return GeckoResult.fromValue(null)
             }
@@ -219,6 +242,7 @@ internal object GeckoWebSessionDelegateBinder {
             }
 
             override fun onProgressChange(session: GeckoSession, progress: Int) {
+                host.syncExternalOpenStateIfNeeded()
                 host.callbacks.onProgressChanged(host.tabId, progress)
             }
 
@@ -250,10 +274,23 @@ internal object GeckoWebSessionDelegateBinder {
 
         geckoSession.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onTitleChange(session: GeckoSession, title: String?) {
+                host.syncExternalOpenStateIfNeeded()
                 if (!title.isNullOrBlank()) {
                     host.currentTitle = title
                     host.callbacks.onTitleReceived(host.tabId, title)
                 }
+            }
+
+            override fun onFocusRequest(session: GeckoSession) {
+                host.syncExternalOpenStateIfNeeded()
+            }
+
+            override fun onFirstComposite(session: GeckoSession) {
+                host.syncExternalOpenStateIfNeeded()
+            }
+
+            override fun onFirstContentfulPaint(session: GeckoSession) {
+                host.syncExternalOpenStateIfNeeded()
             }
 
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
@@ -285,7 +322,12 @@ internal object GeckoWebSessionDelegateBinder {
             }
 
             override fun onCloseRequest(session: GeckoSession) {
-                host.mainHandler.post { host.chromeHandlersProvider()?.onCloseTabRequested?.invoke() }
+                host.syncExternalOpenStateIfNeeded()
+                host.mainHandler.post {
+                    val handlers = host.chromeHandlersProvider() ?: return@post
+                    handlers.onCloseSpecificTabRequested?.invoke(host.tabId)
+                        ?: handlers.onCloseTabRequested?.invoke()
+                }
             }
 
             override fun onCrash(session: GeckoSession) {
@@ -296,6 +338,25 @@ internal object GeckoWebSessionDelegateBinder {
             override fun onKill(session: GeckoSession) {
                 OrbitMediaPipController.clearTab(host.tabId)
                 host.onContentProcessLost()
+            }
+
+            override fun onSlowScript(
+                session: GeckoSession,
+                scriptFileName: String
+            ): GeckoResult<SlowScriptResponse>? {
+                val handler = host.chromeHandlersProvider()?.onWebPrompt ?: return null
+                val result = GeckoResult<SlowScriptResponse>()
+                handler(
+                    EngineWebPromptRequest.ConfirmAction(
+                        tabId = host.tabId,
+                        url = host.currentUrl.orEmpty(),
+                        kind = EngineConfirmActionKind.SLOW_SCRIPT,
+                        targetUrl = scriptFileName,
+                        onConfirm = { result.complete(SlowScriptResponse.STOP) },
+                        onCancel = { result.complete(SlowScriptResponse.CONTINUE) }
+                    )
+                )
+                return result
             }
         }
 
@@ -322,8 +383,24 @@ internal object GeckoWebSessionDelegateBinder {
 
         geckoSession.mediaSessionDelegate = OrbitMediaPipController.createMediaSessionDelegate(host.tabId)
 
+        geckoSession.printDelegate = GeckoWebPrintHelper.buildPrintDelegate(
+            contextProvider = host::printContext,
+            titleProvider = { host.currentTitle ?: host.currentUrl }
+        )
+
         GeckoSessionRuntimeSupport.attachScrollTracking(geckoSession, host.mainHandler) { scrollY ->
             host.onScrollUpdated(scrollY)
         }
+    }
+
+    private val IN_BROWSER_POPUP_SCHEMES = setOf(
+        "http", "https", "about", "data", "blob", "file", "moz-extension"
+    )
+
+    internal fun isExternalPopupScheme(uri: String): Boolean {
+        val colon = uri.indexOf(':')
+        if (colon <= 0) return false
+        val scheme = uri.substring(0, colon).lowercase()
+        return scheme.isNotBlank() && scheme !in IN_BROWSER_POPUP_SCHEMES
     }
 }

@@ -514,6 +514,19 @@
     <string name="web_prompt_popup_title">পপ-আপ উইন্ডো অনুমোদন করবেন?</string>
     <string name="web_prompt_popup_message">এই সাইটটি একটি পপ-আপ উইন্ডো খুলতে চায়:</string>
     <string name="web_prompt_popup_allow">অনুমোদন</string>
+    <string name="web_prompt_folder_title">ফোল্ডার আপলোড করবেন?</string>
+    <string name="web_prompt_folder_message">এই ওয়েবসাইটটি নিচের ফোল্ডারের সব ফাইল পড়তে পারবে:</string>
+    <string name="web_prompt_folder_confirm">আপলোড</string>
+    <string name="web_prompt_slow_script_title">পেজের স্ক্রিপ্ট সাড়া দিচ্ছে না</string>
+    <string name="web_prompt_slow_script_message">এই পেজের একটি স্ক্রিপ্ট অনেক সময় নিচ্ছে। আপনি এটি থামাতে বা অপেক্ষা করতে পারেন।</string>
+    <string name="web_prompt_slow_script_stop">থামান</string>
+    <string name="web_prompt_slow_script_wait">অপেক্ষা করুন</string>
+    <string name="web_prompt_redirect_title">রিডাইরেক্ট অনুমোদন করবেন?</string>
+    <string name="web_prompt_redirect_message">এই সাইটটি আপনাকে নিচের ঠিকানায় নিয়ে যেতে চায়:</string>
+    <string name="web_prompt_redirect_allow">অনুমোদন</string>
+    <string name="web_prompt_month_hint">ফরম্যাট: YYYY-MM (যেমন: 2026-08)</string>
+    <string name="web_prompt_week_hint">ফরম্যাট: YYYY-Www (যেমন: 2026-W32)</string>
+    <string name="web_prompt_color_invalid">সঠিক হেক্স রং লিখুন (#RGB বা #RRGGBB)</string>
     <string name="web_prompt_done">সম্পন্ন</string>
 
     <!-- HTTPS-First Mode & HTTP Warnings -->

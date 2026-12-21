@@ -17,8 +17,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -86,17 +88,19 @@ internal fun rememberBrowserWebChromeState(
     onOpenPopupUrl: ((String) -> Unit)? = null,
     onOpenPopupSession: ((String) -> GeckoSession?)? = null,
     onCloseTabRequested: (() -> Unit)? = null,
+    onCloseSpecificTabRequested: ((String) -> Unit)? = null,
     onInstallExtensionFromUrl: ((String) -> Unit)? = null
 ): BrowserWebChromeState {
     var isFullscreenVideo by remember { mutableStateOf(false) }
-    var activeJsDialog by remember { mutableStateOf<EngineJsDialogRequest?>(null) }
-    var activeWebPrompt by remember { mutableStateOf<EngineWebPromptRequest?>(null) }
+    val jsDialogQueue = remember { mutableStateListOf<EngineJsDialogRequest>() }
+    val webPromptQueue = remember { mutableStateListOf<EngineWebPromptRequest>() }
     var activeSitePermission by remember { mutableStateOf<SitePermissionPromptRequest?>(null) }
     var activeAndroidPermission by remember { mutableStateOf<AndroidPermissionPromptRequest?>(null) }
     val fileChooserHandler = rememberEngineFileChooserLauncher()
     val latestPopupHandler = rememberUpdatedState(onOpenPopupUrl)
     val latestPopupSessionHandler = rememberUpdatedState(onOpenPopupSession)
     val latestCloseTabHandler = rememberUpdatedState(onCloseTabRequested)
+    val latestCloseSpecificTabHandler = rememberUpdatedState(onCloseSpecificTabRequested)
     val latestExtensionInstallHandler = rememberUpdatedState(onInstallExtensionFromUrl)
 
     val handlers = remember(fileChooserHandler) {
@@ -106,10 +110,10 @@ internal fun rememberBrowserWebChromeState(
                 isFullscreenVideo = fullscreen
             },
             onJsDialog = { request ->
-                activeJsDialog = request
+                jsDialogQueue.add(request)
             },
             onWebPrompt = { prompt ->
-                activeWebPrompt = prompt
+                webPromptQueue.add(prompt)
             },
             onSitePermissionPrompt = { req ->
                 activeSitePermission = req
@@ -126,18 +130,32 @@ internal fun rememberBrowserWebChromeState(
             onCloseTabRequested = {
                 latestCloseTabHandler.value?.invoke()
             },
+            onCloseSpecificTabRequested = { tabId ->
+                latestCloseSpecificTabHandler.value?.invoke(tabId)
+                    ?: latestCloseTabHandler.value?.invoke()
+            },
             onInstallExtensionFromUrl = { url ->
                 latestExtensionInstallHandler.value?.invoke(url)
             }
         )
     }
 
-    DisposableEffect(activeTabId) {
-        onDispose {
-            isFullscreenVideo = false
-            activeJsDialog = null
-            activeWebPrompt = null
+    LaunchedEffect(activeTabId) {
+        isFullscreenVideo = false
+        val discardedJs = jsDialogQueue.filter { it.tabId != activeTabId }
+        if (discardedJs.isNotEmpty()) {
+            jsDialogQueue.removeAll(discardedJs.toSet())
+            discardedJs.forEach(::cancelJsDialogRequest)
+        }
+        val discardedWeb = webPromptQueue.filter { it.tabId != activeTabId }
+        if (discardedWeb.isNotEmpty()) {
+            webPromptQueue.removeAll(discardedWeb.toSet())
+            discardedWeb.forEach(::cancelWebPromptRequest)
+        }
+        if (activeSitePermission != null && activeSitePermission?.tabId != activeTabId) {
             activeSitePermission = null
+        }
+        if (activeAndroidPermission != null && activeAndroidPermission?.tabId != activeTabId) {
             activeAndroidPermission = null
         }
     }
@@ -146,16 +164,34 @@ internal fun rememberBrowserWebChromeState(
         BrowserWebChromeState(
             handlers = handlers,
             fullscreenProvider = { isFullscreenVideo },
-            activeJsDialogProvider = { activeJsDialog },
-            activeWebPromptProvider = { activeWebPrompt },
+            activeJsDialogProvider = { jsDialogQueue.firstOrNull() },
+            activeWebPromptProvider = { webPromptQueue.firstOrNull() },
             activeSitePermissionProvider = { activeSitePermission },
             activeAndroidPermissionProvider = { activeAndroidPermission },
             clearFullscreenFlag = { isFullscreenVideo = false },
-            dismissJsDialog = { activeJsDialog = null },
-            dismissWebPrompt = { activeWebPrompt = null },
+            dismissJsDialog = { if (jsDialogQueue.isNotEmpty()) jsDialogQueue.removeAt(0) },
+            dismissWebPrompt = { if (webPromptQueue.isNotEmpty()) webPromptQueue.removeAt(0) },
             dismissSitePermissionPrompt = { activeSitePermission = null },
             dismissAndroidPermissionPrompt = { activeAndroidPermission = null }
         )
+    }
+}
+
+internal fun cancelJsDialogRequest(request: EngineJsDialogRequest) {
+    when (request) {
+        is EngineJsDialogRequest.Alert -> request.onCancel()
+        is EngineJsDialogRequest.Confirm -> request.onCancel()
+        is EngineJsDialogRequest.Prompt -> request.onCancel()
+    }
+}
+
+internal fun cancelWebPromptRequest(request: EngineWebPromptRequest) {
+    when (request) {
+        is EngineWebPromptRequest.Choice -> request.onCancel()
+        is EngineWebPromptRequest.DateTime -> request.onCancel()
+        is EngineWebPromptRequest.Color -> request.onCancel()
+        is EngineWebPromptRequest.Auth -> request.onCancel()
+        is EngineWebPromptRequest.ConfirmAction -> request.onCancel()
     }
 }
 
