@@ -460,6 +460,51 @@ class SmoothScrollBehaviorTest {
         scope.cancel()
     }
 
+    @Test
+    fun actionCancelAndSessionReset_preventFalseChromeBarToggles() {
+        val frameClock = BroadcastFrameClock()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + frameClock)
+        val coordinator = WebChromeScrollCoordinator(96f, 104f, scope)
+        val container = OrbitGeckoContainer(composeRule.activity).apply {
+            scrollToHideEnabled = true
+            chromeScrollCoordinator = coordinator
+            currentScrollYProvider = { 4 }
+        }
+
+        // ACTION_CANCEL near page top while bars are hidden must NOT pop bars open
+        coordinator.setOverlayBarsVisible(false)
+        container.syncBarsHiddenState(true)
+        pumpFrames(frameClock)
+        val t0 = SystemClock.uptimeMillis()
+        dispatchTouch(container, t0, t0, MotionEvent.ACTION_DOWN, 200f)
+        dispatchTouch(container, t0, t0 + 16L, MotionEvent.ACTION_CANCEL, 260f)
+        pumpFrames(frameClock)
+        assertFalse("ACTION_CANCEL must not falsely reveal hidden bars", coordinator.overlayBarsVisible)
+
+        // Superseded resetShown(animate = true) must end at 0f if immediately hidden again
+        coordinator.resetShown(animate = true)
+        frameClock.sendFrame(1_500_000_000L)
+        coordinator.setOverlayBarsVisible(false)
+        pumpFrames(frameClock, startNs = 1_560_000_000L)
+        assertEquals(0f, coordinator.overlayProgress, 0.001f)
+        assertFalse(coordinator.overlayBarsVisible)
+
+        // Switching sessions clears stale fling accumulation in OrbitGeckoScrollController
+        val controller = com.example.core.webengine.OrbitGeckoScrollController(composeRule.activity).apply {
+            scrollToHideEnabled = true
+            chromeScrollCoordinator = coordinator
+        }
+        controller.syncBarsHiddenState(false)
+        coordinator.resetShown(animate = false)
+        controller.resetForBoundSession(200)
+        controller.onGeckoScrollChanged(240) // partial downward fling delta (+40)
+        assertFalse("Partial delta must not hide bars yet", controller.barsCurrentlyHidden)
+        controller.resetForBoundSession(240)
+        controller.onGeckoScrollChanged(270) // only +30 after reset, below hide threshold
+        assertFalse("Stale fling delta must not carry over across bound sessions", controller.barsCurrentlyHidden)
+        scope.cancel()
+    }
+
     private fun dispatchTouch(
         view: OrbitGeckoContainer,
         downTime: Long,

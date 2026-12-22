@@ -134,6 +134,8 @@
     <string name="menu_cosmetic_filtering_off">বন্ধ · পেজের লেআউট অপরিবর্তিত</string>
     <string name="menu_cosmetic_requires_shield">প্রথমে ট্র্যাক ও অ্যাড ব্লকার চালু করুন</string>
     <string name="menu_reload_page">রিলোড</string>
+    <string name="more_menu_hard_reload">হার্ড রিলোড (ক্যাশ ছাড়া)</string>
+    <string name="msg_hard_reload">ক্যাশ ছাড়াই হার্ড রিলোড হচ্ছে</string>
     <string name="menu_copy_page_url">URL কপি করুন</string>
     <string name="menu_select_all_page">সব নির্বাচন করুন</string>
     <string name="menu_copy_selection">নির্বাচিত অংশ কপি করুন</string>
@@ -432,12 +434,14 @@
     <!-- WebExtensions (GeckoView) -->
     <string name="extensions_title">এক্সটেনশন</string>
     <string name="extensions_subtitle">Firefox ও লোকাল .xpi অ্যাড-অন</string>
-    <string name="extensions_browse_amo">অ্যাড-অন ব্রাউজ করুন (AMO)</string>
-    <string name="extensions_browse_desktop_amo">সব Firefox স্টোর</string>
+    <string name="extensions_browse_amo">Firefox স্টোর</string>
+    <string name="extensions_browse_desktop_amo">ডেস্কটপ স্টোর</string>
     <string name="extensions_install_xpi">.xpi ইনস্টল</string>
     <string name="extensions_install_url">URL ইনস্টল</string>
     <string name="extensions_install_url_title">URL থেকে এক্সটেনশন ইনস্টল</string>
     <string name="extensions_install_url_hint">সরাসরি .xpi লিংক দিন (https://…)</string>
+    <string name="extensions_installed_count">ইনস্টল করা (%1$d)</string>
+    <string name="extensions_active_count">%1$d সক্রিয়</string>
     <string name="extensions_empty_title">কোনো এক্সটেনশন ইনস্টল করা নেই</string>
     <string name="extensions_empty_subtitle">Firefox Android স্টোর, পূর্ণ ডেস্কটপ Firefox স্টোর, লোকাল .xpi ফাইল বা সরাসরি URL থেকে অ্যাড-অন ইনস্টল করুন।</string>
     <string name="extensions_private_toggle">প্রাইভেট ট্যাবে অনুমোদন</string>

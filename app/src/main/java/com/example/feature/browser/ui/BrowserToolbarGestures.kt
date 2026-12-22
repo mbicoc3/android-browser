@@ -12,6 +12,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -24,15 +25,30 @@ internal fun Modifier.omniboxPillSwipeGestures(
     pillScope: CoroutineScope,
     haptic: HapticFeedback,
     isBlockedProvider: () -> Boolean,
+    canSwitchTabProvider: () -> Boolean = { true },
     onOpenTabs: () -> Unit,
     onSwitchTab: (Int) -> Unit
 ): Modifier = pointerInput(Unit) {
     val touchSlop = viewConfiguration.touchSlop
     val horizThreshold = 28.dp.toPx()
+    val flickMinDrag = 14.dp.toPx()
+    val flickVelocityPx = 320.dp.toPx()
     val downThreshold = 24.dp.toPx()
     val maxSlidePx = 12.dp.toPx()
     val settleSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 560f)
     val velocityTracker = VelocityTracker()
+    var pillAnimJob: Job? = null
+
+    fun animatePillToZero() {
+        pillAnimJob?.cancel()
+        pillAnimJob = pillScope.launch { pillOffsetX.animateTo(0f, settleSpring) }
+    }
+
+    fun snapPillTo(offsetPx: Float) {
+        pillAnimJob?.cancel()
+        pillAnimJob = pillScope.launch { pillOffsetX.snapTo(offsetPx) }
+    }
+
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         if (isBlockedProvider()) return@awaitEachGesture
@@ -40,48 +56,80 @@ internal fun Modifier.omniboxPillSwipeGestures(
         velocityTracker.addPosition(down.uptimeMillis, down.position)
         var trackingHoriz = false
         var switched = false
-        while (true) {
-            val event = awaitPointerEvent()
-            val change = event.changes.firstOrNull { it.id == down.id }
-                ?: event.changes.firstOrNull()
-            if (change == null || !change.pressed || change.isConsumed) {
-                if (trackingHoriz && !switched && change != null) {
-                    val dx = change.position.x - down.position.x
-                    val vx = velocityTracker.calculateVelocity().x
-                    if (abs(dx) >= 14.dp.toPx() && abs(vx) >= 320.dp.toPx()) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSwitchTab(if (dx < 0f) 1 else -1)
-                    }
-                }
-                if (trackingHoriz) {
-                    pillScope.launch { pillOffsetX.animateTo(0f, settleSpring) }
-                }
-                break
-            }
-            velocityTracker.addPosition(change.uptimeMillis, change.position)
-            val dx = change.position.x - down.position.x
-            val dy = change.position.y - down.position.y
-            if (!trackingHoriz && dy >= downThreshold && abs(dy) > abs(dx) * 1.2f) {
-                change.consume()
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onOpenTabs()
-                break
-            }
-            if (!trackingHoriz && abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.25f) {
-                trackingHoriz = true
-            }
-            if (trackingHoriz) {
-                change.consume()
-                pillScope.launch {
-                    pillOffsetX.snapTo((dx * 0.35f).coerceIn(-maxSlidePx, maxSlidePx))
-                }
-                if (abs(dx) >= horizThreshold) {
-                    switched = true
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSwitchTab(if (dx < 0f) 1 else -1)
-                    pillScope.launch { pillOffsetX.animateTo(0f, settleSpring) }
+        var shouldDrain = false
+        try {
+            while (true) {
+                val event = awaitPointerEvent()
+                if (event.changes.count { it.pressed } > 1) {
+                    shouldDrain = true
+                    if (trackingHoriz) animatePillToZero()
                     break
                 }
+                val change = event.changes.firstOrNull { it.id == down.id }
+                    ?: event.changes.firstOrNull()
+                if (change == null || change.isConsumed) {
+                    if (trackingHoriz) animatePillToZero()
+                    break
+                }
+                velocityTracker.addPosition(change.uptimeMillis, change.position)
+                val dx = change.position.x - down.position.x
+                val dy = change.position.y - down.position.y
+                if (!change.pressed) {
+                    val velocity = velocityTracker.calculateVelocity()
+                    val vx = velocity.x
+                    val canSwitch = canSwitchTabProvider()
+                    val matchesHoriz = trackingHoriz || abs(dx) > abs(dy) * 1.25f
+                    if (!switched && canSwitch && matchesHoriz &&
+                        (abs(dx) >= horizThreshold ||
+                            (abs(dx) >= flickMinDrag && abs(vx) >= flickVelocityPx && (dx * vx) > 0f))
+                    ) {
+                        switched = true
+                        change.consume()
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSwitchTab(if (dx < 0f) 1 else -1)
+                    } else if (!trackingHoriz && dy >= downThreshold && abs(dy) > abs(dx) * 1.2f) {
+                        change.consume()
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onOpenTabs()
+                    }
+                    if (trackingHoriz) animatePillToZero()
+                    break
+                }
+                if (!trackingHoriz && dy >= downThreshold && abs(dy) > abs(dx) * 1.2f) {
+                    change.consume()
+                    shouldDrain = true
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onOpenTabs()
+                    break
+                }
+                if (!trackingHoriz && abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.25f) {
+                    trackingHoriz = true
+                }
+                if (trackingHoriz) {
+                    change.consume()
+                    val canSwitch = canSwitchTabProvider()
+                    val visualLimit = if (canSwitch) maxSlidePx else maxSlidePx * 0.35f
+                    snapPillTo((dx * 0.35f).coerceIn(-visualLimit, visualLimit))
+                    if (canSwitch && abs(dx) >= horizThreshold) {
+                        switched = true
+                        shouldDrain = true
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSwitchTab(if (dx < 0f) 1 else -1)
+                        animatePillToZero()
+                        break
+                    }
+                }
+            }
+        } finally {
+            if (!switched && pillOffsetX.value != 0f) {
+                animatePillToZero()
+            }
+        }
+        if (shouldDrain) {
+            while (true) {
+                val drain = awaitPointerEvent()
+                drain.changes.forEach { it.consume() }
+                if (drain.changes.none { it.pressed }) break
             }
         }
     }

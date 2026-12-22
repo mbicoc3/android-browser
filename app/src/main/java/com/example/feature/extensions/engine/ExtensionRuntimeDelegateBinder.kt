@@ -31,7 +31,15 @@ internal class ExtensionPermissionPromptCoordinator(
                 val requestId = UUID.randomUUID().toString()
                 val result = GeckoResult<WebExtension.PermissionPromptResponse>()
                 pendingInstallPrompts[requestId] = result
-                emitPrompt(requestId, extension, permissions, origins, dataCollectionPermissions, isUpdate = false)
+                emitPrompt(
+                    requestId,
+                    extension,
+                    permissions,
+                    origins,
+                    dataCollectionPermissions,
+                    isUpdate = false,
+                    isInstallPrompt = true
+                )
                 return result
             }
 
@@ -62,13 +70,13 @@ internal class ExtensionPermissionPromptCoordinator(
             }
         }
 
-    fun resolve(requestId: String, allow: Boolean) {
+    fun resolve(requestId: String, allow: Boolean, allowInPrivateBrowsing: Boolean = false) {
         if (activeRequestId == requestId) {
             activeRequestId = null
         }
         onDismissPrompt(requestId)
         pendingInstallPrompts.remove(requestId)?.complete(
-            WebExtension.PermissionPromptResponse(allow, false, false)
+            WebExtension.PermissionPromptResponse(allow, allow && allowInPrivateBrowsing, false)
         )
         val allowOrDeny = if (allow) AllowOrDeny.ALLOW else AllowOrDeny.DENY
         pendingUpdatePrompts.remove(requestId)?.complete(allowOrDeny)
@@ -81,7 +89,8 @@ internal class ExtensionPermissionPromptCoordinator(
         permissions: Array<String>,
         origins: Array<String>,
         dataCollectionPermissions: Array<String>,
-        isUpdate: Boolean
+        isUpdate: Boolean,
+        isInstallPrompt: Boolean = false
     ) {
         activeRequestId?.takeIf { it != requestId }?.let { prev -> resolve(prev, allow = false) }
         activeRequestId = requestId
@@ -92,7 +101,8 @@ internal class ExtensionPermissionPromptCoordinator(
                 permissions = permissions,
                 origins = origins,
                 dataCollectionPermissions = dataCollectionPermissions,
-                isUpdate = isUpdate
+                isUpdate = isUpdate,
+                isInstallPrompt = isInstallPrompt
             )
         )
     }
@@ -160,7 +170,10 @@ internal object ExtensionRuntimeDelegateBinder {
 
         controller.setExtensionProcessDelegate(object : WebExtensionController.ExtensionProcessDelegate {
             override fun onDisabledProcessSpawning() {
-                mainHandler.post { runCatching { controller.enableExtensionProcessSpawning() } }
+                mainHandler.post {
+                    runCatching { controller.enableExtensionProcessSpawning() }
+                    onRefreshExtensions()
+                }
             }
         })
     }

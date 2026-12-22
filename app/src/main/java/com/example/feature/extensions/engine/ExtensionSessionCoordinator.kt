@@ -92,6 +92,8 @@ internal class ExtensionSessionCoordinator(
         }
     }
 
+    fun getActiveSessionOrNull(): GeckoSession? = activeTabId?.let { liveSessions[it]?.get() }
+
     fun bindExtensionAcrossSessions(extension: WebExtension) {
         val iterator = liveSessions.entries.iterator()
         while (iterator.hasNext()) {

@@ -4,10 +4,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,14 +32,15 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,8 +49,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,18 +63,23 @@ import com.example.R
 import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitConfirmDialog
 import com.example.core.ui.components.OrbitDialog
-import com.example.core.ui.theme.OrbitShapeTokens
 import com.example.core.ui.components.OrbitEmptyState
 import com.example.core.ui.components.OrbitGhostButton
+import com.example.core.ui.components.OrbitGroupDivider
 import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSectionHeader
-import com.example.core.ui.components.OrbitSettingSwitchRow
+import com.example.core.ui.components.OrbitSheetSwitchRow
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitSwitch
 import com.example.core.ui.components.OrbitTextField
 import com.example.core.ui.components.OrbitTopBar
+import com.example.core.ui.theme.OrbitAlphas
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
 import com.example.core.ui.theme.OrbitSpacing
+import com.example.core.ui.theme.OrbitTheme
 import com.example.feature.extensions.engine.GeckoExtensionManager
 import com.example.feature.extensions.model.ExtensionsUiState
 import com.example.feature.extensions.model.InstalledExtensionUi
@@ -138,6 +147,8 @@ fun ExtensionsScreenContent(
     var pendingUninstall by remember { mutableStateOf<InstalledExtensionUi?>(null) }
     var showInstallUrlDialog by remember { mutableStateOf(false) }
     var installUrlInput by remember { mutableStateOf("") }
+    val isBusy = uiState.isLoading || uiState.isInstalling
+    val enabledCount = remember(uiState.extensions) { uiState.extensions.count { it.enabled } }
 
     LaunchedEffect(uiState.statusMessage) {
         val message = uiState.statusMessage
@@ -148,23 +159,36 @@ fun ExtensionsScreenContent(
     }
 
     Scaffold(
+        containerColor = OrbitTheme.colors.background,
         topBar = {
-            OrbitTopBar(
-                title = stringResource(R.string.extensions_title),
-                subtitle = stringResource(R.string.extensions_subtitle),
-                onBackClick = onBack,
-                actions = {
-                    IconButton(
-                        onClick = onRefresh,
-                        modifier = Modifier.testTag("extensions_refresh_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Refresh,
-                            contentDescription = stringResource(R.string.action_reload)
-                        )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                OrbitTopBar(
+                    title = stringResource(R.string.extensions_title),
+                    subtitle = stringResource(R.string.extensions_subtitle),
+                    onBackClick = onBack,
+                    actions = {
+                        IconButton(
+                            onClick = onRefresh,
+                            modifier = Modifier.testTag("extensions_refresh_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = stringResource(R.string.action_reload)
+                            )
+                        }
                     }
+                )
+                if (isBusy) {
+                    LinearProgressIndicator(
+                        color = OrbitTheme.colors.primary,
+                        trackColor = OrbitTheme.palette.tile,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .testTag("extensions_loading_indicator")
+                    )
                 }
-            )
+            }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
@@ -174,65 +198,96 @@ fun ExtensionsScreenContent(
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 600.dp)
+                    .testTag("extensions_list"),
+                contentPadding = PaddingValues(
+                    horizontal = OrbitSpacing.md,
+                    vertical = OrbitSpacing.medium
+                ),
+                verticalArrangement = Arrangement.spacedBy(OrbitSpacing.medium)
             ) {
-                ExtensionsInstallHeaderCard(
-                    isBusy = uiState.isLoading || uiState.isInstalling,
-                    onBrowseAmo = onBrowseAmo,
-                    onBrowseDesktopAmo = onBrowseDesktopAmo,
-                    onPickXpi = onPickXpi,
-                    onOpenInstallUrl = {
-                        installUrlInput = ""
-                        showInstallUrlDialog = true
-                    },
-                    modifier = Modifier.padding(horizontal = OrbitSpacing.md, vertical = OrbitSpacing.sm)
-                )
-
-                if (uiState.isLoading && uiState.extensions.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("extensions_loading_state"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.extensions_title),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else if (uiState.extensions.isEmpty()) {
-                    OrbitEmptyState(
-                        title = stringResource(R.string.extensions_empty_title),
-                        subtitle = stringResource(R.string.extensions_empty_subtitle),
-                        actionLabel = stringResource(R.string.extensions_browse_amo),
-                        onActionClick = onBrowseAmo,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("extensions_empty_state")
+                item(key = "install_actions") {
+                    ExtensionsStoreCard(
+                        onBrowseAmo = onBrowseAmo,
+                        onBrowseDesktopAmo = onBrowseDesktopAmo,
+                        onPickXpi = onPickXpi,
+                        onOpenInstallUrl = {
+                            installUrlInput = ""
+                            showInstallUrlDialog = true
+                        }
                     )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("extensions_list"),
-                        contentPadding = PaddingValues(
-                            horizontal = OrbitSpacing.md,
-                            vertical = OrbitSpacing.xs
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
-                    ) {
-                        item(key = "section_header") {
-                            OrbitSectionHeader(
-                                title = "Installed (${uiState.extensions.size})"
+                }
+
+                when {
+                    uiState.isLoading && uiState.extensions.isEmpty() -> {
+                        item(key = "loading_state") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = OrbitSpacing.xl * 2)
+                                    .testTag("extensions_loading_state"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(OrbitSpacing.medium)
+                                ) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = OrbitBorders.ProgressStroke,
+                                        color = OrbitTheme.colors.primary,
+                                        modifier = Modifier.size(OrbitSizes.IconLarge)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.extensions_title),
+                                        style = OrbitTheme.typography.bodyMedium,
+                                        color = OrbitTheme.colors.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    uiState.extensions.isEmpty() -> {
+                        item(key = "empty_state") {
+                            OrbitEmptyState(
+                                title = stringResource(R.string.extensions_empty_title),
+                                subtitle = stringResource(R.string.extensions_empty_subtitle),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = OrbitSpacing.sm)
+                                    .testTag("extensions_empty_state")
                             )
                         }
+                    }
+
+                    else -> {
+                        item(key = "section_header") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = OrbitSpacing.xs),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                OrbitSectionHeader(
+                                    title = stringResource(
+                                        R.string.extensions_installed_count,
+                                        uiState.extensions.size
+                                    )
+                                )
+                                OrbitBadgeChip(
+                                    text = stringResource(
+                                        R.string.extensions_active_count,
+                                        enabledCount
+                                    ),
+                                    isSubtle = true
+                                )
+                            }
+                        }
+
                         items(
                             items = uiState.extensions,
                             key = { it.id }
@@ -246,10 +301,11 @@ fun ExtensionsScreenContent(
                                 onRequestUninstall = { pendingUninstall = extension }
                             )
                         }
-                        item(key = "bottom_spacer") {
-                            Spacer(modifier = Modifier.height(OrbitSpacing.lg))
-                        }
                     }
+                }
+
+                item(key = "bottom_spacer") {
+                    Spacer(modifier = Modifier.height(OrbitSpacing.md))
                 }
             }
         }
@@ -270,15 +326,19 @@ fun ExtensionsScreenContent(
             onDismiss = { pendingUninstall = null }
         )
     }
+
     if (showInstallUrlDialog) {
         OrbitDialog(
             onDismissRequest = { showInstallUrlDialog = false },
             title = stringResource(R.string.extensions_install_url_title),
             icon = Icons.Outlined.Link,
             actions = {
-                OrbitGhostButton(
+                OrbitSecondaryButton(
                     text = stringResource(R.string.action_cancel),
-                    onClick = { showInstallUrlDialog = false }
+                    onClick = { showInstallUrlDialog = false },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
                 )
                 OrbitPrimaryButton(
                     text = stringResource(R.string.extensions_install_url),
@@ -288,7 +348,10 @@ fun ExtensionsScreenContent(
                         showInstallUrlDialog = false
                         onInstallFromUrl(trimmed)
                     },
-                    modifier = Modifier.testTag("extensions_install_url_confirm")
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
+                        .testTag("extensions_install_url_confirm")
                 )
             }
         ) {
@@ -305,75 +368,105 @@ fun ExtensionsScreenContent(
 }
 
 @Composable
-private fun ExtensionsInstallHeaderCard(
-    isBusy: Boolean,
+private fun ExtensionsStoreCard(
     onBrowseAmo: () -> Unit,
     onBrowseDesktopAmo: () -> Unit,
     onPickXpi: () -> Unit,
-    onOpenInstallUrl: () -> Unit,
-    modifier: Modifier = Modifier
+    onOpenInstallUrl: () -> Unit
 ) {
-    OrbitSurfaceCard(modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(OrbitSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
-        ) {
+    OrbitSurfaceCard {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = OrbitSpacing.medium, vertical = OrbitSpacing.medium),
                 horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
             ) {
                 OrbitPrimaryButton(
                     text = stringResource(R.string.extensions_browse_amo),
                     icon = Icons.Outlined.Explore,
                     onClick = onBrowseAmo,
+                    contentPadding = PaddingValues(horizontal = OrbitSpacing.medium),
                     modifier = Modifier
-                        .weight(1.3f)
+                        .weight(1f)
                         .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
                         .testTag("extensions_browse_amo_button")
                 )
                 OrbitSecondaryButton(
-                    text = stringResource(R.string.extensions_install_xpi),
+                    text = stringResource(R.string.extensions_browse_desktop_amo),
+                    icon = Icons.Outlined.Language,
+                    onClick = onBrowseDesktopAmo,
+                    contentPadding = PaddingValues(horizontal = OrbitSpacing.medium),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
+                        .testTag("extensions_browse_desktop_amo_button")
+                )
+            }
+
+            OrbitGroupDivider(insetStart = false)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(OrbitSpacing.touchTargetMin),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CompactInstallSourceAction(
+                    label = stringResource(R.string.extensions_install_xpi),
                     icon = Icons.Outlined.FileOpen,
                     onClick = onPickXpi,
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
                         .testTag("extensions_install_xpi_button")
                 )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
-            ) {
-                OrbitSecondaryButton(
-                    text = stringResource(R.string.extensions_browse_desktop_amo),
-                    icon = Icons.Outlined.Language,
-                    onClick = onBrowseDesktopAmo,
-                    modifier = Modifier
-                        .weight(1.3f)
-                        .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
-                        .testTag("extensions_browse_desktop_amo_button")
+                VerticalDivider(
+                    modifier = Modifier.height(OrbitSizes.IconBoxHeader),
+                    thickness = OrbitBorders.Divider,
+                    color = OrbitTheme.palette.hairline
                 )
-                OrbitSecondaryButton(
-                    text = stringResource(R.string.extensions_install_url),
+                CompactInstallSourceAction(
+                    label = stringResource(R.string.extensions_install_url),
                     icon = Icons.Outlined.Link,
                     onClick = onOpenInstallUrl,
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
                         .testTag("extensions_install_url_button")
                 )
             }
-            if (isBusy) {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("extensions_loading_indicator")
-                )
-            }
         }
+    }
+}
+
+@Composable
+private fun CompactInstallSourceAction(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
+            .clickable(onClick = onClick)
+            .padding(horizontal = OrbitSpacing.medium, vertical = OrbitSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = OrbitTheme.colors.onSurfaceVariant,
+            modifier = Modifier.size(OrbitSizes.IconMedium)
+        )
+        Spacer(modifier = Modifier.width(OrbitSpacing.sm))
+        Text(
+            text = label,
+            style = OrbitTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+            color = OrbitTheme.colors.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -386,23 +479,26 @@ private fun InstalledExtensionCard(
     onOpenOptions: () -> Unit,
     onRequestUninstall: () -> Unit
 ) {
+    val hasOptions = !extension.optionsPageUrl.isNullOrBlank()
+    val hasPopupAction = extension.hasToolbarAction ||
+        (extension.hasActionPopup && extension.optionsPageUrl.isNullOrBlank())
+
     OrbitSurfaceCard(
         modifier = Modifier.testTag("extension_card_${extension.id}")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(OrbitSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = OrbitSpacing.md, vertical = OrbitSpacing.medium),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.medium)
             ) {
                 val extBitmap = remember(extension.iconBitmap) { extension.iconBitmap?.asImageBitmap() }
                 Box(
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier
+                        .size(OrbitSizes.SettingsIconBox)
+                        .alpha(if (extension.enabled) 1f else OrbitAlphas.DisabledTextSoft),
                     contentAlignment = Alignment.Center
                 ) {
                     if (extBitmap != null) {
@@ -410,32 +506,41 @@ private fun InstalledExtensionCard(
                             bitmap = extBitmap,
                             contentDescription = null,
                             modifier = Modifier
-                                .size(24.dp)
-                                .clip(OrbitShapeTokens.Compact)
+                                .size(30.dp)
+                                .clip(OrbitShapeTokens.Chip)
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Outlined.Extension,
                             contentDescription = null,
                             tint = if (extension.enabled) {
-                                MaterialTheme.colorScheme.onSurface
+                                OrbitTheme.colors.onSurface
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                OrbitTheme.colors.onSurfaceVariant
                             },
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(OrbitSizes.IconLarge)
                         )
                     }
                 }
 
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = OrbitSpacing.xxs),
+                    verticalArrangement = Arrangement.spacedBy(OrbitSpacing.xxs)
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.compact)
                     ) {
                         Text(
                             text = extension.name,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = OrbitTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (extension.enabled) {
+                                OrbitTheme.colors.onSurface
+                            } else {
+                                OrbitTheme.colors.onSurfaceVariant
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -452,8 +557,10 @@ private fun InstalledExtensionCard(
                         ?: extension.id
                     Text(
                         text = subtitleText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = OrbitTheme.typography.bodySmall,
+                        color = OrbitTheme.colors.onSurfaceVariant.copy(
+                            alpha = if (extension.enabled) 1f else OrbitAlphas.Placeholder
+                        ),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -466,21 +573,27 @@ private fun InstalledExtensionCard(
                 )
             }
 
-            OrbitSettingSwitchRow(
+            OrbitGroupDivider(insetStart = false)
+
+            OrbitSheetSwitchRow(
                 title = stringResource(R.string.extensions_private_toggle),
                 icon = Icons.Outlined.Lock,
                 checked = extension.allowedInPrivateBrowsing,
                 onCheckedChange = onTogglePrivate,
-                testTag = "extension_private_toggle_${extension.id}"
+                testTag = "extension_private_toggle_${extension.id}",
+                modifier = Modifier.padding(horizontal = OrbitSpacing.xs, vertical = OrbitSpacing.xxs)
             )
 
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(OrbitSpacing.xs)
+            OrbitGroupDivider(insetStart = false)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = OrbitSpacing.xs, vertical = OrbitSpacing.xxs),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (!extension.optionsPageUrl.isNullOrBlank()) {
-                    OrbitSecondaryButton(
+                if (hasOptions) {
+                    OrbitGhostButton(
                         text = stringResource(R.string.extensions_open_options),
                         icon = Icons.Outlined.Tune,
                         enabled = extension.enabled,
@@ -490,8 +603,8 @@ private fun InstalledExtensionCard(
                             .testTag("extension_options_${extension.id}")
                     )
                 }
-                if (extension.hasToolbarAction || (extension.hasActionPopup && extension.optionsPageUrl.isNullOrBlank())) {
-                    OrbitSecondaryButton(
+                if (hasPopupAction) {
+                    OrbitGhostButton(
                         text = stringResource(R.string.extensions_open_popup),
                         icon = Icons.AutoMirrored.Outlined.OpenInNew,
                         enabled = extension.enabled,
@@ -501,15 +614,18 @@ private fun InstalledExtensionCard(
                             .testTag("extension_action_${extension.id}")
                     )
                 }
-                OrbitGhostButton(
-                    text = stringResource(R.string.action_delete),
-                    icon = Icons.Outlined.DeleteOutline,
-                    isDestructive = true,
+                Spacer(modifier = Modifier.weight(1f))
+                IconButton(
                     onClick = onRequestUninstall,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
-                        .testTag("extension_uninstall_${extension.id}")
-                )
+                    modifier = Modifier.testTag("extension_uninstall_${extension.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = stringResource(R.string.action_delete),
+                        tint = OrbitTheme.colors.error,
+                        modifier = Modifier.size(OrbitSizes.IconStandard)
+                    )
+                }
             }
         }
     }

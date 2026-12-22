@@ -276,6 +276,7 @@ class WebChromeScrollCoordinator(
 
     private var overlayAnimJob: Job? = null
     private var overlayTarget = 1f
+    private val overlayAnimatable = Animatable(1f)
 
     private val animSpec = tween<Float>(
         durationMillis = OrbitMotion.StandardMs,
@@ -364,7 +365,8 @@ class WebChromeScrollCoordinator(
             return
         }
         overlayAnimJob = scope.launch {
-            Animatable(start).animateTo(target, animSpec) {
+            overlayAnimatable.snapTo(start)
+            overlayAnimatable.animateTo(target, animSpec) {
                 overlayProgress = value
             }
             if (overlayTarget == target) {
@@ -387,10 +389,13 @@ class WebChromeScrollCoordinator(
             overlayAnimJob?.cancel()
             val start = overlayProgress
             overlayAnimJob = scope.launch {
-                Animatable(start).animateTo(1f, animSpec) {
+                overlayAnimatable.snapTo(start)
+                overlayAnimatable.animateTo(1f, animSpec) {
                     overlayProgress = value
                 }
-                overlayProgress = 1f
+                if (overlayTarget == 1f) {
+                    overlayProgress = 1f
+                }
             }
         } else {
             overlayAnimJob?.cancel()

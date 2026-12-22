@@ -29,7 +29,8 @@ data class ExtensionPermissionPromptUi(
     val version: String,
     val permissions: List<String>,
     val origins: List<String>,
-    val isUpdate: Boolean = false
+    val isUpdate: Boolean = false,
+    val isInstallPrompt: Boolean = false
 )
 
 data class ExtensionPopupState(

@@ -491,6 +491,13 @@ fun OrbitNavHost(
         ExtensionPermissionDialog(
             prompt = prompt,
             onAllow = { container.extensionManager.resolvePermissionPrompt(prompt.requestId, allow = true) },
+            onAllowWithPrivateOption = { allowPrivate ->
+                container.extensionManager.resolvePermissionPrompt(
+                    requestId = prompt.requestId,
+                    allow = true,
+                    allowInPrivateBrowsing = allowPrivate
+                )
+            },
             onDeny = { container.extensionManager.resolvePermissionPrompt(prompt.requestId, allow = false) }
         )
     }

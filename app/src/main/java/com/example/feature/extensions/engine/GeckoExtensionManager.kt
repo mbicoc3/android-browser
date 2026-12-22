@@ -129,11 +129,15 @@ class GeckoExtensionManager(
                 handleExtensionRemoved(extensionId, name, emitStatus = false)
             }
         )
-        scheduleRefresh(delayMs = 120L)
+        scheduleRefresh(delayMs = 0L)
     }
 
-    fun resolvePermissionPrompt(requestId: String, allow: Boolean) {
-        promptCoordinator.resolve(requestId, allow)
+    fun resolvePermissionPrompt(
+        requestId: String,
+        allow: Boolean,
+        allowInPrivateBrowsing: Boolean = false
+    ) {
+        promptCoordinator.resolve(requestId, allow, allowInPrivateBrowsing)
     }
 
     /**
@@ -189,6 +193,7 @@ class GeckoExtensionManager(
                             }
                             sessionCoordinator.bindExtensionAcrossSessions(ext)
                         }
+                        syncActiveTabForExtensions(runtime.webExtensionController)
                         val mapped = filtered.map { ext -> mapToUi(ext) }
                         _uiState.update { it.copy(extensions = mapped, isLoading = false) }
                         syncExtensionIcons(filtered)
@@ -296,6 +301,9 @@ class GeckoExtensionManager(
             result.accept(
                 { updated ->
                     applyUpdatedExtension(updated, isEnabledHint = enabled)
+                    if (enabled) {
+                        postStatusMessage("Enabled — reload open tabs to apply")
+                    }
                     refreshExtensions()
                 },
                 { err -> postStatusMessage(err?.message ?: "Failed to update extension") }
@@ -310,6 +318,9 @@ class GeckoExtensionManager(
             controller.setAllowedInPrivateBrowsing(ext, allowed).accept(
                 { updated ->
                     applyUpdatedExtension(updated)
+                    if (allowed) {
+                        postStatusMessage("Allowed in Private tabs — reload tab to apply")
+                    }
                     refreshExtensions()
                 },
                 { err -> postStatusMessage(err?.message ?: "Failed to update private access") }
@@ -419,12 +430,20 @@ class GeckoExtensionManager(
                 bindExtensionDelegates(updated)
             }
             sessionCoordinator.bindExtensionAcrossSessions(updated)
+            GeckoRuntimeManager.webExtensionControllerOrNull()?.let(::syncActiveTabForExtensions)
         } else {
             if (_uiState.value.activePopup?.extensionId == updated.id) closePopup()
             val prevIdentity = boundExtensionIdentities.remove(updated.id) ?: newIdentity
             sessionCoordinator.removeExtension(updated.id, prevIdentity)
         }
         rebuildExtensionUiList()
+    }
+
+    private fun syncActiveTabForExtensions(controller: WebExtensionController) {
+        val activeSession = sessionCoordinator.getActiveSessionOrNull() ?: return
+        if (activeSession.isOpen) {
+            runCatching { controller.setTabActive(activeSession, true) }
+        }
     }
 
     private fun handleExtensionRemoved(extensionId: String, displayName: String?, emitStatus: Boolean) {

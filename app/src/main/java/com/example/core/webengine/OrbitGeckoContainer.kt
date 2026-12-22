@@ -119,7 +119,9 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
         boundWrapper = geckoWrapper
         geckoWrapper.syncExternalOpenStateIfNeeded()
         val target = geckoWrapper.geckoSession
-        if (geckoView.session !== target) {
+        val sessionChanged = previous !== geckoWrapper
+        val sessionSwappedOnView = geckoView.session !== target
+        if (sessionSwappedOnView) {
             if (geckoView.session != null) {
                 runCatching { geckoView.releaseSession() }
             }
@@ -128,7 +130,9 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
             appliedVerticalClippingPx = Int.MIN_VALUE
         }
         geckoWrapper.attachGeckoView(geckoView)
-        scrollController.resetForBoundSession(geckoWrapper.lastKnownScrollY)
+        if (sessionChanged || sessionSwappedOnView) {
+            scrollController.resetForBoundSession(geckoWrapper.lastKnownScrollY)
+        }
         applyDynamicToolbarInsetsIfReady()
     }
 
@@ -292,22 +296,24 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val isCancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
                 canEnterPullThisGesture = false
-                if (event.actionMasked != MotionEvent.ACTION_UP) {
-                    addCompensatedMovementToVelocityTracker(event)
-                }
-                velocityTracker?.computeCurrentVelocity(1000, maxFlingVelocity)
-                val rawVy = if (event.actionMasked == MotionEvent.ACTION_UP) velocityTracker?.yVelocity ?: 0f else 0f
-                val lastStep = scrollController.lastNonZeroBarStepDy
-                val velocityY = when {
-                    lastStep < 0f -> rawVy.coerceAtMost(0f)
-                    lastStep > 0f -> rawVy.coerceAtLeast(0f)
-                    else -> rawVy
+                val velocityY = if (!isCancelled) {
+                    velocityTracker?.computeCurrentVelocity(1000, maxFlingVelocity)
+                    val rawVy = velocityTracker?.yVelocity ?: 0f
+                    val lastStep = scrollController.lastNonZeroBarStepDy
+                    when {
+                        lastStep < 0f -> rawVy.coerceAtMost(0f)
+                        lastStep > 0f -> rawVy.coerceAtLeast(0f)
+                        else -> rawVy
+                    }
+                } else {
+                    0f
                 }
                 recycleVelocityTracker()
 
                 if (pullRefreshEnabled && isPullActive) {
-                    val trigger = event.actionMasked == MotionEvent.ACTION_UP && OrbitPullRefreshMath.shouldTriggerRefresh(currentFraction)
+                    val trigger = !isCancelled && OrbitPullRefreshMath.shouldTriggerRefresh(currentFraction)
                     isPullActive = false; sentCancelToChild = false; handedOffAfterPull = false
                     currentFraction = 0f
                     scrollController.onUpOrCancelPointerReset()
@@ -319,7 +325,7 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
 
                 val handled = dispatchChildEvent(event, recordVelocity = false)
                 handedOffAfterPull = false
-                scrollController.onFinishGesture(event, currentScrollYProvider(), velocityY)
+                scrollController.onFinishGesture(event, currentScrollYProvider(), velocityY, isCancelled = isCancelled)
                 return handled
             }
         }
@@ -343,25 +349,6 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
             touchSlop = touchSlop,
             viewHeight = height
         ) { ev -> super.dispatchTouchEvent(ev) }
-    }
-
-    private fun addCompensatedMovementToVelocityTracker(event: MotionEvent) {
-        val vt = velocityTracker ?: return
-        if (handedOffAfterPull || scrollController.isMultiTouchActive() ||
-            event.pointerCount > 1 || event.getPointerId(0) != activePointerId
-        ) {
-            vt.addMovement(event)
-            return
-        }
-        val correctionY = (downLocalY + (event.rawY - downRawY)) - event.y
-        if (abs(correctionY) < 0.5f) {
-            vt.addMovement(event)
-            return
-        }
-        val copy = MotionEvent.obtain(event)
-        copy.offsetLocation(0f, correctionY)
-        vt.addMovement(copy)
-        copy.recycle()
     }
 
     private fun dispatchChildEvent(event: MotionEvent, recordVelocity: Boolean): Boolean {

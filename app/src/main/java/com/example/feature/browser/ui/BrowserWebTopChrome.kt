@@ -67,6 +67,7 @@ internal fun BrowserWebTopChrome(
                 focusManager.clearFocus()
             },
             onReloadOrStop = viewModel::reloadOrStop,
+            onHardReload = viewModel::hardReload,
             onOpenTabs = {
                 onBeforeTabLeave()
                 onOpenTabs()
@@ -75,6 +76,7 @@ internal fun BrowserWebTopChrome(
                 onBeforeTabLeave()
                 viewModel.switchTabByOffset(offset)
             },
+            tabsCount = state.tabs.size,
             onInspectSiteData = {
                 onBeforeTabLeave()
                 onCloseQuickPanel()

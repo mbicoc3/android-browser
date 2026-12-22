@@ -75,18 +75,28 @@ class OrbitGeckoView @JvmOverloads constructor(
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val listener = onTouchInputDetail
-        if (listener == null || session == null) {
+        val action = event.actionMasked
+        if (listener == null || session == null ||
+            action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+        ) {
             return super.onTouchEvent(event)
         }
-        if (event.actionMasked == MotionEvent.ACTION_DOWN && !isFocused) {
+        if (action == MotionEvent.ACTION_DOWN && !isFocused) {
             requestFocus()
         }
-        onTouchEventForDetailResult(event).accept { detail ->
-            if (detail != null) {
-                listener(detail)
-            }
+        return runCatching {
+            onTouchEventForDetailResult(event).accept(
+                { detail ->
+                    if (detail != null) {
+                        listener(detail)
+                    }
+                },
+                { _ -> }
+            )
+            true
+        }.getOrElse {
+            super.onTouchEvent(event)
         }
-        return true
     }
 
     private val wrappedAutofillDelegate = OrbitGeckoAutofillDelegate(

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -78,7 +79,8 @@ data class BrowserPageMenuCallbacks(
     val onOpenExtensions: () -> Unit = {},
     val onOpenExtensionAction: (String) -> Unit = {},
     val onOpenExtensionOptions: (String) -> Unit = {},
-    val onTriggerSystemAutofill: () -> Unit = {}
+    val onTriggerSystemAutofill: () -> Unit = {},
+    val onHardReload: () -> Unit = {}
 )
 
 @Composable
@@ -305,6 +307,18 @@ fun BrowserPageMoreMenu(
             },
             modifier = Modifier.testTag("more_menu_save_offline")
         )
+
+        if (!isOfflineArchive) {
+            OrbitPopupMenuItem(
+                text = stringResource(R.string.more_menu_hard_reload),
+                icon = Icons.Outlined.Sync,
+                onClick = {
+                    onDismiss()
+                    callbacks.onHardReload()
+                },
+                modifier = Modifier.testTag("more_menu_hard_reload")
+            )
+        }
 
         if (!isOfflineArchive && showSystemAutofillAction) {
             OrbitPopupMenuItem(

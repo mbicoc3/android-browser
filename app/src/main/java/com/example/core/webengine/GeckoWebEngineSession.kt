@@ -182,9 +182,11 @@ class GeckoWebEngineSession(
     private fun reloadInternal(bypassCache: Boolean) {
         if (isDestroyed) return
         deferredExternalOpenPending = false
-        val shouldBypassCache = bypassCache || lastLoadFailed
+        val flags = GeckoSessionRuntimeSupport.resolveReloadFlags(
+            forceBypassCache = bypassCache,
+            lastLoadFailed = lastLoadFailed
+        )
         lastLoadFailed = false
-        val flags = if (shouldBypassCache) GeckoSession.LOAD_FLAGS_BYPASS_CACHE else GeckoSession.LOAD_FLAGS_NONE
         val wasOpen = isOpen || geckoSession.isOpen
         ensureOpen()
         if (wasOpen) {
@@ -479,12 +481,16 @@ class GeckoWebEngineSession(
                     if (attachedGeckoViewRef?.get() != null) {
                         isSessionActive = true
                         geckoSession.setActive(true)
-                        runCatching { geckoSession.setFocused(true) }
+                        runCatching {
+                            geckoSession.setFocused(true)
+                            GeckoRuntimeManager.webExtensionControllerOrNull()?.setTabActive(geckoSession, true)
+                        }
                         GeckoRuntimeManager.getSessionExtensionHost()?.onSessionActiveChanged(tabId, geckoSession, true)
                     }
                     restoreOrReloadAfterProcessLoss()
                 }
             } else if (!recoveryUrl.isNullOrBlank()) {
+                lastLoadFailed = true
                 mainHandler.post {
                     callbacks.onMainFrameNetworkError(tabId, recoveryUrl, -1, "Page process crashed")
                 }

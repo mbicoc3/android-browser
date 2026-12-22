@@ -261,7 +261,8 @@ internal object ExtensionUiMapper {
         permissions: Array<String>,
         origins: Array<String>,
         dataCollectionPermissions: Array<String>,
-        isUpdate: Boolean
+        isUpdate: Boolean,
+        isInstallPrompt: Boolean = false
     ): ExtensionPermissionPromptUi {
         val allPerms = (permissions.toList() + dataCollectionPermissions.toList())
             .filter { it.isNotBlank() }
@@ -273,7 +274,8 @@ internal object ExtensionUiMapper {
             version = extension.metaData.version.orEmpty(),
             permissions = allPerms,
             origins = origins.toList().filter { it.isNotBlank() },
-            isUpdate = isUpdate
+            isUpdate = isUpdate,
+            isInstallPrompt = isInstallPrompt
         )
     }
 

@@ -102,6 +102,122 @@ class BottomSheetAndTabSwipeTest {
     }
 
     @Test
+    fun bottomTabIcon_fastFlickAndRapidSwipes_switchEveryTime() {
+        val switches = mutableListOf<Int>()
+        var openedTabs = 0
+
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.DARK) {
+                BrowserBottomBar(
+                    canGoBack = true,
+                    canGoForward = true,
+                    tabsCount = 4,
+                    isIncognito = false,
+                    isStartPage = false,
+                    isLightSolidStart = false,
+                    onBack = {},
+                    onForward = {},
+                    onNewTab = {},
+                    onGoHome = {},
+                    onOpenTabs = { openedTabs++ },
+                    onNewIncognitoTab = {},
+                    onSwitchTab = { switches.add(it) },
+                    onOpenTools = {}
+                )
+            }
+        }
+
+        // Ultra-fast 1-frame flick left -> right -> left
+        composeRule.onNodeWithTag("bottom_tabs_button").performTouchInput {
+            swipeLeft(startX = centerX + 12f, endX = centerX - 28f, durationMillis = 16)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bottom_tabs_button").performTouchInput {
+            swipeRight(startX = centerX - 12f, endX = centerX + 28f, durationMillis = 16)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bottom_tabs_button").performTouchInput {
+            swipeLeft(startX = centerX + 12f, endX = centerX - 28f, durationMillis = 16)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(1, -1, 1), switches)
+        assertEquals(0, openedTabs)
+    }
+
+    @Test
+    fun bottomTabIcon_dragPastSlopAndPause_doesNotOpenIncognitoAndSwitchesTab() {
+        val switches = mutableListOf<Int>()
+        var openedPrivate = 0
+
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.DARK) {
+                BrowserBottomBar(
+                    canGoBack = false,
+                    canGoForward = false,
+                    tabsCount = 3,
+                    isIncognito = false,
+                    isStartPage = false,
+                    isLightSolidStart = false,
+                    onBack = {},
+                    onForward = {},
+                    onNewTab = {},
+                    onGoHome = {},
+                    onOpenTabs = {},
+                    onNewIncognitoTab = { openedPrivate++ },
+                    onSwitchTab = { switches.add(it) },
+                    onOpenTools = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("bottom_tabs_button").performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(-22f, 0f), delayMillis = 16)
+            advanceEventTime(700L)
+            moveBy(androidx.compose.ui.geometry.Offset(-48f, 0f), delayMillis = 16)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, openedPrivate)
+        assertEquals(listOf(1), switches)
+    }
+
+    @Test
+    fun bottomBar_horizontalSwipeOutsideTabIcon_switchesTabOnce() {
+        val switches = mutableListOf<Int>()
+
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.DARK) {
+                BrowserBottomBar(
+                    canGoBack = true,
+                    canGoForward = true,
+                    tabsCount = 3,
+                    isIncognito = false,
+                    isStartPage = false,
+                    isLightSolidStart = false,
+                    onBack = {},
+                    onForward = {},
+                    onNewTab = {},
+                    onGoHome = {},
+                    onOpenTabs = {},
+                    onNewIncognitoTab = {},
+                    onSwitchTab = { switches.add(it) },
+                    onOpenTools = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("bottom_back_button").performTouchInput {
+            swipeLeft(startX = centerX + 18f, endX = centerX - 95f, durationMillis = 100)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(1), switches)
+    }
+
+    @Test
     fun toolsMenuSheet_redesigned2050_preservesAllControlsAndGestureCard() {
         var clickedModuleId: String? = null
         var toggledShield = false

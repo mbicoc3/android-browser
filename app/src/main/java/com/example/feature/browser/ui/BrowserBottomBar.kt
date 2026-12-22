@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -131,20 +132,54 @@ fun BrowserBottomBar(
             .fillMaxWidth()
             .pointerInput(Unit) {
                 val swipeUpThresholdPx = 22.dp.toPx()
-                val swipeHorizThresholdPx = 34.dp.toPx()
+                val swipeHorizThresholdPx = 30.dp.toPx()
+                val flickMinDragPx = 16.dp.toPx()
+                val flickVelocityPx = 300.dp.toPx()
+                val velocityTracker = VelocityTracker()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    velocityTracker.resetTracking()
+                    velocityTracker.addPosition(down.uptimeMillis, down.position)
+                    var shouldDrain = false
                     while (true) {
                         val event = awaitPointerEvent()
+                        if (event.changes.count { it.pressed } > 1) {
+                            shouldDrain = true
+                            break
+                        }
                         val change = event.changes.firstOrNull { it.id == down.id }
                             ?: event.changes.firstOrNull()
-                        if (change == null || !change.pressed || change.isConsumed) break
+                        if (change == null || change.isConsumed) break
 
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
                         val dx = change.position.x - down.position.x
                         val dy = change.position.y - down.position.y
 
+                        if (!change.pressed) {
+                            val velocity = velocityTracker.calculateVelocity()
+                            val vx = velocity.x
+                            val vy = velocity.y
+                            if ((dy <= -swipeUpThresholdPx || (dy <= -flickMinDragPx && vy <= -flickVelocityPx)) &&
+                                abs(dy) > abs(dx) * 1.15f
+                            ) {
+                                change.consume()
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                currentOnOpenTools()
+                            } else if (currentTabsCount > 1 &&
+                                (abs(dx) >= swipeHorizThresholdPx ||
+                                    (abs(dx) >= flickMinDragPx && abs(vx) >= flickVelocityPx && (dx * vx) > 0f)) &&
+                                abs(dx) > abs(dy) * 1.15f
+                            ) {
+                                change.consume()
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                currentOnSwitchTab(if (dx < 0f) 1 else -1)
+                            }
+                            break
+                        }
+
                         if (dy <= -swipeUpThresholdPx && abs(dy) > abs(dx) * 1.15f) {
                             change.consume()
+                            shouldDrain = true
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             currentOnOpenTools()
                             break
@@ -152,12 +187,20 @@ fun BrowserBottomBar(
 
                         if (currentTabsCount > 1 &&
                             abs(dx) >= swipeHorizThresholdPx &&
-                            abs(dx) > abs(dy) * 1.25f
+                            abs(dx) > abs(dy) * 1.15f
                         ) {
                             change.consume()
+                            shouldDrain = true
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             currentOnSwitchTab(if (dx < 0f) 1 else -1)
                             break
+                        }
+                    }
+                    if (shouldDrain) {
+                        while (true) {
+                            val drain = awaitPointerEvent()
+                            drain.changes.forEach { it.consume() }
+                            if (drain.changes.none { it.pressed }) break
                         }
                     }
                 }

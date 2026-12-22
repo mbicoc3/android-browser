@@ -68,6 +68,11 @@ internal class OrbitGeckoScrollController(context: Context) {
 
     fun resetForBoundSession(scrollY: Int) {
         lastReportedScrollY = scrollY
+        gestureStartScrollY = scrollY
+        gestureAxis = GestureAxis.NONE
+        touchInputBlockedForBars = false
+        hasScrolledDuringGesture = false
+        resetBarTrackingState()
     }
 
     fun syncBarsHiddenState(hidden: Boolean) {
@@ -106,6 +111,7 @@ internal class OrbitGeckoScrollController(context: Context) {
         barNetDragDy = 0f
         barAccumDy = 0f
         lastNonZeroBarStepDy = 0f
+        chromeScrollCoordinator?.beginScrub()
     }
 
     fun onGeckoTouchDetail(detail: PanZoomController.InputResultDetail): Pair<Boolean, Boolean> {
@@ -230,10 +236,10 @@ internal class OrbitGeckoScrollController(context: Context) {
         return scrollY > 0
     }
 
-    fun onFinishGesture(event: MotionEvent, scrollY: Int, velocityY: Float) {
+    fun onFinishGesture(event: MotionEvent, scrollY: Int, velocityY: Float, isCancelled: Boolean = false) {
         isPointerDown = false
         val coordinator = chromeScrollCoordinator
-        if (scrollToHideEnabled && !wasMultiTouchGesture && !touchInputBlockedForBars && gestureAxis != GestureAxis.HORIZONTAL) {
+        if (!isCancelled && scrollToHideEnabled && !wasMultiTouchGesture && !touchInputBlockedForBars && gestureAxis != GestureAxis.HORIZONTAL) {
             if (coordinator != null && hasClearedBarSlop) {
                 val targetVisible = OrbitScrollBarMath.resolveReleaseVisibility(
                     currentProgress = coordinator.overlayProgress,

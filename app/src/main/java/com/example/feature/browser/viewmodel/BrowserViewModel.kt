@@ -1334,6 +1334,20 @@ class BrowserViewModel(
         }
     }
 
+    fun hardReload() {
+        val active = _uiState.value.activeTab ?: return
+        if (UrlUtils.isStartPage(active.url)) return
+        _uiState.update { state ->
+            state.copy(
+                blockedSiteHint = if (state.blockedSiteHint?.tabId == active.id) null else state.blockedSiteHint,
+                tabs = state.tabs.map { tab ->
+                    if (tab.id == active.id) tab.copy(isLoading = true, progress = 8) else tab
+                }
+            )
+        }
+        _webCommands.tryEmit(WebCommand.Reload(active.id, bypassCache = true))
+    }
+
     fun goHome() {
         val active = _uiState.value.activeTab ?: return
         val homeUrl = _uiState.value.preferences.homepageUrl

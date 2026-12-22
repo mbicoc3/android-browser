@@ -13,6 +13,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -198,7 +199,7 @@ fun BrowserScreen(
                 val tabId = latestActiveTabId.value
                 if (!latestIsStartPage.value && tabId != null) {
                     isPullRefreshing = true
-                    sessionPool.getSessionIfPresent(tabId)?.reloadBypassingCache()
+                    sessionPool.getSessionIfPresent(tabId)?.reload()
                 }
             }
             override fun onPullCancelled() {
@@ -408,6 +409,11 @@ fun BrowserScreen(
         )
     }
 
+    val currentBottomChrome by rememberUpdatedState(bottomChromeContent)
+    val persistentBottomChrome: @Composable () -> Unit = remember {
+        movableContentOf { currentBottomChrome() }
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val imeBottomDp = with(density) { imeBottomPx.toDp() }
         val omniboxPanelMaxHeight = (maxHeight - imeBottomDp - 120.dp).coerceIn(170.dp, 420.dp)
@@ -445,12 +451,12 @@ fun BrowserScreen(
                         onDirectImageDownload = { url, mime -> handleInstantDownload(url, null, mime) }
                     )
                 },
-                bottomChrome = bottomChromeContent
+                bottomChrome = persistentBottomChrome
             )
         } else {
             Scaffold(
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                bottomBar = { if (!isImeVisible) bottomChromeContent() }
+                bottomBar = { if (!isImeVisible) persistentBottomChrome() }
             ) { innerPadding ->
                 Box(modifier = Modifier.fillMaxSize()) {
                     StartPageContent(

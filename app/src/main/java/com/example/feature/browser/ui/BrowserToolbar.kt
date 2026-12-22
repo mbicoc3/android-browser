@@ -2,6 +2,7 @@ package com.example.feature.browser.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +61,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -110,8 +112,10 @@ fun BrowserOmniboxBar(
     onSubmit: () -> Unit,
     onSubmitInput: (String) -> Unit = { _ -> onSubmit() },
     onReloadOrStop: () -> Unit,
+    onHardReload: (() -> Unit)? = null,
     onOpenTabs: () -> Unit = {},
     onSwitchTab: (Int) -> Unit = {},
+    tabsCount: Int = 2,
     onInspectSiteData: (() -> Unit)? = null,
     onDirectImageDownload: () -> Unit = {},
     multiPurposeCallbacks: OmniboxMultiPurposeCallbacks,
@@ -141,6 +145,7 @@ fun BrowserOmniboxBar(
     val haptic = LocalHapticFeedback.current
     val currentFocused by rememberUpdatedState(isOmniboxFocused)
     val currentQuickOpen by rememberUpdatedState(isQuickPanelOpen)
+    val currentTabsCount by rememberUpdatedState(tabsCount)
     val currentOnOpenTabs by rememberUpdatedState(onOpenTabs)
     val currentOnSwitchTab by rememberUpdatedState(onSwitchTab)
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -177,15 +182,16 @@ fun BrowserOmniboxBar(
                     shape = CircleShape,
                     modifier = Modifier
                         .weight(1f)
-                        .graphicsLayer { translationX = pillOffsetX.value }
                         .omniboxPillSwipeGestures(
                             pillOffsetX = pillOffsetX,
                             pillScope = pillScope,
                             haptic = haptic,
                             isBlockedProvider = { currentFocused || currentQuickOpen },
+                            canSwitchTabProvider = { currentTabsCount > 1 },
                             onOpenTabs = { currentOnOpenTabs() },
                             onSwitchTab = { offset -> currentOnSwitchTab(offset) }
                         )
+                        .graphicsLayer { translationX = pillOffsetX.value }
                 ) {
                     Row(
                         modifier = Modifier
@@ -436,18 +442,34 @@ fun BrowserOmniboxBar(
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
-                                IconButton(
-                                    onClick = onReloadOrStop,
+                                val isLoading = activeTab?.isLoading == true
+                                val currentOnReloadOrStop by rememberUpdatedState(onReloadOrStop)
+                                val currentOnHardReload by rememberUpdatedState(onHardReload)
+                                val reloadDesc = stringResource(
+                                    if (isLoading) R.string.action_stop else R.string.action_reload
+                                )
+                                Box(
                                     modifier = Modifier
                                         .size(30.dp)
                                         .clip(CircleShape)
-                                        .testTag("omnibox_reload_button")
+                                        .combinedClickable(
+                                            onClick = { currentOnReloadOrStop() },
+                                            onLongClick = if (!isLoading && currentOnHardReload != null) {
+                                                {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    currentOnHardReload?.invoke()
+                                                }
+                                            } else {
+                                                null
+                                            }
+                                        )
+                                        .testTag("omnibox_reload_button"),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = if (activeTab?.isLoading == true) Icons.Outlined.Close else Icons.Outlined.Refresh,
-                                        contentDescription = stringResource(
-                                            if (activeTab?.isLoading == true) R.string.action_stop else R.string.action_reload
-                                        ),
+                                        imageVector = if (isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh,
+                                        contentDescription = reloadDesc,
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }

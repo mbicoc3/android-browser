@@ -10,11 +10,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -27,6 +32,7 @@ import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSheetKicker
 import com.example.core.ui.components.OrbitSheetPanel
+import com.example.core.ui.components.OrbitSheetSwitchRow
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.extensions.model.ExtensionPermissionPromptUi
 
@@ -34,8 +40,10 @@ import com.example.feature.extensions.model.ExtensionPermissionPromptUi
 fun ExtensionPermissionDialog(
     prompt: ExtensionPermissionPromptUi,
     onAllow: () -> Unit,
-    onDeny: () -> Unit
+    onDeny: () -> Unit,
+    onAllowWithPrivateOption: ((Boolean) -> Unit)? = null
 ) {
+    var allowInPrivateTabs by remember(prompt.requestId) { mutableStateOf(false) }
     val titleText = if (prompt.isUpdate) {
         stringResource(R.string.extensions_prompt_update_title)
     } else {
@@ -64,7 +72,13 @@ fun ExtensionPermissionDialog(
             )
             OrbitPrimaryButton(
                 text = stringResource(R.string.extensions_prompt_allow),
-                onClick = onAllow,
+                onClick = {
+                    if (onAllowWithPrivateOption != null) {
+                        onAllowWithPrivateOption(allowInPrivateTabs)
+                    } else {
+                        onAllow()
+                    }
+                },
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
@@ -145,6 +159,18 @@ fun ExtensionPermissionDialog(
                         }
                     }
                 }
+            }
+        }
+        if (prompt.isInstallPrompt) {
+            OrbitSheetPanel {
+                OrbitSheetSwitchRow(
+                    icon = Icons.Outlined.Lock,
+                    title = stringResource(R.string.extensions_private_toggle),
+                    checked = allowInPrivateTabs,
+                    onCheckedChange = { allowInPrivateTabs = it },
+                    testTag = "extension_prompt_private_switch",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                )
             }
         }
     }

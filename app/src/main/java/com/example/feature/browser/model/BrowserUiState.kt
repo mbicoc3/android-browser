@@ -94,7 +94,7 @@ data class SpeedDialShortcut(
 
 sealed interface WebCommand {
     data class LoadUrl(val tabId: String, val url: String) : WebCommand
-    data class Reload(val tabId: String) : WebCommand
+    data class Reload(val tabId: String, val bypassCache: Boolean = false) : WebCommand
     data class StopLoading(val tabId: String) : WebCommand
     data class GoBack(val tabId: String) : WebCommand
     data class GoForward(val tabId: String) : WebCommand

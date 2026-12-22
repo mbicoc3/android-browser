@@ -92,6 +92,20 @@ internal object GeckoSessionRuntimeSupport {
             ?: lastDispatchedUrl?.takeIf { !UrlUtils.isStartPage(it) }
     }
 
+    fun shouldBypassCacheOnReload(
+        forceBypassCache: Boolean,
+        lastLoadFailed: Boolean
+    ): Boolean = forceBypassCache || lastLoadFailed
+
+    fun resolveReloadFlags(
+        forceBypassCache: Boolean,
+        lastLoadFailed: Boolean
+    ): Int = if (shouldBypassCacheOnReload(forceBypassCache, lastLoadFailed)) {
+        GeckoSession.LOAD_FLAGS_BYPASS_CACHE
+    } else {
+        GeckoSession.LOAD_FLAGS_NONE
+    }
+
     fun mapGeckoContentPermission(permission: Int): SitePermissionType? = when (permission) {
         GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> SitePermissionType.LOCATION
         GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> SitePermissionType.NOTIFICATIONS

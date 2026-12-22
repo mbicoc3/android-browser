@@ -257,6 +257,14 @@ internal fun rememberBrowserPageMenuCallbacks(
             }
         },
         onFindInPage = { viewModel.toggleFindInPage(true) },
+        onHardReload = {
+            if (!isStartPage && activeTab != null) {
+                viewModel.hardReload()
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(context.getString(R.string.msg_hard_reload))
+                }
+            }
+        },
         onSaveOffline = {
             val tab = activeTab ?: return@BrowserPageMenuCallbacks
             val session = sessionPool.getSessionIfPresent(tab.id) ?: return@BrowserPageMenuCallbacks
@@ -344,7 +352,9 @@ internal fun BrowserWebCommandsEffect(
                         session.loadUrl(command.url)
                     }
                 }
-                is WebCommand.Reload -> sessionPool.getSessionIfPresent(command.tabId)?.reload()
+                is WebCommand.Reload -> sessionPool.getSessionIfPresent(command.tabId)?.let { session ->
+                    if (command.bypassCache) session.reloadBypassingCache() else session.reload()
+                }
                 is WebCommand.StopLoading -> sessionPool.getSessionIfPresent(command.tabId)?.stopLoading()
                 is WebCommand.GoBack -> {
                     val session = sessionPool.getSessionIfPresent(command.tabId)
