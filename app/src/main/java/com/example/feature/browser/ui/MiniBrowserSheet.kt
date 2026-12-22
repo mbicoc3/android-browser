@@ -191,6 +191,7 @@ internal fun MiniBrowserSheet(
         activeTabId = activeTabId,
         speedDialItems = speedDialItems,
         searchEngine = preferences.searchEngine,
+        hasActivePopup = activePopupWrapper != null,
         onSubmitOmnibox = viewModel::submitMiniBrowserOmnibox,
         onReloadOrStop = viewModel::reloadOrStopMiniBrowser,
         onToggleHeight = viewModel::toggleMiniBrowserHeight,
@@ -275,7 +276,7 @@ internal fun MiniBrowserSheet(
                     miniWrapper?.keepAliveWithoutFocus()
                     activePopupWrapper?.resumeSession()
                 }
-                if (displayWrapper != null) {
+                if (displayWrapper != null && !displayWrapper.isClosedOrDestroyed) {
                     displayWrapper.syncExternalOpenStateIfNeeded()
                     if (geckoView.session !== displayWrapper.geckoSession) {
                         if (geckoView.session != null) {
@@ -334,6 +335,7 @@ internal fun MiniBrowserSheetContent(
     activeTabId: String,
     speedDialItems: List<SpeedDialShortcut>,
     searchEngine: com.example.core.common.SearchEngine = com.example.core.common.SearchEngine.DUCKDUCKGO,
+    hasActivePopup: Boolean = false,
     onSubmitOmnibox: (String) -> Unit,
     onReloadOrStop: () -> Unit,
     onToggleHeight: () -> Unit,
@@ -363,7 +365,7 @@ internal fun MiniBrowserSheetContent(
     val omniboxFocusRequester = remember { FocusRequester() }
 
     BackHandler(onBack = {
-        if (hasWebPage && miniState.canGoBack) {
+        if (shouldMiniBackNavigateOrClosePopup(hasActivePopup, hasWebPage, miniState.canGoBack)) {
             onBack()
         } else {
             onMinimize()
@@ -467,3 +469,9 @@ internal fun MiniBrowserSheetContent(
         }
     }
 }
+
+internal fun shouldMiniBackNavigateOrClosePopup(
+    hasActivePopup: Boolean,
+    hasWebPage: Boolean,
+    canGoBack: Boolean
+): Boolean = hasActivePopup || (hasWebPage && canGoBack)

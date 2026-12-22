@@ -64,9 +64,14 @@ class OrbitSiteUnblockManager(
     @Volatile
     private var hasExplicitModeApplied: Boolean = false
 
-    fun addProxyStateListener(listener: (SiteUnblockStatus) -> Unit): () -> Unit {
+    fun addProxyStateListener(
+        notifyImmediately: Boolean = true,
+        listener: (SiteUnblockStatus) -> Unit
+    ): () -> Unit {
         proxyStateListeners.add(listener)
-        listener(_status.value)
+        if (notifyImmediately) {
+            listener(_status.value)
+        }
         return { proxyStateListeners.remove(listener) }
     }
 

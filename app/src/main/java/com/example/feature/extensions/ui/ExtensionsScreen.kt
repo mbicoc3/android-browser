@@ -26,6 +26,8 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Tune
@@ -56,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitConfirmDialog
+import com.example.core.ui.components.OrbitDialog
 import com.example.core.ui.theme.OrbitShapeTokens
 import com.example.core.ui.components.OrbitEmptyState
 import com.example.core.ui.components.OrbitGhostButton
@@ -65,6 +68,7 @@ import com.example.core.ui.components.OrbitSectionHeader
 import com.example.core.ui.components.OrbitSettingSwitchRow
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitSwitch
+import com.example.core.ui.components.OrbitTextField
 import com.example.core.ui.components.OrbitTopBar
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.extensions.engine.GeckoExtensionManager
@@ -76,6 +80,7 @@ import com.example.feature.extensions.viewmodel.ExtensionsViewModel
 fun ExtensionsScreen(
     viewModel: ExtensionsViewModel,
     onBrowseAmo: (String) -> Unit,
+    onBrowseDesktopAmo: (String) -> Unit = onBrowseAmo,
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -90,6 +95,7 @@ fun ExtensionsScreen(
     ExtensionsScreenContent(
         uiState = uiState,
         onBrowseAmo = { onBrowseAmo(GeckoExtensionManager.AMO_ANDROID_HOME_URL) },
+        onBrowseDesktopAmo = { onBrowseDesktopAmo(GeckoExtensionManager.AMO_DESKTOP_HOME_URL) },
         onPickXpi = {
             xpiPickerLauncher.launch(
                 arrayOf(
@@ -100,6 +106,7 @@ fun ExtensionsScreen(
                 )
             )
         },
+        onInstallFromUrl = viewModel::installFromUrl,
         onRefresh = viewModel::refresh,
         onToggleEnabled = viewModel::setEnabled,
         onTogglePrivateBrowsing = viewModel::setAllowedInPrivateBrowsing,
@@ -115,7 +122,9 @@ fun ExtensionsScreen(
 fun ExtensionsScreenContent(
     uiState: ExtensionsUiState,
     onBrowseAmo: () -> Unit,
+    onBrowseDesktopAmo: () -> Unit = {},
     onPickXpi: () -> Unit,
+    onInstallFromUrl: (String) -> Unit = {},
     onRefresh: () -> Unit,
     onToggleEnabled: (String, Boolean) -> Unit,
     onTogglePrivateBrowsing: (String, Boolean) -> Unit,
@@ -127,6 +136,8 @@ fun ExtensionsScreenContent(
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingUninstall by remember { mutableStateOf<InstalledExtensionUi?>(null) }
+    var showInstallUrlDialog by remember { mutableStateOf(false) }
+    var installUrlInput by remember { mutableStateOf("") }
 
     LaunchedEffect(uiState.statusMessage) {
         val message = uiState.statusMessage
@@ -171,7 +182,12 @@ fun ExtensionsScreenContent(
                 ExtensionsInstallHeaderCard(
                     isBusy = uiState.isLoading || uiState.isInstalling,
                     onBrowseAmo = onBrowseAmo,
+                    onBrowseDesktopAmo = onBrowseDesktopAmo,
                     onPickXpi = onPickXpi,
+                    onOpenInstallUrl = {
+                        installUrlInput = ""
+                        showInstallUrlDialog = true
+                    },
                     modifier = Modifier.padding(horizontal = OrbitSpacing.md, vertical = OrbitSpacing.sm)
                 )
 
@@ -254,13 +270,47 @@ fun ExtensionsScreenContent(
             onDismiss = { pendingUninstall = null }
         )
     }
+    if (showInstallUrlDialog) {
+        OrbitDialog(
+            onDismissRequest = { showInstallUrlDialog = false },
+            title = stringResource(R.string.extensions_install_url_title),
+            icon = Icons.Outlined.Link,
+            actions = {
+                OrbitGhostButton(
+                    text = stringResource(R.string.action_cancel),
+                    onClick = { showInstallUrlDialog = false }
+                )
+                OrbitPrimaryButton(
+                    text = stringResource(R.string.extensions_install_url),
+                    enabled = installUrlInput.isNotBlank(),
+                    onClick = {
+                        val trimmed = installUrlInput.trim()
+                        showInstallUrlDialog = false
+                        onInstallFromUrl(trimmed)
+                    },
+                    modifier = Modifier.testTag("extensions_install_url_confirm")
+                )
+            }
+        ) {
+            OrbitTextField(
+                value = installUrlInput,
+                onValueChange = { installUrlInput = it },
+                label = stringResource(R.string.extensions_install_url_hint),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("extensions_install_url_input")
+            )
+        }
+    }
 }
 
 @Composable
 private fun ExtensionsInstallHeaderCard(
     isBusy: Boolean,
     onBrowseAmo: () -> Unit,
+    onBrowseDesktopAmo: () -> Unit,
     onPickXpi: () -> Unit,
+    onOpenInstallUrl: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     OrbitSurfaceCard(modifier = modifier) {
@@ -291,6 +341,29 @@ private fun ExtensionsInstallHeaderCard(
                         .weight(1f)
                         .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
                         .testTag("extensions_install_xpi_button")
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
+            ) {
+                OrbitSecondaryButton(
+                    text = stringResource(R.string.extensions_browse_desktop_amo),
+                    icon = Icons.Outlined.Language,
+                    onClick = onBrowseDesktopAmo,
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
+                        .testTag("extensions_browse_desktop_amo_button")
+                )
+                OrbitSecondaryButton(
+                    text = stringResource(R.string.extensions_install_url),
+                    icon = Icons.Outlined.Link,
+                    onClick = onOpenInstallUrl,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
+                        .testTag("extensions_install_url_button")
                 )
             }
             if (isBusy) {

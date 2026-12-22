@@ -1,16 +1,22 @@
 package com.example.feature.passwords.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -19,6 +25,7 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
@@ -30,7 +37,9 @@ import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -101,6 +110,36 @@ fun BrowserAutofillPromptSheet(
     var quickUsername by remember(request.pageUrl) { mutableStateOf("") }
     var quickPassword by remember(request.pageUrl) { mutableStateOf("") }
     var showQuickPassword by remember { mutableStateOf(false) }
+    var expandedToSheet by remember(request.tabId, request.pageUrl) { mutableStateOf(false) }
+
+    val preferredId = activeSandbox?.preferredCredentialId
+    val orderedMatches = remember(request.matches, preferredId) {
+        if (preferredId == null) request.matches
+        else request.matches.sortedByDescending { it.credential.id == preferredId }
+    }
+
+    if (!expandedToSheet) {
+        AutofillInlineSuggestionBar(
+            request = request,
+            orderedMatches = orderedMatches,
+            activeSandbox = activeSandbox,
+            generatedPassword = generatedPassword,
+            showSystemAutofillAction = showSystemAutofillAction && onUseSystemAutofill != null,
+            onSelectCredential = { cred ->
+                if (activeSandbox != null) {
+                    onCredentialSelectedInSandbox?.invoke(activeSandbox.id, cred.id)
+                }
+                coordinator.fillSelectedCredential(sessionProvider(), cred)
+            },
+            onFillGeneratedPassword = {
+                coordinator.fillGeneratedPassword(sessionProvider(), generatedPassword)
+            },
+            onUseSystemAutofill = { onUseSystemAutofill?.invoke() },
+            onExpandOptions = { expandedToSheet = true },
+            onDismiss = coordinator::dismissAutofillPrompt
+        )
+        return
+    }
 
     OrbitModalBottomSheet(onDismissRequest = coordinator::dismissAutofillPrompt) {
         OrbitSheetHeader(
@@ -231,11 +270,6 @@ fun BrowserAutofillPromptSheet(
         }
 
         if (request.matches.isNotEmpty()) {
-            val preferredId = activeSandbox?.preferredCredentialId
-            val orderedMatches = remember(request.matches, preferredId) {
-                if (preferredId == null) request.matches
-                else request.matches.sortedByDescending { it.credential.id == preferredId }
-            }
             OrbitSheetPanel {
                 orderedMatches.forEachIndexed { index, candidate ->
                     if (index > 0) OrbitSheetHairlineDivider()
@@ -459,5 +493,206 @@ private fun AutofillAccountRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp)
         )
+    }
+}
+
+@Composable
+private fun AutofillInlineSuggestionBar(
+    request: AutofillPromptRequest,
+    orderedMatches: List<com.example.feature.passwords.model.AutofillMatchCandidate>,
+    activeSandbox: SandboxModel?,
+    generatedPassword: String,
+    showSystemAutofillAction: Boolean,
+    onSelectCredential: (Credential) -> Unit,
+    onFillGeneratedPassword: () -> Unit,
+    onUseSystemAutofill: () -> Unit,
+    onExpandOptions: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding()
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .testTag("autofill_inline_suggestion_bar"),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 4.dp,
+            shadowElevation = 6.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Key,
+                    contentDescription = stringResource(R.string.autofill_inline_label),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    orderedMatches.forEach { candidate ->
+                        val cred = candidate.credential
+                        val label = cred.username?.takeIf { it.isNotBlank() } ?: cred.title
+                        val suffix = if (activeSandbox != null && cred.id == activeSandbox.preferredCredentialId) {
+                            " · ${activeSandbox.name}"
+                        } else {
+                            ""
+                        }
+                        Surface(
+                            onClick = { onSelectCredential(cred) },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("autofill_candidate_${cred.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Shield,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "$label$suffix",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    if (request.vaultLockedWithMatches) {
+                        OrbitBadgeChip(
+                            text = stringResource(R.string.autofill_inline_unlock),
+                            leadingIcon = Icons.Outlined.Lock,
+                            onClick = onExpandOptions,
+                            modifier = Modifier.testTag("autofill_inline_unlock_chip")
+                        )
+                    }
+
+                    if (request.hasBlockedHttpMatches) {
+                        OrbitBadgeChip(
+                            text = stringResource(R.string.autofill_allow_http_action),
+                            leadingIcon = Icons.Outlined.WarningAmber,
+                            onClick = onExpandOptions,
+                            modifier = Modifier.testTag("autofill_inline_http_chip")
+                        )
+                    }
+
+                    if (request.formType != WebFormType.LOGIN && request.hasPasswordField) {
+                        Surface(
+                            onClick = onFillGeneratedPassword,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("autofill_inline_generate_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoFixHigh,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "${stringResource(R.string.autofill_inline_suggest_pw)} · ${generatedPassword.take(8)}…",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    if (showSystemAutofillAction) {
+                        Surface(
+                            onClick = onUseSystemAutofill,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("autofill_use_system_autofill")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Key,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.autofill_use_system_provider),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = onExpandOptions,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("autofill_expand_sheet_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = stringResource(R.string.autofill_inline_more),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("autofill_suggestion_dismiss_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
     }
 }

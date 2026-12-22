@@ -92,8 +92,10 @@ class GeckoWebEngineSession(
     @Volatile private var deferredExternalOpenPending = deferOpen
     @Volatile private var isSessionActive = false
     @Volatile private var isDestroyed = false
+    internal val isClosedOrDestroyed: Boolean get() = isDestroyed
     @Volatile private var needsRecoveryOnResume = false
     @Volatile private var lastCrashRecoveryAtMs = 0L
+    @Volatile private var lastLoadFailed = false
 
     val isDesktopModeEnabled: Boolean get() = desktopMode
 
@@ -164,6 +166,7 @@ class GeckoWebEngineSession(
     override fun loadUrl(url: String) {
         if (isDestroyed || url.isBlank()) return
         deferredExternalOpenPending = false
+        lastLoadFailed = false
         _lastDispatchedUrl = url
         _pendingTargetUrl = url
         _errorTargetUrl = null
@@ -172,13 +175,20 @@ class GeckoWebEngineSession(
         geckoSession.loadUri(url)
     }
 
-    override fun reload() {
+    override fun reload() = reloadInternal(bypassCache = false)
+
+    override fun reloadBypassingCache() = reloadInternal(bypassCache = true)
+
+    private fun reloadInternal(bypassCache: Boolean) {
         if (isDestroyed) return
         deferredExternalOpenPending = false
+        val shouldBypassCache = bypassCache || lastLoadFailed
+        lastLoadFailed = false
+        val flags = if (shouldBypassCache) GeckoSession.LOAD_FLAGS_BYPASS_CACHE else GeckoSession.LOAD_FLAGS_NONE
         val wasOpen = isOpen || geckoSession.isOpen
         ensureOpen()
         if (wasOpen) {
-            geckoSession.reload()
+            geckoSession.reload(flags)
         } else {
             val recoveryUrl = GeckoSessionRuntimeSupport.pickRecoverableUrl(
                 currentUrl = _currentUrl,
@@ -186,7 +196,7 @@ class GeckoWebEngineSession(
                 lastDispatchedUrl = _lastDispatchedUrl
             )
             if (!recoveryUrl.isNullOrBlank()) {
-                geckoSession.loadUri(recoveryUrl)
+                geckoSession.load(GeckoSession.Loader().uri(recoveryUrl).flags(flags))
             }
         }
     }
@@ -249,6 +259,7 @@ class GeckoWebEngineSession(
                 GeckoRuntimeManager.webExtensionControllerOrNull()?.setTabActive(geckoSession, false)
                 geckoSession.setFocused(false)
             }
+            runCatching { geckoSession.flushSessionState() }
             geckoSession.setActive(false)
             GeckoRuntimeManager.getSessionExtensionHost()?.onSessionActiveChanged(tabId, geckoSession, false)
         }
@@ -374,19 +385,34 @@ class GeckoWebEngineSession(
         if (isDestroyed) return
         isDestroyed = true
         companionHost.release()
-        attachedGeckoViewRef?.clear()
-        attachedGeckoViewRef = null
         blobStaging.release()
         isSessionActive = false
-        GeckoRuntimeManager.getSessionExtensionHost()?.unregisterSession(tabId, geckoSession)
-        runCatching {
-            if (isOpen || geckoSession.isOpen) {
-                GeckoRuntimeManager.webExtensionControllerOrNull()?.setTabActive(geckoSession, false)
-                geckoSession.setFocused(false)
-                geckoSession.setActive(false)
-                geckoSession.close()
-                isOpen = false
+        val performTeardown = {
+            val attachedView = attachedGeckoViewRef?.get()
+            attachedGeckoViewRef?.clear()
+            attachedGeckoViewRef = null
+            GeckoRuntimeManager.getSessionExtensionHost()?.unregisterSession(tabId, geckoSession)
+            if (attachedView != null) {
+                runCatching {
+                    if (attachedView.session === geckoSession) {
+                        attachedView.releaseSession()
+                    }
+                }
             }
+            runCatching {
+                if (isOpen || geckoSession.isOpen) {
+                    GeckoRuntimeManager.webExtensionControllerOrNull()?.setTabActive(geckoSession, false)
+                    geckoSession.setFocused(false)
+                    geckoSession.setActive(false)
+                    geckoSession.close()
+                    isOpen = false
+                }
+            }
+        }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            performTeardown()
+        } else {
+            mainHandler.post { performTeardown() }
         }
     }
 
@@ -548,6 +574,9 @@ class GeckoWebEngineSession(
                 override var latestSessionState: GeckoSession.SessionState?
                     get() = self.latestSessionState
                     set(value) { self.latestSessionState = value }
+                override var lastLoadFailed: Boolean
+                    get() = self.lastLoadFailed
+                    set(value) { self.lastLoadFailed = value }
 
                 override fun syncExternalOpenStateIfNeeded() = self.syncExternalOpenStateIfNeeded()
                 override fun resolveErrorMaskUrl(rawUrl: String): String = self.resolveErrorMaskUrl(rawUrl)

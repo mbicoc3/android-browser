@@ -455,6 +455,12 @@ fun OrbitNavHost(
                         navigateBackToBrowser()
                     }
                 },
+                onBrowseDesktopAmo = { desktopAmoUrl ->
+                    if (navController.currentBackStackEntry?.destination?.route == BrowserRoutes.EXTENSIONS) {
+                        browserViewModel.openUrlInNewTab(desktopAmoUrl, isIncognito = false, isDesktopMode = true)
+                        navigateBackToBrowser()
+                    }
+                },
                 onBack = { navController.popBackStack() }
             )
         }

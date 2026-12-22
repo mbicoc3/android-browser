@@ -387,6 +387,9 @@ class SystemAutofillGeckoIntegrationTest {
                 )
             }
         }
+        composeRule.onNodeWithTag("autofill_inline_suggestion_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("autofill_expand_sheet_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("autofill_suggestion_dismiss_button").assertIsDisplayed()
         composeRule.onNodeWithTag("autofill_use_system_autofill").assertIsDisplayed().performClick()
         assertTrue(triggeredFromPrompt)
     }

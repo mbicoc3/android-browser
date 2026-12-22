@@ -109,6 +109,13 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
         if (previous != null && previous !== geckoWrapper) {
             previous.detachGeckoView(geckoView)
         }
+        if (geckoWrapper.isClosedOrDestroyed) {
+            boundWrapper = null
+            if (geckoView.session != null) {
+                runCatching { geckoView.releaseSession() }
+            }
+            return
+        }
         boundWrapper = geckoWrapper
         geckoWrapper.syncExternalOpenStateIfNeeded()
         val target = geckoWrapper.geckoSession

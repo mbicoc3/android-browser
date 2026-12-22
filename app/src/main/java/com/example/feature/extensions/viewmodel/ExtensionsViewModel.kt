@@ -13,7 +13,7 @@ class ExtensionsViewModel(
     val uiState: StateFlow<ExtensionsUiState> = manager.uiState
 
     init {
-        manager.refreshExtensions()
+        manager.refreshExtensionsDeferred()
     }
 
     fun refresh() = manager.refreshExtensions()

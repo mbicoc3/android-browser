@@ -81,6 +81,8 @@ internal object ExtensionPopupNavigationHelper {
         }
     }
 
+    fun validateXpiFile(file: File): Result<Unit> = ExtensionInstallHelper.validateXpiArchive(file)
+
     private const val XPI_CACHE_DIR = "xpi_installs"
     private const val STALE_XPI_AGE_MS = 60L * 60L * 1000L
     private const val DEFAULT_MAX_XPI_BYTES = 100L * 1024L * 1024L
@@ -167,6 +169,7 @@ internal object ExtensionPopupSessionHelper {
 internal class ExtensionIconStore {
     private val icons = ConcurrentHashMap<String, Bitmap>()
     private val lastRequestedIconHash = ConcurrentHashMap<String, Int>()
+    private val inFlightIds = ConcurrentHashMap.newKeySet<String>()
     private val iconCompareScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     fun getCachedIcon(extensionId: String): Bitmap? = icons[extensionId]
@@ -174,6 +177,7 @@ internal class ExtensionIconStore {
     fun remove(extensionId: String) {
         icons.remove(extensionId)
         lastRequestedIconHash.remove(extensionId)
+        inFlightIds.remove(extensionId)
     }
 
     fun syncIcons(
@@ -187,10 +191,14 @@ internal class ExtensionIconStore {
             if (lastRequestedIconHash[ext.id] == iconIdentity && icons.containsKey(ext.id)) {
                 return@forEach
             }
+            if (!inFlightIds.add(ext.id)) {
+                return@forEach
+            }
             lastRequestedIconHash[ext.id] = iconIdentity
-            runCatching {
+            val started = runCatching {
                 iconResource.getBitmap(96).accept(
                     { bmp ->
+                        inFlightIds.remove(ext.id)
                         if (bmp != null) {
                             val previous = icons.put(ext.id, bmp)
                             if (previous == null ||
@@ -210,8 +218,15 @@ internal class ExtensionIconStore {
                             }
                         }
                     },
-                    {}
+                    {
+                        inFlightIds.remove(ext.id)
+                        lastRequestedIconHash.remove(ext.id, iconIdentity)
+                    }
                 )
+            }
+            if (started.isFailure) {
+                inFlightIds.remove(ext.id)
+                lastRequestedIconHash.remove(ext.id, iconIdentity)
             }
         }
     }

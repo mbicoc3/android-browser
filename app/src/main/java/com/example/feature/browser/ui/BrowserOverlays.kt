@@ -151,8 +151,18 @@ internal fun BrowserOverlaysHost(
             target = target,
             onOpenInCurrentTab = { url -> viewModel.loadUrlInActiveTab(url) },
             onOpenInNewTab = { url, isIncognito ->
-                val inheritedGroupId = if (activeTab?.isIncognito == isIncognito) activeTab.groupId else null
-                viewModel.openUrlInNewTab(url, isIncognito, groupId = inheritedGroupId)
+                val inheritFromActive = activeTab != null && activeTab.isIncognito == isIncognito
+                val inheritedGroupId = if (inheritFromActive) activeTab.groupId else null
+                val inheritSandbox = inheritFromActive && !isIncognito
+                viewModel.openUrlInNewTab(
+                    url = url,
+                    isIncognito = isIncognito,
+                    groupId = inheritedGroupId,
+                    sandboxId = if (inheritSandbox) activeTab.sandboxId else null,
+                    sandboxName = if (inheritSandbox) activeTab.sandboxName else null,
+                    sandboxProfileName = if (inheritSandbox) activeTab.sandboxProfileName else null,
+                    sandboxColorHex = if (inheritSandbox) activeTab.sandboxColorHex else null
+                )
             },
             onOpenInMiniBrowser = { url -> onOpenMiniBrowser(url) },
             onSelectText = {
@@ -172,7 +182,14 @@ internal fun BrowserOverlaysHost(
             },
             onSearchText = { query ->
                 val searchUrl = UrlUtils.resolveInputToUrl(query, preferences.searchEngine)
-                viewModel.openUrlInNewTab(searchUrl)
+                val inheritSandbox = activeTab != null && !activeTab.isIncognito
+                viewModel.openUrlInNewTab(
+                    url = searchUrl,
+                    sandboxId = if (inheritSandbox) activeTab.sandboxId else null,
+                    sandboxName = if (inheritSandbox) activeTab.sandboxName else null,
+                    sandboxProfileName = if (inheritSandbox) activeTab.sandboxProfileName else null,
+                    sandboxColorHex = if (inheritSandbox) activeTab.sandboxColorHex else null
+                )
             },
             onDownloadUrl = { url ->
                 onRequestDownload(url, null, null)

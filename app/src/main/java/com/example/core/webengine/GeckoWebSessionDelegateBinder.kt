@@ -45,6 +45,7 @@ internal object GeckoWebSessionDelegateBinder {
         var canGoBack: Boolean
         var canGoForward: Boolean
         var latestSessionState: GeckoSession.SessionState?
+        var lastLoadFailed: Boolean
 
         fun syncExternalOpenStateIfNeeded()
         fun resolveErrorMaskUrl(rawUrl: String): String
@@ -182,6 +183,7 @@ internal object GeckoWebSessionDelegateBinder {
             }
 
             override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String>? {
+                host.lastLoadFailed = true
                 val failedUri = uri?.takeIf { it.isNotBlank() } ?: host.pendingTargetUrl ?: host.currentUrl
                 val httpFallbackUrl = HttpsFirstPolicy.defaultTracker.consumeUpgradeFallback(host.tabId, failedUri)
                 if (!httpFallbackUrl.isNullOrBlank() && !failedUri.isNullOrBlank()) {
@@ -229,8 +231,14 @@ internal object GeckoWebSessionDelegateBinder {
                     return
                 }
                 if (!isErrorPage) {
+                    host.lastLoadFailed = false
                     host.errorTargetUrl = null
                     host.errorDataUri = null
+                    val prevBase = host.currentUrl?.substringBefore('#')
+                    val nextBase = resolvedUrl.substringBefore('#')
+                    if (!prevBase.equals(nextBase, ignoreCase = false)) {
+                        host.currentTitle = null
+                    }
                 }
                 host.currentUrl = resolvedUrl
                 if (!UrlUtils.isStartPage(resolvedUrl)) {
@@ -247,6 +255,13 @@ internal object GeckoWebSessionDelegateBinder {
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
+                val isErrorPage = host.errorDataUri != null && host.errorTargetUrl != null
+                if (!success || isErrorPage) {
+                    host.lastLoadFailed = true
+                    host.callbacks.onDownloadStartedClearLoading(host.tabId)
+                    return
+                }
+                host.lastLoadFailed = false
                 val url = GeckoSessionRuntimeSupport.pickRecoverableUrl(
                     currentUrl = host.currentUrl,
                     pendingTargetUrl = host.pendingTargetUrl,

@@ -19,9 +19,11 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.database.OrbitDatabase
 import com.example.core.database.entity.BrowserTabEntity
+import com.example.core.di.AppContainer
 import com.example.core.ui.theme.OrbitBrowserTheme
 import com.example.feature.browser.ui.BrowserPageMenuCallbacks
 import com.example.feature.browser.ui.BrowserPageMoreMenu
+import com.example.feature.browser.viewmodel.BrowserViewModel
 import com.example.feature.sandbox.model.SandboxModel
 import com.example.feature.sandbox.model.SandboxPresets
 import com.example.feature.sandbox.repository.SandboxRepository
@@ -332,6 +334,101 @@ class SandboxFeatureTest {
             }
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             db.close()
+        }
+    }
+
+    @Test
+    fun browserViewModel_preservesFullSandboxMetadata_onNewTabAndPopup_andStripsInIncognito() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val container = AppContainer(context)
+        val viewModelStore = ViewModelStore()
+        var vmOrNull: BrowserViewModel? = null
+        try {
+            val vm = ViewModelProvider(
+                viewModelStore,
+                object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                        BrowserViewModel(
+                            repository = container.browserRepository,
+                            sandboxRepository = container.sandboxRepository
+                        ) as T
+                }
+            )[BrowserViewModel::class.java]
+            vmOrNull = vm
+
+            val color = SandboxPresets.colors[0].colorHex
+            vm.openUrlInNewTab(
+                url = "https://accounts.google.com/o/oauth2/v2/auth",
+                isIncognito = false,
+                sandboxId = "sb-work",
+                sandboxName = "Work Account",
+                sandboxProfileName = "orbit_sb_work",
+                sandboxColorHex = color
+            )
+            val newTab = vm.uiState.value.tabs.last()
+            assertEquals("sb-work", newTab.sandboxId)
+            assertEquals("Work Account", newTab.sandboxName)
+            assertEquals("orbit_sb_work", newTab.sandboxProfileName)
+            assertEquals(color, newTab.sandboxColorHex)
+
+            val popupTab = vm.openExtensionCreatedTab(
+                url = "https://accounts.google.com/gsi/transform",
+                selectTab = true,
+                isIncognito = false,
+                sandboxId = "sb-work",
+                sandboxName = "Work Account",
+                sandboxProfileName = "orbit_sb_work",
+                sandboxColorHex = color
+            )
+            assertEquals("sb-work", popupTab.sandboxId)
+            assertEquals("Work Account", popupTab.sandboxName)
+            assertEquals("orbit_sb_work", popupTab.sandboxProfileName)
+            assertEquals(color, popupTab.sandboxColorHex)
+
+            // Private tabs must never retain sandbox metadata
+            vm.openUrlInNewTab(
+                url = "https://private.example.com",
+                isIncognito = true,
+                sandboxId = "sb-work",
+                sandboxName = "Work Account",
+                sandboxProfileName = "orbit_sb_work",
+                sandboxColorHex = color
+            )
+            val privateTab = vm.uiState.value.tabs.last()
+            assertNull(privateTab.sandboxId)
+            assertNull(privateTab.sandboxName)
+            assertNull(privateTab.sandboxProfileName)
+            assertNull(privateTab.sandboxColorHex)
+
+            val privatePopup = vm.openExtensionCreatedTab(
+                url = "https://private-popup.example.com",
+                selectTab = true,
+                isIncognito = true,
+                sandboxId = "sb-work",
+                sandboxName = "Work Account",
+                sandboxProfileName = "orbit_sb_work",
+                sandboxColorHex = color
+            )
+            assertNull(privatePopup.sandboxId)
+            assertNull(privatePopup.sandboxName)
+            assertNull(privatePopup.sandboxProfileName)
+            assertNull(privatePopup.sandboxColorHex)
+
+            // Closing sandbox tabs removes both the sandbox link tab and its popup tab
+            vm.closeTabsForSandbox("sb-work")
+            assertTrue(vm.uiState.value.tabs.none { it.sandboxId == "sb-work" })
+            assertTrue(vm.uiState.value.tabs.any { it.id == privateTab.id })
+            assertTrue(vm.uiState.value.tabs.any { it.id == privatePopup.id })
+        } finally {
+            val vmJob = vmOrNull?.viewModelScope?.coroutineContext?.get(Job)
+            viewModelStore.clear()
+            val deadline = System.currentTimeMillis() + 3_000L
+            while (vmJob != null && !vmJob.isCompleted && System.currentTimeMillis() < deadline) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(5)
+            }
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
 }

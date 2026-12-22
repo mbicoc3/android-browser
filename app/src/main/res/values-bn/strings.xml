@@ -433,9 +433,13 @@
     <string name="extensions_title">এক্সটেনশন</string>
     <string name="extensions_subtitle">Firefox ও লোকাল .xpi অ্যাড-অন</string>
     <string name="extensions_browse_amo">অ্যাড-অন ব্রাউজ করুন (AMO)</string>
+    <string name="extensions_browse_desktop_amo">সব Firefox স্টোর</string>
     <string name="extensions_install_xpi">.xpi ইনস্টল</string>
+    <string name="extensions_install_url">URL ইনস্টল</string>
+    <string name="extensions_install_url_title">URL থেকে এক্সটেনশন ইনস্টল</string>
+    <string name="extensions_install_url_hint">সরাসরি .xpi লিংক দিন (https://…)</string>
     <string name="extensions_empty_title">কোনো এক্সটেনশন ইনস্টল করা নেই</string>
-    <string name="extensions_empty_subtitle">Mozilla Add-ons (AMO) থেকে সরাসরি অথবা লোকাল .xpi ফাইল বেছে অ্যাড-অন ইনস্টল করুন।</string>
+    <string name="extensions_empty_subtitle">Firefox Android স্টোর, পূর্ণ ডেস্কটপ Firefox স্টোর, লোকাল .xpi ফাইল বা সরাসরি URL থেকে অ্যাড-অন ইনস্টল করুন।</string>
     <string name="extensions_private_toggle">প্রাইভেট ট্যাবে অনুমোদন</string>
     <string name="extensions_open_popup">পপআপ খুলুন</string>
     <string name="extensions_open_options">অপশন</string>
@@ -451,6 +455,10 @@
     <string name="more_menu_installed_extensions">অ্যাড-অন</string>
     <string name="settings_manage_extensions">এক্সটেনশন পরিচালনা (AMO ও .xpi)</string>
     <string name="extensions_prompt_allow">এক্সটেনশন যোগ করুন</string>
+    <string name="autofill_inline_label">অটোফিল সাজেশন</string>
+    <string name="autofill_inline_unlock">আনলক</string>
+    <string name="autofill_inline_suggest_pw">নতুন পাসওয়ার্ড</string>
+    <string name="autofill_inline_more">আরও অটোফিল অপশন</string>
 
     <!-- Multitask Mini Browser Sheet & Unified Tools Sheet -->
     <string name="menu_gestures_title">দ্রুত টাচ জেসচার</string>

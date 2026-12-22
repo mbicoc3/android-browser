@@ -16,8 +16,8 @@ android {
     applicationId = "com.mirazkbr.orbitbrowser"
     minSdk = 26
     targetSdk = 36
-    versionCode = 28
-    versionName = "0.6.6-beta"
+    versionCode = 31
+    versionName = "0.6.9-beta"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -96,11 +96,13 @@ internal object GeckoPromptDelegateFactory {
                         if (uris.isNullOrEmpty()) {
                             result.complete(prompt.dismiss())
                         } else {
-                            val ctx = checkNotNull(appContextProvider()) {
-                                "Application context unavailable for file prompt"
-                            }
-                            GeckoFilePromptStaging.stageAsync(ctx, uris) { stagedUris ->
-                                result.complete(prompt.confirm(ctx, stagedUris))
+                            val ctx = appContextProvider()
+                            if (ctx == null) {
+                                result.complete(prompt.dismiss())
+                            } else {
+                                GeckoFilePromptStaging.stageAsync(ctx, uris) { stagedUris ->
+                                    result.complete(prompt.confirm(ctx, stagedUris))
+                                }
                             }
                         }
                     }

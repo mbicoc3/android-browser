@@ -106,7 +106,7 @@ internal object ExtensionRuntimeDelegateBinder {
         promptCoordinator: ExtensionPermissionPromptCoordinator,
         onInstalling: (String) -> Unit,
         onInstalled: (String) -> Unit,
-        onInstallFailed: () -> Unit,
+        onInstallFailed: (WebExtension.InstallException?) -> Unit,
         onRefreshExtensions: () -> Unit,
         onUninstalled: (String, String?) -> Unit
     ) {
@@ -136,7 +136,7 @@ internal object ExtensionRuntimeDelegateBinder {
                 installException: WebExtension.InstallException
             ) {
                 if (extension?.id == OrbitCompanionBridge.EXTENSION_ID) return
-                onInstallFailed()
+                onInstallFailed(installException)
             }
 
             override fun onReady(extension: WebExtension) {

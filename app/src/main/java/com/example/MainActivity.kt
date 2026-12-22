@@ -151,9 +151,20 @@ class MainActivity : FragmentActivity() {
         setContent {
             val navController = rememberNavController()
             val uiState by browserViewModel.uiState.collectAsStateWithLifecycle()
+            val hasPrefsLoaded by browserViewModel.hasPreferencesLoaded.collectAsStateWithLifecycle()
             val memoryStats by sessionPool.memoryStats.collectAsStateWithLifecycle()
             val mediaPipState by OrbitMediaPipController.state.collectAsStateWithLifecycle()
             val isIncognito = uiState.activeTab?.isIncognito == true
+
+            LaunchedEffect(hasPrefsLoaded) {
+                if (hasPrefsLoaded && !Build.FINGERPRINT.equals("robolectric", ignoreCase = true) && !isDestroyed && !isFinishing) {
+                    runCatching {
+                        val prefs = browserViewModel.uiState.value.preferences
+                        val runtime = GeckoRuntimeManager.getOrCreate(applicationContext, prefs)
+                        appContainer.extensionManager.attachRuntimeDelegates(runtime)
+                    }
+                }
+            }
 
             LaunchedEffect(
                 mediaPipState.canEnterPip,
@@ -244,23 +255,6 @@ class MainActivity : FragmentActivity() {
                     pendingNavigateRoute = pendingNavigateRoute,
                     onConsumedNavigateRoute = { pendingNavigateRoute = null }
                 )
-            }
-        }
-
-        if (!Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
-            Looper.myQueue().addIdleHandler {
-                if (!isDestroyed && !isFinishing) {
-                    runCatching {
-                        val prefs = if (::browserViewModel.isInitialized) {
-                            browserViewModel.uiState.value.preferences
-                        } else {
-                            BrowserPreferences()
-                        }
-                        val runtime = GeckoRuntimeManager.getOrCreate(applicationContext, prefs)
-                        appContainer.extensionManager.attachRuntimeDelegates(runtime)
-                    }
-                }
-                false
             }
         }
     }

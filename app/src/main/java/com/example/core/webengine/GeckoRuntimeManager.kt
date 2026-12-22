@@ -105,7 +105,7 @@ object GeckoRuntimeManager {
 
     private fun ensureUnblockProxyListenerRegistered() {
         if (unblockProxyListenerRegistered.compareAndSet(false, true)) {
-            NetworkClientFactory.siteUnblockManager.addProxyStateListener { status ->
+            NetworkClientFactory.siteUnblockManager.addProxyStateListener(notifyImmediately = false) { status ->
                 GeckoProxyConfigurator.syncFromStatus(status)
             }
         }

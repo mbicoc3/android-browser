@@ -104,6 +104,15 @@ class OrbitGeckoView @JvmOverloads constructor(
         applyPolicyFlags()
     }
 
+    override fun releaseSession(): GeckoSession? {
+        val current = session
+        if (current != null && runCatching { current.autofillDelegate }.getOrNull() === wrappedAutofillDelegate) {
+            runCatching { current.autofillDelegate = null }
+        }
+        platformAutofillDelegate = null
+        return super.releaseSession()
+    }
+
     override fun setAutofillEnabled(enabled: Boolean) {
         super.setAutofillEnabled(enabled)
         if (enabled) {

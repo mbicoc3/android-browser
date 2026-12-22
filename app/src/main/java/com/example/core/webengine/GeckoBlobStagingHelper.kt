@@ -34,25 +34,26 @@ internal class GeckoBlobStagingHelper(
     )
 
     fun handleChunk(chunk: OrbitCompanionBridge.ParsedBlobChunk) {
+        val safeTransferId = sanitizeTransferId(chunk.transferId) ?: return
         ioExecutor.execute {
             runCatching {
                 val transfer = if (chunk.chunkIndex == 0) {
-                    activeTransfers.remove(chunk.transferId)?.let { old ->
+                    activeTransfers.remove(safeTransferId)?.let { old ->
                         runCatching { old.output.close() }
                         runCatching { old.file.delete() }
                     }
                     val stagingDir = File(appContext.cacheDir, "download_staging").apply { mkdirs() }
-                    val file = File(stagingDir, "orbit_blob_${chunk.transferId}.part")
+                    val file = File(stagingDir, "orbit_blob_${safeTransferId}.part")
                     val created = ActiveBlobTransfer(
                         file = file,
                         output = BufferedOutputStream(FileOutputStream(file), 64 * 1024),
                         fileName = chunk.fileName,
                         mimeType = chunk.mimeType
                     )
-                    activeTransfers[chunk.transferId] = created
+                    activeTransfers[safeTransferId] = created
                     created
                 } else {
-                    activeTransfers[chunk.transferId]
+                    activeTransfers[safeTransferId]
                 } ?: return@execute
 
                 if (chunk.base64Chunk.isNotEmpty()) {
@@ -63,17 +64,17 @@ internal class GeckoBlobStagingHelper(
                     }
                 }
                 if (chunk.isLastChunk) {
-                    activeTransfers.remove(chunk.transferId)
+                    activeTransfers.remove(safeTransferId)
                     transfer.output.flush()
                     transfer.output.close()
                     val resolvedName = DownloadUriHelper.safeGuessFileName(
-                        url = "${DownloadUriHelper.STAGED_BLOB_URI_PREFIX}${chunk.transferId}",
+                        url = "${DownloadUriHelper.STAGED_BLOB_URI_PREFIX}$safeTransferId",
                         contentDisposition = null,
                         mimeType = transfer.mimeType.ifBlank { null },
                         preferredName = transfer.fileName.takeIf { it.isNotBlank() }
                     )
                     val request = EngineDownloadRequest(
-                        url = "${DownloadUriHelper.STAGED_BLOB_URI_PREFIX}${chunk.transferId}",
+                        url = "${DownloadUriHelper.STAGED_BLOB_URI_PREFIX}$safeTransferId",
                         mimeType = transfer.mimeType.ifBlank { null },
                         suggestedFileName = resolvedName,
                         stagedFilePath = transfer.file.absolutePath,
@@ -82,7 +83,7 @@ internal class GeckoBlobStagingHelper(
                     mainHandler.post { onDownloadStaged(request) }
                 }
             }.onFailure { err ->
-                activeTransfers.remove(chunk.transferId)?.let { old ->
+                activeTransfers.remove(safeTransferId)?.let { old ->
                     runCatching { old.output.close() }
                     runCatching { old.file.delete() }
                 }
@@ -91,6 +92,12 @@ internal class GeckoBlobStagingHelper(
                 }
             }
         }
+    }
+
+    internal companion object {
+        fun sanitizeTransferId(rawId: String?): String? =
+            rawId?.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+                ?.takeIf { it.isNotBlank() }
     }
 
     fun executeIo(block: () -> Unit) {

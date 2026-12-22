@@ -1,10 +1,13 @@
 package com.example
 
 import androidx.compose.material3.ExperimentalMaterial3Api
+import com.example.core.common.SearchEngine
+import com.example.core.common.UrlUtils
 import com.example.core.webengine.EngineConfirmActionKind
 import com.example.core.webengine.EngineDateTimeMode
 import com.example.core.webengine.EngineJsDialogRequest
 import com.example.core.webengine.EngineWebPromptRequest
+import com.example.core.webengine.GeckoBlobStagingHelper
 import com.example.core.webengine.GeckoPromptDelegateFactory
 import com.example.core.webengine.GeckoSessionRuntimeSupport
 import com.example.core.webengine.GeckoWebPrintHelper
@@ -12,10 +15,12 @@ import com.example.feature.browser.ui.buildSelectableDates
 import com.example.feature.browser.ui.cancelJsDialogRequest
 import com.example.feature.browser.ui.cancelWebPromptRequest
 import com.example.feature.browser.ui.clampDateMillis
+import com.example.feature.browser.ui.normalizeAcceptTypesToMimeFilters
 import com.example.feature.browser.ui.normalizeHexColorOrNull
 import com.example.feature.browser.ui.normalizeMonthInput
 import com.example.feature.browser.ui.normalizeWeekInput
 import com.example.feature.browser.ui.parseOptionalDateMillis
+import com.example.feature.browser.ui.shouldMiniBackNavigateOrClosePopup
 import com.example.feature.browser.webview.MobileNavigationAction
 import com.example.feature.browser.webview.MobileWebCompatHelper
 import org.junit.Assert.assertEquals
@@ -204,5 +209,38 @@ class BrowserDefaultFeaturesTest {
                 thirdPartyOrigin = "https://tracker.example.com"
             )
         )
+    }
+
+    @Test
+    fun urlUtils_usesHttpForLocalHostsAndLabelsPopupBlankCleanly() {
+        assertEquals("http://localhost:3000", UrlUtils.resolveInputToUrl("localhost:3000", SearchEngine.DUCKDUCKGO))
+        assertEquals("http://192.168.1.1", UrlUtils.resolveInputToUrl("192.168.1.1", SearchEngine.DUCKDUCKGO))
+        assertEquals("http://127.0.0.1:8080/api", UrlUtils.resolveInputToUrl("127.0.0.1:8080/api", SearchEngine.DUCKDUCKGO))
+        assertEquals("http://10.0.0.1", UrlUtils.resolveInputToUrl("10.0.0.1", SearchEngine.DUCKDUCKGO))
+        assertEquals("http://router.local", UrlUtils.resolveInputToUrl("router.local", SearchEngine.DUCKDUCKGO))
+        assertEquals("http://[::1]:5173", UrlUtils.resolveInputToUrl("[::1]:5173", SearchEngine.DUCKDUCKGO))
+        assertEquals("https://example.com", UrlUtils.resolveInputToUrl("example.com", SearchEngine.DUCKDUCKGO))
+        assertEquals("https://1.1.1.1", UrlUtils.resolveInputToUrl("1.1.1.1", SearchEngine.DUCKDUCKGO))
+        assertEquals("Popup", UrlUtils.extractHost(UrlUtils.POPUP_BLANK_URL))
+    }
+
+    @Test
+    fun blobStagingSanitizer_andFileMimeFallbacks_andMiniPopupBack() {
+        assertEquals("abc_123-XYZ", GeckoBlobStagingHelper.sanitizeTransferId("../../abc_123-XYZ/.."))
+        assertNull(GeckoBlobStagingHelper.sanitizeTransferId("../../../"))
+        assertNull(GeckoBlobStagingHelper.sanitizeTransferId(null))
+
+        val mimes = normalizeAcceptTypesToMimeFilters(listOf(".pdf", ".docx", ".mp3", ".mp4", ".zip", ".webm", ".csv"))
+        assertTrue("application/pdf" in mimes)
+        assertTrue("audio/mpeg" in mimes)
+        assertTrue("video/mp4" in mimes)
+        assertTrue("application/zip" in mimes)
+        assertTrue("text/csv" in mimes || "text/comma-separated-values" in mimes)
+
+        assertTrue(shouldMiniBackNavigateOrClosePopup(hasActivePopup = true, hasWebPage = true, canGoBack = false))
+        assertTrue(shouldMiniBackNavigateOrClosePopup(hasActivePopup = true, hasWebPage = false, canGoBack = false))
+        assertTrue(shouldMiniBackNavigateOrClosePopup(hasActivePopup = false, hasWebPage = true, canGoBack = true))
+        assertFalse(shouldMiniBackNavigateOrClosePopup(hasActivePopup = false, hasWebPage = true, canGoBack = false))
+        assertFalse(shouldMiniBackNavigateOrClosePopup(hasActivePopup = false, hasWebPage = false, canGoBack = false))
     }
 }

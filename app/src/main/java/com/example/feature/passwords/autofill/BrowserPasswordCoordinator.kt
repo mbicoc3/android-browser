@@ -50,6 +50,7 @@ class BrowserPasswordCoordinator(
     private val sessionNeverSaveDomains = ConcurrentHashMap.newKeySet<String>()
     private val incognitoTabIds = ConcurrentHashMap.newKeySet<String>()
     private val focusSuppressUntilMs = ConcurrentHashMap<String, Long>()
+    private val dismissedDomainsByTab = ConcurrentHashMap<String, MutableSet<String>>()
     private val externalAutofillCooldownUntilMs = ConcurrentHashMap<String, Long>()
 
     fun suppressFormFocusTemporarily(tabId: String, durationMs: Long = 4_000L) {
@@ -84,6 +85,10 @@ class BrowserPasswordCoordinator(
             return
         }
         val originInfo = DomainMatcher.parseOrigin(pageUrl) ?: return
+        val normalizedHost = DomainMatcher.normalizeHost(pageUrl)
+        if (normalizedHost.isNotBlank() && dismissedDomainsByTab[tabId]?.contains(normalizedHost) == true) {
+            return
+        }
         val isPasswordCreationOrChange = formType != WebFormType.LOGIN && hasPasswordField
         scope.launch {
             val lockState = localVaultRepository.lockState.value
@@ -229,6 +234,10 @@ class BrowserPasswordCoordinator(
 
     fun refreshAutofillAfterUnlock() {
         val current = _autofillPrompt.value ?: return
+        val hostKey = DomainMatcher.normalizeHost(current.pageUrl)
+        if (hostKey.isNotBlank()) {
+            dismissedDomainsByTab[current.tabId]?.remove(hostKey)
+        }
         onLoginFieldFocused(
             tabId = current.tabId,
             pageUrl = current.pageUrl,
@@ -407,6 +416,14 @@ class BrowserPasswordCoordinator(
             if (_autofillPrompt.value?.tabId == tabId && _autofillPrompt.value?.pageUrl != newUrl) {
                 _autofillPrompt.value = null
             }
+            val newHost = DomainMatcher.normalizeHost(newUrl)
+            dismissedDomainsByTab[tabId]?.let { dismissed ->
+                if (newHost.isBlank()) {
+                    dismissed.clear()
+                } else {
+                    dismissed.retainAll(setOf(newHost))
+                }
+            }
             promoteQueuedSubmissionIfValid(tabId, currentUrl = newUrl)
         }
     }
@@ -479,6 +496,16 @@ class BrowserPasswordCoordinator(
     }
 
     fun dismissAutofillPrompt() {
+        val current = _autofillPrompt.value
+        if (current != null) {
+            val hostKey = DomainMatcher.normalizeHost(current.pageUrl)
+            if (hostKey.isNotBlank()) {
+                dismissedDomainsByTab.getOrPut(current.tabId) {
+                    ConcurrentHashMap.newKeySet()
+                }.add(hostKey)
+            }
+            suppressFormFocusTemporarily(current.tabId, durationMs = 4_000L)
+        }
         _autofillPrompt.value = null
     }
 
@@ -490,6 +517,7 @@ class BrowserPasswordCoordinator(
     fun clearTabState(tabId: String) {
         incognitoTabIds.remove(tabId)
         focusSuppressUntilMs.remove(tabId)
+        dismissedDomainsByTab.remove(tabId)
         externalAutofillCooldownUntilMs.remove(tabId)
         if (_autofillPrompt.value?.tabId == tabId) _autofillPrompt.value = null
         if (_pendingSavePrompt.value?.tabId == tabId) _pendingSavePrompt.value = null

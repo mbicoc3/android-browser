@@ -171,6 +171,7 @@ interface WebEngineSession {
 
     fun loadUrl(url: String)
     fun reload()
+    fun reloadBypassingCache() = reload()
     fun stopLoading()
     fun goBack()
     fun goForward()

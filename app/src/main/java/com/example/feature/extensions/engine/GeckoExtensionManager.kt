@@ -25,6 +25,7 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -43,6 +44,10 @@ class GeckoExtensionManager(
     val uiState: StateFlow<ExtensionsUiState> = _uiState.asStateFlow()
 
     private val extensionObjects = ConcurrentHashMap<String, WebExtension>()
+    private val boundExtensionIdentities = ConcurrentHashMap<String, Int>()
+    private val refreshInFlight = AtomicBoolean(false)
+    private val refreshQueued = AtomicBoolean(false)
+    private val pendingRefreshRunnable = Runnable { refreshExtensions() }
     private val iconStore = ExtensionIconStore()
     private val popupChromeHandlersRef = AtomicReference<EngineChromeUiHandlers?>(null)
     private val promptCoordinator = ExtensionPermissionPromptCoordinator(
@@ -114,96 +119,164 @@ class GeckoExtensionManager(
             },
             onInstalled = { label ->
                 postStatusMessage("Installed $label", clearInstalling = true)
-                refreshExtensions()
+                scheduleRefresh(delayMs = 150L)
             },
-            onInstallFailed = {
-                postStatusMessage("Extension install cancelled or failed", clearInstalling = true)
+            onInstallFailed = { installException ->
+                postStatusMessage(ExtensionInstallHelper.formatInstallError(installException), clearInstalling = true)
             },
-            onRefreshExtensions = ::refreshExtensions,
+            onRefreshExtensions = { scheduleRefresh(delayMs = 250L) },
             onUninstalled = { extensionId, name ->
                 handleExtensionRemoved(extensionId, name, emitStatus = false)
             }
         )
-        refreshExtensions()
+        scheduleRefresh(delayMs = 120L)
     }
 
     fun resolvePermissionPrompt(requestId: String, allow: Boolean) {
         promptCoordinator.resolve(requestId, allow)
     }
 
+    /**
+     * Schedules an extension list refresh after the current UI/navigation frame so opening
+     * Extensions from a bottom sheet never blocks dismissal or triggers a main-thread hitch.
+     */
+    fun refreshExtensionsDeferred() {
+        scheduleRefresh(delayMs = 60L)
+    }
+
+    private fun scheduleRefresh(delayMs: Long = 200L) {
+        mainHandler.removeCallbacks(pendingRefreshRunnable)
+        mainHandler.postDelayed(pendingRefreshRunnable, delayMs)
+    }
+
     fun refreshExtensions() {
+        mainHandler.removeCallbacks(pendingRefreshRunnable)
         scope.launch { ExtensionPopupNavigationHelper.pruneStaleXpiTempFiles(appContext.cacheDir) }
         runOnMainThread {
-            val runtime = GeckoRuntimeManager.getOrCreate(appContext)
+            if (!refreshInFlight.compareAndSet(false, true)) {
+                refreshQueued.set(true)
+                return@runOnMainThread
+            }
+            val runtime = runCatching { GeckoRuntimeManager.getOrCreate(appContext) }.getOrNull()
+            if (runtime == null) {
+                refreshInFlight.set(false)
+                _uiState.update { it.copy(isLoading = false, statusMessage = "Web engine unavailable") }
+                return@runOnMainThread
+            }
             if (!delegatesAttached) {
+                refreshInFlight.set(false)
                 attachRuntimeDelegates(runtime)
                 return@runOnMainThread
             }
             _uiState.update { it.copy(isLoading = true) }
-            runtime.webExtensionController.list().accept(
-                { list ->
-                    val filtered = list.orEmpty()
-                        .filter { it.id != OrbitCompanionBridge.EXTENSION_ID }
-                    extensionObjects.clear()
-                    filtered.forEach { ext ->
-                        extensionObjects[ext.id] = ext
-                        bindExtensionDelegates(ext)
-                        sessionCoordinator.bindExtensionAcrossSessions(ext)
+            val dispatched = runCatching {
+                runtime.webExtensionController.list().accept(
+                    { list ->
+                        val filtered = list.orEmpty()
+                            .filter { it.id != OrbitCompanionBridge.EXTENSION_ID }
+                        val liveIds = filtered.mapTo(HashSet()) { it.id }
+                        extensionObjects.keys.retainAll(liveIds)
+                        boundExtensionIdentities.keys.retainAll(liveIds)
+                        filtered.forEach { ext ->
+                            extensionObjects[ext.id] = ext
+                            val extIdentity = System.identityHashCode(ext)
+                            val prevIdentity = boundExtensionIdentities.put(ext.id, extIdentity)
+                            if (prevIdentity != extIdentity) {
+                                if (prevIdentity != null) {
+                                    sessionCoordinator.removeExtensionIdentity(prevIdentity)
+                                }
+                                bindExtensionDelegates(ext)
+                            }
+                            sessionCoordinator.bindExtensionAcrossSessions(ext)
+                        }
+                        val mapped = filtered.map { ext -> mapToUi(ext) }
+                        _uiState.update { it.copy(extensions = mapped, isLoading = false) }
+                        syncExtensionIcons(filtered)
+                        completeRefreshCycle()
+                    },
+                    { err ->
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                statusMessage = err?.message ?: "Could not load extensions"
+                            )
+                        }
+                        completeRefreshCycle()
                     }
-                    val mapped = filtered.map { ext -> mapToUi(ext) }
-                    _uiState.update { it.copy(extensions = mapped, isLoading = false) }
-                    syncExtensionIcons(filtered)
-                },
-                { err ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            statusMessage = err?.message ?: "Could not load extensions"
-                        )
-                    }
-                }
-            )
+                )
+            }
+            if (dispatched.isFailure) {
+                _uiState.update { it.copy(isLoading = false, statusMessage = "Could not load extensions") }
+                completeRefreshCycle()
+            }
+        }
+    }
+
+    private fun completeRefreshCycle() {
+        refreshInFlight.set(false)
+        if (refreshQueued.getAndSet(false)) {
+            scheduleRefresh(delayMs = 200L)
         }
     }
 
     fun installFromUrl(url: String) {
-        val trimmed = url.trim()
-        if (trimmed.isBlank()) return
+        val validated = ExtensionInstallHelper.normalizeInstallUrl(url)
+        val trimmed = validated.getOrElse { err ->
+            postStatusMessage(err.message ?: "Invalid extension URL", clearInstalling = true)
+            return
+        }
         runOnMainThread {
-            val runtime = GeckoRuntimeManager.getOrCreate(appContext)
+            val runtime = runCatching { GeckoRuntimeManager.getOrCreate(appContext) }.getOrNull()
+            if (runtime == null) {
+                postStatusMessage("Web engine unavailable", clearInstalling = true)
+                return@runOnMainThread
+            }
             attachRuntimeDelegates(runtime)
             postStatusMessage("Installing extension…", setInstalling = true)
             runtime.webExtensionController.install(trimmed).accept(
                 { ext ->
                     postStatusMessage("Installed ${ext?.metaData?.name ?: "extension"}", clearInstalling = true)
-                    refreshExtensions()
+                    scheduleRefresh(delayMs = 150L)
                 },
                 { err ->
-                    postStatusMessage("Extension install cancelled or failed: ${err?.message ?: "Error"}", clearInstalling = true)
+                    postStatusMessage(ExtensionInstallHelper.formatInstallError(err), clearInstalling = true)
                 }
             )
         }
     }
 
     fun installFromContentUri(uri: Uri) {
-        postStatusMessage("Installing extension…", setInstalling = true)
+        postStatusMessage("Validating extension…", setInstalling = true)
         scope.launch {
             val copied = ExtensionPopupNavigationHelper.copyContentUriToTempXpi(appContext, uri)
+                .mapCatching { file ->
+                    ExtensionPopupNavigationHelper.validateXpiFile(file).getOrElse { err ->
+                        runCatching { file.delete() }
+                        throw err
+                    }
+                    file
+                }
             runOnMainThread {
                 copied.onFailure { err ->
                     postStatusMessage(err.message ?: "Failed to read .xpi file", clearInstalling = true)
                 }.onSuccess { file ->
-                    val runtime = GeckoRuntimeManager.getOrCreate(appContext)
+                    val runtime = runCatching { GeckoRuntimeManager.getOrCreate(appContext) }.getOrNull()
+                    if (runtime == null) {
+                        runCatching { file.delete() }
+                        postStatusMessage("Web engine unavailable", clearInstalling = true)
+                        return@onSuccess
+                    }
                     attachRuntimeDelegates(runtime)
+                    postStatusMessage("Installing extension…", setInstalling = true)
                     runtime.webExtensionController.install(Uri.fromFile(file).toString()).accept(
                         { ext ->
                             runCatching { file.delete() }
                             postStatusMessage("Installed ${ext?.metaData?.name ?: "extension"}", clearInstalling = true)
-                            refreshExtensions()
+                            scheduleRefresh(delayMs = 150L)
                         },
                         { err ->
                             runCatching { file.delete() }
-                            postStatusMessage("Install failed: ${err?.message ?: "Invalid .xpi"}", clearInstalling = true)
+                            postStatusMessage(ExtensionInstallHelper.formatInstallError(err), clearInstalling = true)
                         }
                     )
                 }
@@ -259,8 +332,8 @@ class GeckoExtensionManager(
         runOnMainThread {
             val action = sessionCoordinator.resolveAction(extensionId)
             if (action != null && action.enabled != false) {
-                action.click()
-                return@runOnMainThread
+                val clicked = runCatching { action.click() }
+                if (clicked.isSuccess) return@runOnMainThread
             }
             val optionsUrl = _uiState.value.extensions.firstOrNull { it.id == extensionId }?.optionsPageUrl
             if (!optionsUrl.isNullOrBlank()) {
@@ -336,12 +409,20 @@ class GeckoExtensionManager(
         if (updated == null) return
         extensionObjects[updated.id] = updated
         val isNowEnabled = isEnabledHint ?: updated.metaData.enabled
+        val newIdentity = System.identityHashCode(updated)
         if (isNowEnabled) {
-            bindExtensionDelegates(updated)
+            val prevIdentity = boundExtensionIdentities.put(updated.id, newIdentity)
+            if (prevIdentity != null && prevIdentity != newIdentity) {
+                sessionCoordinator.removeExtensionIdentity(prevIdentity)
+            }
+            if (prevIdentity != newIdentity) {
+                bindExtensionDelegates(updated)
+            }
             sessionCoordinator.bindExtensionAcrossSessions(updated)
         } else {
             if (_uiState.value.activePopup?.extensionId == updated.id) closePopup()
-            sessionCoordinator.removeExtension(updated.id)
+            val prevIdentity = boundExtensionIdentities.remove(updated.id) ?: newIdentity
+            sessionCoordinator.removeExtension(updated.id, prevIdentity)
         }
         rebuildExtensionUiList()
     }
@@ -352,15 +433,16 @@ class GeckoExtensionManager(
             resolvePermissionPrompt(prompt.requestId, allow = false)
         }
         extensionObjects.remove(extensionId)
+        val prevIdentity = boundExtensionIdentities.remove(extensionId)
         iconStore.remove(extensionId)
-        sessionCoordinator.removeExtension(extensionId)
+        sessionCoordinator.removeExtension(extensionId, prevIdentity)
         _uiState.update { state ->
             state.copy(
                 extensions = state.extensions.filterNot { it.id == extensionId },
                 statusMessage = if (emitStatus) "Removed ${displayName ?: extensionId}" else state.statusMessage
             )
         }
-        refreshExtensions()
+        scheduleRefresh(delayMs = 150L)
     }
 
     private fun bindExtensionDelegates(extension: WebExtension) {
@@ -398,7 +480,12 @@ class GeckoExtensionManager(
         ext: WebExtension,
         action: WebExtension.Action
     ): GeckoResult<GeckoSession>? {
-        val runtime = GeckoRuntimeManager.getOrNull() ?: GeckoRuntimeManager.getOrCreate(appContext)
+        val runtime = GeckoRuntimeManager.getOrNull()
+            ?: runCatching { GeckoRuntimeManager.getOrCreate(appContext) }.getOrNull()
+            ?: run {
+                postStatusMessage("Web engine unavailable")
+                return GeckoResult.fromValue(null)
+            }
         closePopup()
         val popupSession = ExtensionPopupSessionHelper.createConfiguredPopupSession(
             runtime = runtime,
@@ -502,6 +589,7 @@ class GeckoExtensionManager(
     )
 
     companion object {
-        const val AMO_ANDROID_HOME_URL = "https://addons.mozilla.org/android/"
+        const val AMO_ANDROID_HOME_URL = ExtensionInstallHelper.AMO_ANDROID_HOME_URL
+        const val AMO_DESKTOP_HOME_URL = ExtensionInstallHelper.AMO_DESKTOP_HOME_URL
     }
 }

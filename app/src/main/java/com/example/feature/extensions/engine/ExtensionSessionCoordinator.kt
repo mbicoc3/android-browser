@@ -22,6 +22,7 @@ internal class ExtensionSessionCoordinator(
     private val onCloseTabById: (String) -> Boolean
 ) {
     private val liveSessions = ConcurrentHashMap<String, WeakReference<GeckoSession>>()
+    private val boundDelegates = ConcurrentHashMap<String, Pair<WeakReference<GeckoSession>, MutableSet<Int>>>()
     private val defaultActions = ConcurrentHashMap<String, WebExtension.Action>()
     private val tabActions = ConcurrentHashMap<String, ConcurrentHashMap<String, WebExtension.Action>>()
 
@@ -36,15 +37,23 @@ internal class ExtensionSessionCoordinator(
         installedExtensions: Collection<WebExtension>
     ) {
         liveSessions[tabId] = WeakReference(geckoSession)
+        if (boundDelegates[tabId]?.first?.get() !== geckoSession) {
+            boundDelegates[tabId] = WeakReference(geckoSession) to ConcurrentHashMap.newKeySet()
+        }
         if (isActive) {
             activeTabId = tabId
         }
-        mainHandler.post {
-            installedExtensions.forEach { ext ->
-                bindExtensionOnSession(ext, tabId, geckoSession)
-            }
-            if (isActive) {
-                onStateChanged()
+        if (installedExtensions.isNotEmpty() || isActive) {
+            mainHandler.post {
+                val activeRef = liveSessions[tabId]?.get()
+                if (activeRef === geckoSession) {
+                    installedExtensions.forEach { ext ->
+                        bindExtensionOnSessionIfNeeded(ext, tabId, geckoSession)
+                    }
+                }
+                if (isActive && activeTabId == tabId) {
+                    onStateChanged()
+                }
             }
         }
     }
@@ -74,6 +83,7 @@ internal class ExtensionSessionCoordinator(
         val currentRef = liveSessions[tabId]?.get()
         if (currentRef == null || currentRef === geckoSession) {
             liveSessions.remove(tabId)
+            boundDelegates.remove(tabId)
             tabActions.remove(tabId)
             if (activeTabId == tabId) {
                 activeTabId = null
@@ -89,9 +99,10 @@ internal class ExtensionSessionCoordinator(
             val session = ref.get()
             if (session == null) {
                 iterator.remove()
+                boundDelegates.remove(tabId)
                 tabActions.remove(tabId)
             } else {
-                bindExtensionOnSession(extension, tabId, session)
+                bindExtensionOnSessionIfNeeded(extension, tabId, session)
             }
         }
     }
@@ -121,9 +132,18 @@ internal class ExtensionSessionCoordinator(
         onStateChanged()
     }
 
-    fun removeExtension(extensionId: String) {
+    fun removeExtension(extensionId: String, extensionIdentity: Int? = null) {
         defaultActions.remove(extensionId)
         tabActions.values.forEach { it.remove(extensionId) }
+        if (extensionIdentity != null) {
+            removeExtensionIdentity(extensionIdentity)
+        }
+    }
+
+    fun removeExtensionIdentity(extensionIdentity: Int) {
+        boundDelegates.values.forEach { (_, boundIds) ->
+            boundIds.remove(extensionIdentity)
+        }
     }
 
     fun resolveAction(extensionId: String): WebExtension.Action? {
@@ -152,6 +172,25 @@ internal class ExtensionSessionCoordinator(
 
     fun resolveBadgeText(extensionId: String): String? =
         ExtensionActionStateHelper.normalizeBadgeText(resolveAction(extensionId)?.badgeText)
+
+    private fun bindExtensionOnSessionIfNeeded(
+        extension: WebExtension,
+        tabId: String,
+        session: GeckoSession
+    ) {
+        val extIdentity = System.identityHashCode(extension)
+        val entry = boundDelegates.compute(tabId) { _, existing ->
+            if (existing?.first?.get() === session) {
+                existing
+            } else {
+                WeakReference(session) to ConcurrentHashMap.newKeySet()
+            }
+        } ?: return
+        if (!entry.second.add(extIdentity)) {
+            return
+        }
+        bindExtensionOnSession(extension, tabId, session)
+    }
 
     private fun bindExtensionOnSession(
         extension: WebExtension,

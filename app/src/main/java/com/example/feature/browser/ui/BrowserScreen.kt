@@ -108,10 +108,15 @@ fun BrowserScreen(
     val webChromeState = rememberBrowserWebChromeState(
         activeTabId = activeTab?.id,
         onOpenPopupUrl = { popupUrl ->
+            val isPrivate = activeTab?.isIncognito == true
             viewModel.openUrlInNewTab(
                 url = popupUrl,
-                isIncognito = activeTab?.isIncognito == true,
-                groupId = activeTab?.groupId
+                isIncognito = isPrivate,
+                groupId = activeTab?.groupId,
+                sandboxId = if (isPrivate) null else activeTab?.sandboxId,
+                sandboxName = if (isPrivate) null else activeTab?.sandboxName,
+                sandboxProfileName = if (isPrivate) null else activeTab?.sandboxProfileName,
+                sandboxColorHex = if (isPrivate) null else activeTab?.sandboxColorHex
             )
         },
         onOpenPopupSession = { popupUri ->
@@ -123,7 +128,10 @@ fun BrowserScreen(
                 url = initialUrl,
                 selectTab = true,
                 isIncognito = isPrivate,
+                sandboxId = if (isPrivate) null else activeTab?.sandboxId,
+                sandboxName = if (isPrivate) null else activeTab?.sandboxName,
                 sandboxProfileName = if (isPrivate) null else activeTab?.sandboxProfileName,
+                sandboxColorHex = if (isPrivate) null else activeTab?.sandboxColorHex,
                 groupId = activeTab?.groupId,
                 isDesktopMode = activeTab?.isDesktopMode
             )
@@ -190,7 +198,7 @@ fun BrowserScreen(
                 val tabId = latestActiveTabId.value
                 if (!latestIsStartPage.value && tabId != null) {
                     isPullRefreshing = true
-                    sessionPool.getSessionIfPresent(tabId)?.reload()
+                    sessionPool.getSessionIfPresent(tabId)?.reloadBypassingCache()
                 }
             }
             override fun onPullCancelled() {

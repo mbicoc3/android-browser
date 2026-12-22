@@ -188,6 +188,20 @@ class BrowserPasswordManagerFlowTest {
         repo.lock()
         waitUntilCondition { repo.lockState.value == VaultLockState.LOCKED }
         browserCoordinator.dismissAutofillPrompt()
+        // Dismiss suppresses re-popping on the same tab/domain so manual typing is never blocked.
+        browserCoordinator.onLoginFieldFocused(
+            tabId = "tab-1",
+            pageUrl = "https://github.com/login",
+            formType = WebFormType.LOGIN,
+            hasUsernameField = true,
+            hasPasswordField = true
+        )
+        delay(80)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(browserCoordinator.autofillPrompt.value)
+
+        // Resetting tab state / visiting again allows locked-vault silent autofill.
+        browserCoordinator.clearTabState("tab-1")
         browserCoordinator.onLoginFieldFocused(
             tabId = "tab-1",
             pageUrl = "https://github.com/login",

@@ -50,6 +50,9 @@ class BrowserViewModel(
     private val _uiState = MutableStateFlow(BrowserUiState())
     val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
 
+    private val _hasPreferencesLoaded = MutableStateFlow(false)
+    val hasPreferencesLoaded: StateFlow<Boolean> = _hasPreferencesLoaded.asStateFlow()
+
     private val _webCommands = MutableSharedFlow<WebCommand>(extraBufferCapacity = 32)
     val webCommands: SharedFlow<WebCommand> = _webCommands.asSharedFlow()
 
@@ -108,6 +111,7 @@ class BrowserViewModel(
         viewModelScope.launch {
             repository.preferencesFlow.collectLatest { prefs ->
                 _uiState.update { it.copy(preferences = prefs) }
+                _hasPreferencesLoaded.value = true
             }
         }
     }
@@ -400,13 +404,18 @@ class BrowserViewModel(
                         tab.copy(isSleeping = false, lastActiveAt = System.currentTimeMillis())
                     } else tab
                 }
+                val shouldApplyPrefsSnapshot = prefsSnapshot != null && !_hasPreferencesLoaded.value
                 _uiState.update {
                     it.copy(
+                        preferences = if (shouldApplyPrefsSnapshot) prefsSnapshot else it.preferences,
                         tabs = finalTabs,
                         tabGroups = mergedGroups,
                         activeTabId = activeId,
                         omniboxText = if (UrlUtils.isStartPage(activeUrl)) "" else activeUrl
                     )
+                }
+                if (shouldApplyPrefsSnapshot) {
+                    _hasPreferencesLoaded.value = true
                 }
                 synchronized(historyLock) {
                     BrowserTabSelectionHelper.seedHistory(tabActivationHistory, finalTabs, activeId)
@@ -586,8 +595,25 @@ class BrowserViewModel(
         }
     }
 
-    fun openUrlInNewTab(url: String, isIncognito: Boolean = false, groupId: String? = null) {
+    fun openUrlInNewTab(
+        url: String,
+        isIncognito: Boolean = false,
+        groupId: String? = null,
+        sandboxId: String? = null,
+        sandboxName: String? = null,
+        sandboxProfileName: String? = null,
+        sandboxColorHex: Long? = null,
+        isDesktopMode: Boolean? = null
+    ) {
         val now = System.currentTimeMillis()
+        val effectiveSandboxId = if (isIncognito) null else sandboxId?.takeIf { it.isNotBlank() }
+        val effectiveSandboxName = if (isIncognito) null else sandboxName?.takeIf { it.isNotBlank() }
+        val effectiveSandboxProfile = if (isIncognito) null else sandboxProfileName?.takeIf { it.isNotBlank() }
+        val effectiveSandboxColor = if (isIncognito || effectiveSandboxId == null && effectiveSandboxProfile == null) {
+            null
+        } else {
+            sandboxColorHex
+        }
         val validGroupId = groupId?.takeIf { gid ->
             _uiState.value.tabGroups.any { it.id == gid && it.isIncognito == isIncognito }
         }
@@ -596,7 +622,11 @@ class BrowserViewModel(
             title = if (UrlUtils.isStartPage(url)) "Start Page" else UrlUtils.extractHost(url),
             url = url,
             isIncognito = isIncognito,
-            isDesktopMode = _uiState.value.preferences.desktopModeDefault,
+            isDesktopMode = isDesktopMode ?: _uiState.value.preferences.desktopModeDefault,
+            sandboxId = effectiveSandboxId,
+            sandboxName = effectiveSandboxName,
+            sandboxProfileName = effectiveSandboxProfile,
+            sandboxColorHex = effectiveSandboxColor,
             isLoading = !UrlUtils.isStartPage(url),
             progress = if (UrlUtils.isStartPage(url)) 0 else 10,
             groupId = validGroupId,
@@ -635,14 +665,24 @@ class BrowserViewModel(
         url: String,
         selectTab: Boolean = true,
         isIncognito: Boolean = false,
+        sandboxId: String? = null,
+        sandboxName: String? = null,
         sandboxProfileName: String? = null,
+        sandboxColorHex: Long? = null,
         groupId: String? = null,
         isDesktopMode: Boolean? = null
     ): BrowserTabModel {
         val now = System.currentTimeMillis()
         val effectiveUrl = url.trim().ifBlank { UrlUtils.START_PAGE_URL }
         val isStart = UrlUtils.isStartPage(effectiveUrl)
+        val effectiveSandboxId = if (isIncognito) null else sandboxId?.takeIf { it.isNotBlank() }
+        val effectiveSandboxName = if (isIncognito) null else sandboxName?.takeIf { it.isNotBlank() }
         val effectiveSandbox = if (isIncognito) null else sandboxProfileName?.takeIf { it.isNotBlank() }
+        val effectiveSandboxColor = if (isIncognito || effectiveSandboxId == null && effectiveSandbox == null) {
+            null
+        } else {
+            sandboxColorHex
+        }
         val validGroupId = groupId?.takeIf { gid ->
             _uiState.value.tabGroups.any { it.id == gid && it.isIncognito == isIncognito }
         }
@@ -652,7 +692,10 @@ class BrowserViewModel(
             url = effectiveUrl,
             isIncognito = isIncognito,
             isDesktopMode = isDesktopMode ?: _uiState.value.preferences.desktopModeDefault,
+            sandboxId = effectiveSandboxId,
+            sandboxName = effectiveSandboxName,
             sandboxProfileName = effectiveSandbox,
+            sandboxColorHex = effectiveSandboxColor,
             isLoading = !isStart,
             progress = if (isStart) 0 else 15,
             groupId = validGroupId,

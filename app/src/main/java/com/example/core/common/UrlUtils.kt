@@ -70,7 +70,13 @@ object UrlUtils {
         }
 
         return if (looksLikeDirectUrl(trimmed)) {
-            "https://$trimmed"
+            val hostPart = trimmed.substringBefore('/').substringBefore('?').substringBefore('#')
+                .let { authority ->
+                    if (authority.startsWith("[")) authority.substringBefore(']').removePrefix("[")
+                    else authority.substringBefore(':')
+                }
+            val scheme = if (isLocalOrPrivateHost(hostPart)) "http://" else "https://"
+            "$scheme$trimmed"
         } else {
             val encoded = URLEncoder.encode(trimmed, StandardCharsets.UTF_8.name())
             searchEngine.searchTemplate.replace("%s", encoded)
@@ -112,6 +118,7 @@ object UrlUtils {
 
     fun extractHost(url: String?): String {
         if (isStartPage(url)) return "Start Page"
+        if (url == POPUP_BLANK_URL) return "Popup"
         if (isOfflineArchiveUrl(url)) return "Offline Page"
         if (url?.startsWith("moz-extension://", ignoreCase = true) == true) return "Extension"
         val trimmed = url?.trim().orEmpty()
@@ -234,6 +241,41 @@ object UrlUtils {
         return parts.all { part ->
             part.isNotEmpty() && part.all { it.isDigit() } && (part.toIntOrNull() in 0..255)
         }
+    }
+
+    internal fun isLocalOrPrivateHost(rawHost: String?): Boolean {
+        val h = rawHost?.trim()
+            ?.removePrefix("[")
+            ?.removeSuffix("]")
+            ?.trimEnd('.')
+            ?.lowercase()
+            ?: return false
+        if (h.isEmpty()) return false
+        if (h == "localhost" ||
+            h.endsWith(".localhost") ||
+            h.endsWith(".local") ||
+            h.endsWith(".home.arpa") ||
+            h == "::1" ||
+            h == "::" ||
+            h == "0.0.0.0" ||
+            h.startsWith("fe80:") ||
+            (h.startsWith("fc") && h.contains(':')) ||
+            (h.startsWith("fd") && h.contains(':'))
+        ) {
+            return true
+        }
+        val parts = h.split('.')
+        if (parts.size != 4) return false
+        val octets = parts.map { part ->
+            if (part.isEmpty() || !part.all { it.isDigit() }) return false
+            part.toIntOrNull()?.takeIf { it in 0..255 } ?: return false
+        }
+        val a = octets[0]
+        val b = octets[1]
+        return a == 127 || a == 10 || a == 0 ||
+            (a == 192 && b == 168) ||
+            (a == 172 && b in 16..31) ||
+            (a == 169 && b == 254)
     }
 
     fun isLikelyDirectImageUrl(url: String?): Boolean {

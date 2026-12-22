@@ -831,7 +831,7 @@
         if (isBlob) {
           e.preventDefault();
           streamBlobToNative(resolvedHref, nameAttr, typeAttr);
-        } else if (isData || /^https?:/i.test(resolvedHref)) {
+        } else if (isData) {
           e.preventDefault();
           postToNative({
             type: "anchor_download",
