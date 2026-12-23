@@ -72,11 +72,24 @@ sealed interface EngineJsDialogRequest {
     ) : EngineJsDialogRequest
 }
 
+enum class EngineFileCaptureMode {
+    NONE,
+    ANY,
+    USER,
+    ENVIRONMENT
+}
+
 data class EngineFileChooserRequest(
     val allowMultiple: Boolean,
     val acceptTypes: List<String>,
     val captureEnabled: Boolean,
-    val onResult: (Array<Uri>?) -> Unit
+    val onResult: (Array<Uri>?) -> Unit,
+    val captureMode: EngineFileCaptureMode = if (captureEnabled) {
+        EngineFileCaptureMode.ANY
+    } else {
+        EngineFileCaptureMode.NONE
+    },
+    val isDirectory: Boolean = false
 )
 
 data class EngineChoiceOption(

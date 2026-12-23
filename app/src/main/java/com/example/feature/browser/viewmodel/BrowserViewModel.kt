@@ -16,6 +16,7 @@ import com.example.feature.browser.model.WebCommand
 import com.example.core.webengine.EngineDownloadRequest
 import com.example.core.webengine.EngineSessionCallbacks
 import com.example.core.webengine.HttpsFirstPolicy
+import com.example.core.webengine.VisitedLinksStore
 import com.example.feature.browser.repository.BrowserRepository
 import com.example.feature.sandbox.model.SandboxModel
 import com.example.feature.sandbox.repository.SandboxRepository
@@ -40,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 class BrowserViewModel(
     private val repository: BrowserRepository,
@@ -60,6 +62,7 @@ class BrowserViewModel(
     private val discardSavedStateTabs = ConcurrentHashMap.newKeySet<String>()
     private val historyLock = Any()
     private val tabActivationHistory = mutableListOf<String>()
+    private val undoEventSeq = AtomicLong(1L)
     private var suggestionsJob: Job? = null
     private var initialRestoreJob: Job? = null
     private val callbackHandler = BrowserWebCallbackHandler(
@@ -934,8 +937,20 @@ class BrowserViewModel(
         callbackHandler.clearTabTracking(tabId)
         val snapshot = _uiState.value
         val currentTabs = snapshot.tabs
+        val closedIndex = currentTabs.indexOfFirst { it.id == tabId }
+        val closedTab = currentTabs.getOrNull(closedIndex)
         val remaining = currentTabs.filterNot { it.id == tabId }
+        val undoRecord = if (closedTab != null && closedIndex >= 0) {
+            BrowserTabCloseUndoHelper.recordClosedTabs(
+                existingHistory = snapshot.recentlyClosedTabs,
+                closedTabsWithIndex = listOf(closedIndex to closedTab),
+                eventId = undoEventSeq.getAndIncrement()
+            )
+        } else null
         _webCommands.tryEmit(WebCommand.DestroyTab(tabId))
+        if (remaining.none { it.isIncognito }) {
+            VisitedLinksStore.clearPrivate()
+        }
 
         viewModelScope.launch { repository.deleteStandardTab(tabId) }
 
@@ -950,7 +965,9 @@ class BrowserViewModel(
                     tabGroups = emptyList(),
                     activeTabId = replacement.id,
                     omniboxText = "",
-                    blockedSiteHint = null
+                    blockedSiteHint = null,
+                    recentlyClosedTabs = undoRecord?.updatedHistory ?: it.recentlyClosedTabs,
+                    lastClosedUndoEvent = undoRecord?.undoEvent ?: it.lastClosedUndoEvent
                 )
             }
             synchronized(historyLock) {
@@ -988,7 +1005,9 @@ class BrowserViewModel(
                     } else {
                         it.omniboxText
                     },
-                    blockedSiteHint = it.blockedSiteHint?.takeIf { hint -> hint.tabId == newActive.id }
+                    blockedSiteHint = it.blockedSiteHint?.takeIf { hint -> hint.tabId == newActive.id },
+                    recentlyClosedTabs = undoRecord?.updatedHistory ?: it.recentlyClosedTabs,
+                    lastClosedUndoEvent = undoRecord?.undoEvent ?: it.lastClosedUndoEvent
                 )
             }
             synchronized(historyLock) {
@@ -1006,9 +1025,17 @@ class BrowserViewModel(
         if (tabIds.isEmpty()) return
         val snapshot = _uiState.value
         val currentTabs = snapshot.tabs
-        val toClose = currentTabs.filter { it.id in tabIds }
+        val toCloseWithIndex = currentTabs.mapIndexedNotNull { idx, tab ->
+            if (tab.id in tabIds) idx to tab else null
+        }
+        val toClose = toCloseWithIndex.map { it.second }
         if (toClose.isEmpty()) return
         val closedIds = toClose.map { it.id }.toSet()
+        val undoRecord = BrowserTabCloseUndoHelper.recordClosedTabs(
+            existingHistory = snapshot.recentlyClosedTabs,
+            closedTabsWithIndex = toCloseWithIndex,
+            eventId = undoEventSeq.getAndIncrement()
+        )
         closedIds.forEach { closedId ->
             pendingLoadUrls.remove(closedId)
             discardSavedStateTabs.remove(closedId)
@@ -1020,6 +1047,9 @@ class BrowserViewModel(
         }
 
         val remaining = currentTabs.filterNot { it.id in closedIds }
+        if (remaining.none { it.isIncognito }) {
+            VisitedLinksStore.clearPrivate()
+        }
         if (remaining.isEmpty()) {
             val replacement = BrowserTabModel(
                 id = UUID.randomUUID().toString(),
@@ -1031,7 +1061,9 @@ class BrowserViewModel(
                     tabGroups = emptyList(),
                     activeTabId = replacement.id,
                     omniboxText = "",
-                    blockedSiteHint = null
+                    blockedSiteHint = null,
+                    recentlyClosedTabs = undoRecord.updatedHistory,
+                    lastClosedUndoEvent = undoRecord.undoEvent ?: it.lastClosedUndoEvent
                 )
             }
             synchronized(historyLock) {
@@ -1069,7 +1101,9 @@ class BrowserViewModel(
                     } else {
                         it.omniboxText
                     },
-                    blockedSiteHint = it.blockedSiteHint?.takeIf { hint -> hint.tabId == newActive.id }
+                    blockedSiteHint = it.blockedSiteHint?.takeIf { hint -> hint.tabId == newActive.id },
+                    recentlyClosedTabs = undoRecord.updatedHistory,
+                    lastClosedUndoEvent = undoRecord.undoEvent ?: it.lastClosedUndoEvent
                 )
             }
             synchronized(historyLock) {
@@ -1087,13 +1121,20 @@ class BrowserViewModel(
         initialRestoreJob?.cancel()
         pendingLoadUrls.clear()
         discardSavedStateTabs.clear()
-        _uiState.value.tabs.forEach {
+        val snapshot = _uiState.value
+        val undoRecord = BrowserTabCloseUndoHelper.recordClosedTabs(
+            existingHistory = snapshot.recentlyClosedTabs,
+            closedTabsWithIndex = snapshot.tabs.mapIndexed { idx, tab -> idx to tab },
+            eventId = undoEventSeq.getAndIncrement()
+        )
+        snapshot.tabs.forEach {
             callbackHandler.clearTabTracking(it.id)
             _webCommands.tryEmit(WebCommand.DestroyTab(it.id))
         }
+        VisitedLinksStore.clearPrivate()
         val freshTab = BrowserTabModel(
             id = UUID.randomUUID().toString(),
-            isDesktopMode = _uiState.value.preferences.desktopModeDefault
+            isDesktopMode = snapshot.preferences.desktopModeDefault
         )
         _uiState.update {
             it.copy(
@@ -1102,7 +1143,9 @@ class BrowserViewModel(
                 activeTabId = freshTab.id,
                 omniboxText = "",
                 findInPageVisible = false,
-                blockedSiteHint = null
+                blockedSiteHint = null,
+                recentlyClosedTabs = undoRecord.updatedHistory,
+                lastClosedUndoEvent = undoRecord.undoEvent ?: it.lastClosedUndoEvent
             )
         }
         synchronized(historyLock) {
@@ -1113,6 +1156,127 @@ class BrowserViewModel(
             repository.clearAllStandardTabs()
             repository.clearAllTabGroups()
             repository.saveStandardTab(freshTab, isActive = true, position = 0)
+        }
+    }
+
+    fun undoLastCloseTab(): String? {
+        val snapshot = _uiState.value
+        val event = snapshot.lastClosedUndoEvent ?: return null
+        val targetIds = event.recordIds.toSet()
+        val records = snapshot.recentlyClosedTabs.filter { it.id in targetIds }
+        if (records.isEmpty()) {
+            _uiState.update { it.copy(lastClosedUndoEvent = null) }
+            return null
+        }
+        val ordered = records.sortedBy { it.closedIndex }
+        val replaceSoleBlank = BrowserTabCloseUndoHelper.shouldReplaceSoleBlankTab(
+            currentTabs = snapshot.tabs,
+            activeTabId = snapshot.activeTabId
+        )
+        val blankToRemove = if (replaceSoleBlank) snapshot.tabs.firstOrNull() else null
+        var updatedTabs = if (replaceSoleBlank) emptyList() else snapshot.tabs
+        val restoredList = mutableListOf<BrowserTabModel>()
+        val now = System.currentTimeMillis()
+        ordered.forEach { rec ->
+            val restored = BrowserTabCloseUndoHelper.prepareRestoredTab(rec, snapshot.tabGroups, now)
+            updatedTabs = BrowserTabCloseUndoHelper.insertRestoredTab(updatedTabs, restored, rec.closedIndex)
+            restoredList.add(restored)
+        }
+        val newActive = restoredList.last()
+        blankToRemove?.let {
+            _webCommands.tryEmit(WebCommand.DestroyTab(it.id))
+            viewModelScope.launch { repository.deleteStandardTab(it.id) }
+        }
+        _uiState.update {
+            it.copy(
+                tabs = updatedTabs,
+                activeTabId = newActive.id,
+                omniboxText = if (UrlUtils.isStartPage(newActive.url)) "" else newActive.url,
+                blockedSiteHint = null,
+                recentlyClosedTabs = it.recentlyClosedTabs.filterNot { rec -> rec.id in targetIds },
+                lastClosedUndoEvent = null
+            )
+        }
+        synchronized(historyLock) {
+            BrowserTabSelectionHelper.recordActiveTab(tabActivationHistory, snapshot.activeTabId, newActive.id)
+        }
+        viewModelScope.launch {
+            restoredList.forEach { restored ->
+                val idx = updatedTabs.indexOfFirst { it.id == restored.id }.coerceAtLeast(0)
+                repository.saveStandardTab(restored, isActive = restored.id == newActive.id, position = idx)
+            }
+            repository.setActiveStandardTab(newActive.id)
+        }
+        if (!UrlUtils.isStartPage(newActive.url)) {
+            pendingLoadUrls[newActive.id] = newActive.url
+            _webCommands.tryEmit(WebCommand.LoadUrl(newActive.id, newActive.url))
+        }
+        return newActive.id
+    }
+
+    fun restoreClosedTab(recordId: String): String? {
+        val snapshot = _uiState.value
+        val record = snapshot.recentlyClosedTabs.firstOrNull { it.id == recordId } ?: return null
+        val replaceSoleBlank = BrowserTabCloseUndoHelper.shouldReplaceSoleBlankTab(
+            currentTabs = snapshot.tabs,
+            activeTabId = snapshot.activeTabId
+        )
+        val blankToRemove = if (replaceSoleBlank) snapshot.tabs.firstOrNull() else null
+        val baseTabs = if (replaceSoleBlank) emptyList() else snapshot.tabs
+        val restored = BrowserTabCloseUndoHelper.prepareRestoredTab(record, snapshot.tabGroups)
+        val updatedTabs = BrowserTabCloseUndoHelper.insertRestoredTab(baseTabs, restored, record.closedIndex)
+        blankToRemove?.let {
+            _webCommands.tryEmit(WebCommand.DestroyTab(it.id))
+            viewModelScope.launch { repository.deleteStandardTab(it.id) }
+        }
+        _uiState.update {
+            it.copy(
+                tabs = updatedTabs,
+                activeTabId = restored.id,
+                omniboxText = if (UrlUtils.isStartPage(restored.url)) "" else restored.url,
+                blockedSiteHint = null,
+                recentlyClosedTabs = it.recentlyClosedTabs.filterNot { rec -> rec.id == recordId },
+                lastClosedUndoEvent = it.lastClosedUndoEvent?.takeIf { ev -> recordId !in ev.recordIds }
+            )
+        }
+        synchronized(historyLock) {
+            BrowserTabSelectionHelper.recordActiveTab(tabActivationHistory, snapshot.activeTabId, restored.id)
+        }
+        viewModelScope.launch {
+            val idx = updatedTabs.indexOfFirst { it.id == restored.id }.coerceAtLeast(0)
+            repository.saveStandardTab(restored, isActive = true, position = idx)
+            repository.setActiveStandardTab(restored.id)
+        }
+        if (!UrlUtils.isStartPage(restored.url)) {
+            pendingLoadUrls[restored.id] = restored.url
+            _webCommands.tryEmit(WebCommand.LoadUrl(restored.id, restored.url))
+        }
+        return restored.id
+    }
+
+    fun removeRecentlyClosedTab(recordId: String) {
+        _uiState.update {
+            it.copy(
+                recentlyClosedTabs = it.recentlyClosedTabs.filterNot { rec -> rec.id == recordId },
+                lastClosedUndoEvent = it.lastClosedUndoEvent?.takeIf { ev -> recordId !in ev.recordIds }
+            )
+        }
+    }
+
+    fun clearRecentlyClosedTabs() {
+        _uiState.update {
+            it.copy(
+                recentlyClosedTabs = emptyList(),
+                lastClosedUndoEvent = null
+            )
+        }
+    }
+
+    fun dismissClosedUndoEvent(eventId: Long) {
+        _uiState.update {
+            if (it.lastClosedUndoEvent?.eventId == eventId) {
+                it.copy(lastClosedUndoEvent = null)
+            } else it
         }
     }
 
@@ -1144,6 +1308,15 @@ class BrowserViewModel(
         tabGroupHandler.ungroupAllInGroup(groupId)
 
     fun closeGroupAndTabs(groupId: String) {
+        val beforeSnapshot = _uiState.value
+        val closingWithIndex = beforeSnapshot.tabs.mapIndexedNotNull { idx, tab ->
+            if (tab.groupId == groupId) idx to tab else null
+        }
+        val undoRecord = BrowserTabCloseUndoHelper.recordClosedTabs(
+            existingHistory = beforeSnapshot.recentlyClosedTabs,
+            closedTabsWithIndex = closingWithIndex,
+            eventId = undoEventSeq.getAndIncrement()
+        )
         val historySnapshot = synchronized(historyLock) { tabActivationHistory.toList() }
         val closedIds = tabGroupHandler.closeGroupAndTabs(
             groupId = groupId,
@@ -1153,6 +1326,17 @@ class BrowserViewModel(
             discardSavedStateTabs.remove(destroyedId)
             callbackHandler.clearTabTracking(destroyedId)
             _webCommands.tryEmit(WebCommand.DestroyTab(destroyedId))
+        }
+        if (_uiState.value.tabs.none { it.isIncognito }) {
+            VisitedLinksStore.clearPrivate()
+        }
+        if (undoRecord.undoEvent != null) {
+            _uiState.update {
+                it.copy(
+                    recentlyClosedTabs = undoRecord.updatedHistory,
+                    lastClosedUndoEvent = undoRecord.undoEvent
+                )
+            }
         }
         synchronized(historyLock) {
             BrowserTabSelectionHelper.removeTabsFromHistory(tabActivationHistory, closedIds)

@@ -74,6 +74,7 @@ fun OrbitCompactSwitchTile(
     onCheckedChange: (Boolean) -> Unit,
     testTag: String,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     enabled: Boolean = true,
     activeTint: Color = OrbitTheme.colors.primary
 ) {
@@ -96,10 +97,10 @@ fun OrbitCompactSwitchTile(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(OrbitSizes.CompactTileHeight)
-                    .padding(horizontal = OrbitSpacing.ten),
+                    .defaultMinSize(minHeight = OrbitSizes.CompactTileHeight)
+                    .padding(horizontal = OrbitSpacing.ten, vertical = OrbitSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.xs)
             ) {
                 Row(
                     modifier = Modifier.weight(1f),
@@ -110,19 +111,32 @@ fun OrbitCompactSwitchTile(
                         imageVector = icon,
                         contentDescription = null,
                         tint = tint,
-                        modifier = Modifier.size(OrbitSizes.IconAction)
+                        modifier = Modifier.size(OrbitSizes.IconMedium)
                     )
-                    Text(
-                        text = label,
-                        style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                        color = if (enabled) {
-                            OrbitTheme.colors.onSurface
-                        } else {
-                            OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContainer)
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(verticalArrangement = Arrangement.Center) {
+                        Text(
+                            text = label,
+                            style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                            color = if (enabled) {
+                                OrbitTheme.colors.onSurface
+                            } else {
+                                OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContainer)
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = OrbitTheme.typography.labelSmall,
+                                color = OrbitTheme.colors.onSurfaceVariant.copy(
+                                    alpha = if (enabled) 0.9f else OrbitAlphas.DisabledContainer
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
                 OrbitSwitch(
                     checked = checked,

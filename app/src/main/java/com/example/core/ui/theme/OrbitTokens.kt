@@ -53,7 +53,7 @@ object OrbitShapeTokens {
 object OrbitSizes {
     val ControlHeight = 40.dp
     val InputMinHeight = 42.dp
-    val CompactTileHeight = 42.dp
+    val CompactTileHeight = 48.dp
     val MenuRowMinHeight = 44.dp
     val RowMinHeight = 46.dp
     val CapsuleHeight = 32.dp
@@ -61,8 +61,9 @@ object OrbitSizes {
     val StartSearchHeight = 52.dp
     val TopBarHeight = 52.dp
     val SettingsIconBox = 34.dp
-    val BentoTileMinHeight = 68.dp
-    val BentoRowHeight = 70.dp
+    val BentoIconWell = 42.dp
+    val BentoTileMinHeight = 76.dp
+    val BentoRowHeight = 78.dp
     val SpeedDialTileHeight = 94.dp
     val SpeedDialTileBox = 56.dp
 

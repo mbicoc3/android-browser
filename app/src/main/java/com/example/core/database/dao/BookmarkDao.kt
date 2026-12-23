@@ -26,7 +26,4 @@ interface BookmarkDao {
 
     @Query("DELETE FROM bookmarks WHERE id = :id")
     suspend fun deleteById(id: Long)
-
-    @Query("DELETE FROM bookmarks WHERE url = :url")
-    suspend fun deleteByUrl(url: String)
 }

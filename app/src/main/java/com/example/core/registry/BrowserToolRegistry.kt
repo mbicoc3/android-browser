@@ -2,26 +2,26 @@ package com.example.core.registry
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CollectionsBookmark
-import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.EnhancedEncryption
+import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FilterNone
 import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Laptop
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.OfflinePin
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.RestorePage
-import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.Tab
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.VpnKey
 import com.example.core.navigation.BrowserRoutes
 
 /**
@@ -43,7 +43,7 @@ object BrowserToolRegistry {
             title = "Bookmarks",
             subtitle = "Saved sites & folders",
             route = BrowserRoutes.BOOKMARKS,
-            icon = Icons.Outlined.Bookmarks,
+            icon = Icons.Outlined.BookmarkBorder,
             category = ToolCategory.NAVIGATION
         ),
         BrowserFeatureModule(
@@ -75,7 +75,7 @@ object BrowserToolRegistry {
             title = "Offline Pages",
             subtitle = "Saved web archives for offline reading",
             route = BrowserRoutes.OFFLINE_PAGES,
-            icon = Icons.Outlined.OfflinePin,
+            icon = Icons.Outlined.DownloadForOffline,
             category = ToolCategory.NAVIGATION
         ),
         BrowserFeatureModule(
@@ -118,7 +118,7 @@ object BrowserToolRegistry {
             title = "Tabs",
             subtitle = "Manage standard & private tabs",
             route = BrowserRoutes.TABS,
-            icon = Icons.Outlined.Tab,
+            icon = Icons.Outlined.FilterNone,
             category = ToolCategory.NAVIGATION
         ),
         BrowserFeatureModule(
@@ -153,7 +153,7 @@ object BrowserToolRegistry {
             title = "Passwords",
             subtitle = "Encrypted vault, autofill & Proton Pass",
             route = BrowserRoutes.PASSWORDS,
-            icon = Icons.Outlined.Key,
+            icon = Icons.Outlined.VpnKey,
             category = ToolCategory.PRIVACY,
             badgeText = "VAULT"
         ),
@@ -162,7 +162,7 @@ object BrowserToolRegistry {
             title = "Privacy Vault",
             subtitle = "Android Keystore AES-GCM notes",
             route = BrowserRoutes.PRIVACY_VAULT,
-            icon = Icons.Outlined.EnhancedEncryption,
+            icon = Icons.Outlined.Lock,
             category = ToolCategory.PRIVACY,
             badgeText = "AES"
         ),
@@ -171,7 +171,7 @@ object BrowserToolRegistry {
             title = "Incognito Tab",
             subtitle = "Open ephemeral private session",
             route = null,
-            icon = Icons.Outlined.Security,
+            icon = Icons.Outlined.VisibilityOff,
             category = ToolCategory.PRIVACY,
             isInPageAction = true
         ),
@@ -189,7 +189,7 @@ object BrowserToolRegistry {
             title = "Desktop Site",
             subtitle = "Switch user-agent viewport",
             route = null,
-            icon = Icons.Outlined.DesktopWindows,
+            icon = Icons.Outlined.Laptop,
             category = ToolCategory.UTILITIES,
             isInPageAction = true
         ),

@@ -6,10 +6,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Extension
@@ -135,6 +138,7 @@ fun ExtensionPopupSheet(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExtensionPopupSheetContent(
     title: String,
@@ -232,7 +236,7 @@ internal fun ExtensionPopupSheetContent(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
+                .windowInsetsPadding(WindowInsets.imeAnimationTarget)
                 .clip(OrbitShapeTokens.Tile)
         ) {
             val resolvedHeight = if (constraints.hasBoundedHeight && maxHeight.value.isFinite()) {

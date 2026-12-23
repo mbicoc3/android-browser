@@ -18,7 +18,8 @@ import java.util.UUID
 class SandboxRepository(
     private val appContext: Context,
     private val sandboxDao: SandboxDao,
-    private val browserTabDao: BrowserTabDao
+    private val browserTabDao: BrowserTabDao,
+    private val runInTransaction: suspend (suspend () -> Unit) -> Unit = { block -> block() }
 ) {
     fun observeSandboxes(): Flow<List<SandboxModel>> = combine(
         sandboxDao.observeAll(),
@@ -121,8 +122,10 @@ class SandboxRepository(
     suspend fun deleteSandbox(sandboxId: String): Boolean {
         val entity = withContext(Dispatchers.IO) { sandboxDao.getById(sandboxId) } ?: return false
         withContext(Dispatchers.IO) {
-            browserTabDao.deleteTabsBySandbox(sandboxId)
-            sandboxDao.deleteById(sandboxId)
+            runInTransaction {
+                browserTabDao.deleteTabsBySandbox(sandboxId)
+                sandboxDao.deleteById(sandboxId)
+            }
         }
         return SandboxProfileEngine.deleteEngineProfile(appContext, entity.profileName)
     }

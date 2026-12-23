@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -413,7 +414,9 @@ internal fun TabViewModeSwitcherBar(
     onAutoGroup: () -> Unit,
     onNewGroup: () -> Unit,
     onOpenSnapshots: () -> Unit,
-    onOpenSandboxes: () -> Unit
+    onOpenSandboxes: () -> Unit,
+    recentlyClosedCount: Int = 0,
+    onOpenRecentlyClosed: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
@@ -457,6 +460,16 @@ internal fun TabViewModeSwitcherBar(
             leadingIcon = Icons.Outlined.CreateNewFolder,
             onClick = onNewGroup,
             modifier = Modifier.testTag("tabs_new_group_button")
+        )
+        OrbitActionPill(
+            label = if (recentlyClosedCount > 0) {
+                stringResource(R.string.tabs_recently_closed_pill_count, recentlyClosedCount)
+            } else {
+                stringResource(R.string.tabs_recently_closed_pill)
+            },
+            leadingIcon = Icons.Outlined.History,
+            onClick = onOpenRecentlyClosed,
+            modifier = Modifier.testTag("tabs_recently_closed_button")
         )
         OrbitActionPill(
             label = stringResource(R.string.snapshots_title),

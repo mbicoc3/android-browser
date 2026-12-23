@@ -44,7 +44,8 @@ class SiteDataRepository(
     suspend fun syncAllSiteTelemetry(pool: OrbitSessionPool): Pair<GlobalStorageMetrics, Map<String, Int>> {
         val openTabOrigins = getOpenTabsOriginCounts(pool)
         val liveTitles = getLiveTabTitlesByOrigin(pool)
-        val existingByOrigin = siteRecordDao.getAllSnapshot().associateBy { it.origin }.toMutableMap()
+        val originalByOrigin = siteRecordDao.getAllSnapshot().associateBy { it.origin }
+        val existingByOrigin = originalByOrigin.toMutableMap()
 
         val discoveredOrigins = linkedSetOf<String>()
         discoveredOrigins.addAll(existingByOrigin.keys)
@@ -82,6 +83,7 @@ class SiteDataRepository(
 
         var sitesWithCookies = 0
         var totalOriginsBytes = 0L
+        val pendingWrites = ArrayList<SiteRecordEntity>()
         for (origin in discoveredOrigins) {
             val existing = existingByOrigin[origin]
             val title = liveTitles[origin]?.takeIf { it.isNotBlank() }
@@ -96,7 +98,12 @@ class SiteDataRepository(
 
             if (updated.cookieCount > 0) sitesWithCookies++
             totalOriginsBytes += maxOf(updated.webStorageUsageBytes, updated.localStorageBytes + updated.sessionStorageBytes)
-            siteRecordDao.upsert(updated)
+            if (originalByOrigin[origin] != updated) {
+                pendingWrites.add(updated)
+            }
+        }
+        if (pendingWrites.isNotEmpty()) {
+            siteRecordDao.upsertAll(pendingWrites)
         }
 
         val (totalEngineBytes, httpCacheBytes) = executor.computeEngineDiskTelemetry(appContext)
@@ -255,20 +262,21 @@ class SiteDataRepository(
         }
 
         val now = System.currentTimeMillis()
-        siteRecordDao.getAllSnapshot().forEach { row ->
-            siteRecordDao.upsert(
-                row.copy(
-                    cookieCount = if (selection.clearCookies) 0 else row.cookieCount,
-                    localStorageCount = if (selection.clearLocalStorage) 0 else row.localStorageCount,
-                    localStorageBytes = if (selection.clearLocalStorage) 0L else row.localStorageBytes,
-                    sessionStorageCount = if (selection.clearSessionStorage) 0 else row.sessionStorageCount,
-                    sessionStorageBytes = if (selection.clearSessionStorage) 0L else row.sessionStorageBytes,
-                    indexedDbCount = if (selection.clearIndexedDb) 0 else row.indexedDbCount,
-                    cacheStorageCount = if (selection.clearCache) 0 else row.cacheStorageCount,
-                    serviceWorkerCount = if (selection.clearCache) 0 else row.serviceWorkerCount,
-                    lastInspectedAt = now
-                )
+        val updatedRows = siteRecordDao.getAllSnapshot().map { row ->
+            row.copy(
+                cookieCount = if (selection.clearCookies) 0 else row.cookieCount,
+                localStorageCount = if (selection.clearLocalStorage) 0 else row.localStorageCount,
+                localStorageBytes = if (selection.clearLocalStorage) 0L else row.localStorageBytes,
+                sessionStorageCount = if (selection.clearSessionStorage) 0 else row.sessionStorageCount,
+                sessionStorageBytes = if (selection.clearSessionStorage) 0L else row.sessionStorageBytes,
+                indexedDbCount = if (selection.clearIndexedDb) 0 else row.indexedDbCount,
+                cacheStorageCount = if (selection.clearCache) 0 else row.cacheStorageCount,
+                serviceWorkerCount = if (selection.clearCache) 0 else row.serviceWorkerCount,
+                lastInspectedAt = now
             )
+        }
+        if (updatedRows.isNotEmpty()) {
+            siteRecordDao.upsertAll(updatedRows)
         }
 
         return syncAllSiteTelemetry(pool)

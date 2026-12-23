@@ -54,12 +54,37 @@ function connectNativeBackground() {
 
 function extractHostLower(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return null;
-  try {
-    const u = new URL(rawUrl);
-    return (u.hostname || "").toLowerCase().replace(/^www\./, "") || null;
-  } catch (_e) {
-    return null;
+  let start = 0;
+  if (rawUrl.startsWith("https://")) {
+    start = 8;
+  } else if (rawUrl.startsWith("http://")) {
+    start = 7;
+  } else {
+    try {
+      const u = new URL(rawUrl);
+      return (u.hostname || "").toLowerCase().replace(/^www\./, "") || null;
+    } catch (_e) {
+      return null;
+    }
   }
+  let end = rawUrl.length;
+  const slashIdx = rawUrl.indexOf("/", start);
+  if (slashIdx >= 0 && slashIdx < end) end = slashIdx;
+  const qIdx = rawUrl.indexOf("?", start);
+  if (qIdx >= 0 && qIdx < end) end = qIdx;
+  const hashIdx = rawUrl.indexOf("#", start);
+  if (hashIdx >= 0 && hashIdx < end) end = hashIdx;
+  const atIdx = rawUrl.indexOf("@", start);
+  if (atIdx >= 0 && atIdx < end) start = atIdx + 1;
+  let hostEnd = end;
+  const colonIdx = rawUrl.indexOf(":", start);
+  if (colonIdx >= 0 && colonIdx < hostEnd && rawUrl.charCodeAt(start) !== 91) {
+    hostEnd = colonIdx;
+  }
+  if (hostEnd <= start) return null;
+  let host = rawUrl.slice(start, hostEnd).toLowerCase();
+  if (host.startsWith("www.")) host = host.slice(4);
+  return host || null;
 }
 
 function baseDomain(host) {
@@ -115,8 +140,9 @@ function shouldBlockSubresource(details) {
       return true;
     }
   }
+  let lowerUrl = null;
   if (shieldConfig.pathPatterns.length > 0) {
-    const lowerUrl = reqUrl.toLowerCase();
+    lowerUrl = reqUrl.toLowerCase();
     for (let i = 0; i < shieldConfig.pathPatterns.length; i++) {
       const pattern = shieldConfig.pathPatterns[i];
       if (pattern && lowerUrl.includes(pattern)) {
@@ -125,7 +151,7 @@ function shouldBlockSubresource(details) {
     }
   }
   if (!isImage && shieldConfig.nonImagePathPatterns.length > 0) {
-    const lowerUrl = reqUrl.toLowerCase();
+    if (lowerUrl === null) lowerUrl = reqUrl.toLowerCase();
     for (let i = 0; i < shieldConfig.nonImagePathPatterns.length; i++) {
       const pattern = shieldConfig.nonImagePathPatterns[i];
       if (pattern && lowerUrl.includes(pattern)) {

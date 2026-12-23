@@ -85,30 +85,63 @@ internal object GeckoPromptDelegateFactory {
         ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
             val handler = chromeHandlersProvider()?.onShowFileChooser ?: return null
             val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+            val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+            val finishDismiss: () -> Unit = {
+                if (completed.compareAndSet(false, true)) {
+                    result.complete(prompt.dismiss())
+                }
+            }
             val allowMultiple = prompt.type == GeckoSession.PromptDelegate.FilePrompt.Type.MULTIPLE
-            val mimeTypes = prompt.mimeTypes?.toList().orEmpty()
-            val handled = handler(
-                EngineFileChooserRequest(
-                    allowMultiple = allowMultiple,
-                    acceptTypes = mimeTypes,
-                    captureEnabled = prompt.capture != GeckoSession.PromptDelegate.FilePrompt.Capture.NONE,
-                    onResult = { uris ->
-                        if (uris.isNullOrEmpty()) {
-                            result.complete(prompt.dismiss())
-                        } else {
-                            val ctx = appContextProvider()
-                            if (ctx == null) {
-                                result.complete(prompt.dismiss())
+            val isDirectory = prompt.type == GeckoSession.PromptDelegate.FilePrompt.Type.FOLDER
+            val mimeTypes = if (isDirectory) emptyList() else prompt.mimeTypes?.toList().orEmpty()
+            val captureMode = if (isDirectory) {
+                EngineFileCaptureMode.NONE
+            } else {
+                when (prompt.capture) {
+                    GeckoSession.PromptDelegate.FilePrompt.Capture.USER -> EngineFileCaptureMode.USER
+                    GeckoSession.PromptDelegate.FilePrompt.Capture.ENVIRONMENT -> EngineFileCaptureMode.ENVIRONMENT
+                    GeckoSession.PromptDelegate.FilePrompt.Capture.ANY -> EngineFileCaptureMode.ANY
+                    else -> EngineFileCaptureMode.NONE
+                }
+            }
+            val handled = runCatching {
+                handler(
+                    EngineFileChooserRequest(
+                        allowMultiple = allowMultiple,
+                        acceptTypes = mimeTypes,
+                        captureEnabled = captureMode != EngineFileCaptureMode.NONE,
+                        captureMode = captureMode,
+                        isDirectory = isDirectory,
+                        onResult = { uris ->
+                            if (uris.isNullOrEmpty()) {
+                                finishDismiss()
                             } else {
-                                GeckoFilePromptStaging.stageAsync(ctx, uris) { stagedUris ->
-                                    result.complete(prompt.confirm(ctx, stagedUris))
+                                val ctx = appContextProvider()
+                                if (ctx == null) {
+                                    finishDismiss()
+                                } else if (isDirectory) {
+                                    if (completed.compareAndSet(false, true)) {
+                                        val response = runCatching {
+                                            prompt.confirm(ctx, arrayOf(uris.first()))
+                                        }.getOrElse { prompt.dismiss() }
+                                        result.complete(response)
+                                    }
+                                } else {
+                                    GeckoFilePromptStaging.stageAsync(ctx, uris) { stagedUris ->
+                                        if (completed.compareAndSet(false, true)) {
+                                            val response = runCatching {
+                                                prompt.confirm(ctx, stagedUris)
+                                            }.getOrElse { prompt.dismiss() }
+                                            result.complete(response)
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
+                    )
                 )
-            )
-            if (!handled) result.complete(prompt.dismiss())
+            }.getOrDefault(false)
+            if (!handled) finishDismiss()
             return result
         }
 

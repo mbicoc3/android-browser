@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import java.io.File
@@ -57,6 +58,9 @@ internal object GeckoFilePromptStaging {
         if (!uri.scheme.equals("content", ignoreCase = true)) {
             return uri
         }
+        if (runCatching { DocumentsContract.isTreeUri(uri) }.getOrDefault(false)) {
+            return uri
+        }
 
         val resolver = context.contentResolver
         val metadata = queryOpenableMetadata(resolver, uri)
@@ -75,7 +79,7 @@ internal object GeckoFilePromptStaging {
             copyBounded(input, targetFile, MAX_STAGED_FILE_BYTES)
         } ?: false
 
-        if (copied && targetFile.isFile && targetFile.length() > 0L) {
+        if (copied && targetFile.isFile) {
             return Uri.fromFile(targetFile)
         }
         runCatching {
@@ -133,7 +137,7 @@ internal object GeckoFilePromptStaging {
                     }
                 }
                 output.flush()
-                total > 0L
+                true
             }
         }.getOrDefault(false)
     }
@@ -147,12 +151,12 @@ internal object GeckoFilePromptStaging {
             ?.trim()
             ?.substringAfterLast('/')
             ?.substringAfterLast('\\')
-            ?.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            ?.trim('_')
+            ?.replace(Regex("[^\\p{L}\\p{M}\\p{N}._-]"), "_")
+            ?.trim('_', '.')
             ?.takeIf { it.isNotBlank() && it != "." && it != ".." }
             ?: "upload_${System.currentTimeMillis()}"
 
-        if (base.contains('.') && base.substringAfterLast('.').length in 1..6) {
+        if (base.contains('.') && base.substringAfterLast('.').length in 1..8) {
             return base
         }
 
@@ -162,6 +166,26 @@ internal object GeckoFilePromptStaging {
                 "image/webp" -> "webp"
                 "image/avif" -> "avif"
                 "image/heic" -> "heic"
+                "image/svg+xml" -> "svg"
+                "application/pdf" -> "pdf"
+                "text/csv", "text/comma-separated-values" -> "csv"
+                "application/json" -> "json"
+                "text/markdown" -> "md"
+                "text/plain" -> "txt"
+                "application/zip", "application/x-zip-compressed" -> "zip"
+                "application/msword" -> "doc"
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
+                "application/vnd.ms-excel" -> "xls"
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "xlsx"
+                "application/vnd.ms-powerpoint" -> "ppt"
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
+                "audio/mpeg" -> "mp3"
+                "audio/mp4", "audio/x-m4a" -> "m4a"
+                "audio/ogg" -> "ogg"
+                "audio/wav" -> "wav"
+                "video/mp4" -> "mp4"
+                "video/webm" -> "webm"
+                "video/quicktime" -> "mov"
                 else -> null
             }
         return if (!ext.isNullOrBlank()) "$base.$ext" else base

@@ -7,6 +7,7 @@ import com.example.core.datastore.BrowserPreferences
 import com.example.core.ui.theme.DEFAULT_TAB_GROUP_COLOR_HEX
 import com.example.core.ui.theme.OrbitSpeedDialFallbackBg
 import com.example.feature.sandbox.model.SandboxModel
+import java.util.UUID
 
 data class DirectImageInfo(
     val url: String,
@@ -112,6 +113,20 @@ data class BlockedSiteHint(
     val description: String
 )
 
+data class ClosedTabRecord(
+    val id: String = UUID.randomUUID().toString(),
+    val tab: BrowserTabModel,
+    val closedIndex: Int,
+    val closedAt: Long = System.currentTimeMillis()
+)
+
+data class ClosedTabUndoEvent(
+    val eventId: Long,
+    val recordIds: List<String>,
+    val count: Int,
+    val title: String
+)
+
 data class BrowserUiState(
     val tabs: List<BrowserTabModel> = emptyList(),
     val tabGroups: List<TabGroupModel> = emptyList(),
@@ -129,6 +144,8 @@ data class BrowserUiState(
     val findMatchIndex: Int = 0,
     val findTotalMatches: Int = 0,
     val blockedSiteHint: BlockedSiteHint? = null,
+    val recentlyClosedTabs: List<ClosedTabRecord> = emptyList(),
+    val lastClosedUndoEvent: ClosedTabUndoEvent? = null,
     val miniBrowser: MiniBrowserUiState = MiniBrowserUiState(),
     val preferences: BrowserPreferences = BrowserPreferences(),
     val statusBanner: String? = null

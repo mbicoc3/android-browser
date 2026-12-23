@@ -46,6 +46,9 @@ internal object GeckoWebSessionDelegateBinder {
         var canGoForward: Boolean
         var latestSessionState: GeckoSession.SessionState?
         var lastLoadFailed: Boolean
+        var isCurrentlyLoading: Boolean
+        var hasCompositedSinceOpen: Boolean
+        var hasCompositedSinceAttach: Boolean
 
         fun syncExternalOpenStateIfNeeded()
         fun resolveErrorMaskUrl(rawUrl: String): String
@@ -240,6 +243,7 @@ internal object GeckoWebSessionDelegateBinder {
                         host.currentTitle = null
                     }
                 }
+                host.isCurrentlyLoading = true
                 host.currentUrl = resolvedUrl
                 if (!UrlUtils.isStartPage(resolvedUrl)) {
                     host.pendingTargetUrl = null
@@ -255,6 +259,7 @@ internal object GeckoWebSessionDelegateBinder {
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
+                host.isCurrentlyLoading = false
                 val isErrorPage = host.errorDataUri != null && host.errorTargetUrl != null
                 if (!success || isErrorPage) {
                     host.lastLoadFailed = true
@@ -302,10 +307,14 @@ internal object GeckoWebSessionDelegateBinder {
 
             override fun onFirstComposite(session: GeckoSession) {
                 host.syncExternalOpenStateIfNeeded()
+                host.hasCompositedSinceOpen = true
+                host.hasCompositedSinceAttach = true
             }
 
             override fun onFirstContentfulPaint(session: GeckoSession) {
                 host.syncExternalOpenStateIfNeeded()
+                host.hasCompositedSinceOpen = true
+                host.hasCompositedSinceAttach = true
             }
 
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
@@ -402,6 +411,32 @@ internal object GeckoWebSessionDelegateBinder {
             contextProvider = host::printContext,
             titleProvider = { host.currentTitle ?: host.currentUrl }
         )
+
+        geckoSession.historyDelegate = object : GeckoSession.HistoryDelegate {
+            override fun onVisited(
+                session: GeckoSession,
+                url: String,
+                lastVisitedURL: String?,
+                flags: Int
+            ): GeckoResult<Boolean> {
+                val isTopLevel = (flags and GeckoSession.HistoryDelegate.VISIT_TOP_LEVEL) != 0
+                val isError = (flags and GeckoSession.HistoryDelegate.VISIT_UNRECOVERABLE_ERROR) != 0
+                if (isTopLevel && !isError) {
+                    VisitedLinksStore.markVisited(url, isIncognito = host.isIncognito)
+                    return GeckoResult.fromValue(true)
+                }
+                return GeckoResult.fromValue(false)
+            }
+
+            override fun getVisited(
+                session: GeckoSession,
+                urls: Array<out String>
+            ): GeckoResult<BooleanArray> {
+                return GeckoResult.fromValue(
+                    VisitedLinksStore.getVisitedFlags(urls, isIncognito = host.isIncognito)
+                )
+            }
+        }
 
         GeckoSessionRuntimeSupport.attachScrollTracking(geckoSession, host.mainHandler) { scrollY ->
             host.onScrollUpdated(scrollY)

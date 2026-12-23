@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import com.example.core.datastore.AppThemeMode
 import com.example.core.datastore.StartBackgroundMode
 import com.example.feature.browser.model.BrowserTabModel
+import com.example.feature.browser.model.ClosedTabRecord
 import com.example.feature.browser.model.TabGroupModel
 
 @Composable
@@ -36,7 +37,13 @@ internal fun TabsOverlays(
     onRemoveTabsFromGroups: (Set<String>) -> Unit,
     onCloseTabs: (Set<String>) -> Unit,
     onRenameRecolorGroup: (String, String, Long) -> Unit,
-    onClearSelection: () -> Unit
+    onClearSelection: () -> Unit,
+    showRecentlyClosed: Boolean = false,
+    recentlyClosedTabs: List<ClosedTabRecord> = emptyList(),
+    onRestoreClosedTab: (String) -> Unit = {},
+    onRemoveRecentlyClosedTab: (String) -> Unit = {},
+    onClearRecentlyClosedTabs: () -> Unit = {},
+    onDismissRecentlyClosed: () -> Unit = {}
 ) {
     if (openedGroup != null && openedGroupTabs.isNotEmpty()) {
         TabGroupDetailSheet(
@@ -92,6 +99,16 @@ internal fun TabsOverlays(
                 onRenameRecolorGroup(group.id, newTitle, newColor)
             },
             onDismiss = onClearEditingGroup
+        )
+    }
+
+    if (showRecentlyClosed) {
+        RecentlyClosedTabsSheet(
+            records = recentlyClosedTabs,
+            onRestore = onRestoreClosedTab,
+            onRemove = onRemoveRecentlyClosedTab,
+            onClearAll = onClearRecentlyClosedTabs,
+            onDismiss = onDismissRecentlyClosed
         )
     }
 }

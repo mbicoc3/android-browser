@@ -41,6 +41,24 @@ fun OrbitSheetBentoTile(
     selected: Boolean = false,
     accentColor: Color = MaterialTheme.colorScheme.onSurface
 ) {
+    val palette = OrbitTheme.palette
+    val wellBg = when {
+        !enabled -> palette.tile.copy(alpha = OrbitAlphas.DisabledContainer)
+        selected -> palette.activeFill
+        else -> palette.tile
+    }
+    val wellBorder = when {
+        !enabled -> null
+        selected -> androidx.compose.foundation.BorderStroke(
+            width = com.example.core.ui.theme.OrbitBorders.Hairline,
+            color = accentColor.copy(alpha = OrbitAlphas.BadgeBorder)
+        )
+        else -> androidx.compose.foundation.BorderStroke(
+            width = com.example.core.ui.theme.OrbitBorders.Subtle,
+            color = palette.hairline
+        )
+    }
+
     Surface(
         onClick = onClick,
         enabled = enabled,
@@ -52,24 +70,28 @@ fun OrbitSheetBentoTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = OrbitSpacing.xs, vertical = OrbitSpacing.compact),
+                .padding(horizontal = OrbitSpacing.xxs, vertical = OrbitSpacing.xs),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(OrbitSizes.DotIndicator)
+            verticalArrangement = Arrangement.spacedBy(OrbitSpacing.compact)
         ) {
-            Box(
-                modifier = Modifier.size(OrbitSizes.IconBoxHeader),
-                contentAlignment = Alignment.Center
+            Surface(
+                modifier = Modifier.size(OrbitSizes.BentoIconWell),
+                shape = OrbitShapeTokens.Control,
+                color = wellBg,
+                border = wellBorder
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = when {
-                        !enabled -> OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledIcon)
-                        selected -> accentColor
-                        else -> OrbitTheme.colors.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(OrbitSizes.IconTile)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = when {
+                            !enabled -> OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledIcon)
+                            selected -> accentColor
+                            else -> OrbitTheme.colors.onSurface
+                        },
+                        modifier = Modifier.size(OrbitSizes.IconStandard)
+                    )
+                }
             }
             Text(
                 text = label,

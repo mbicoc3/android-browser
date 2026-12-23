@@ -106,6 +106,85 @@ internal object GeckoSessionRuntimeSupport {
         GeckoSession.LOAD_FLAGS_NONE
     }
 
+    /**
+     * Never reopen/restore a killed session while the app is minimized or detached from a view,
+     * otherwise GeckoView attaches a blank compositor before a valid Surface exists.
+     */
+    fun shouldRecoverProcessLossImmediately(
+        isAppForeground: Boolean,
+        isViewAttached: Boolean
+    ): Boolean = isAppForeground && isViewAttached
+
+    /**
+     * Determines whether a reload should issue `load(uri)` instead of `reload()`, avoiding the
+     * trap where reloading a reopened/blank/unrendered session stays permanently blank.
+     */
+    fun shouldReloadViaLoadUri(
+        wasOpen: Boolean,
+        isSessionBlankOrUnrendered: Boolean,
+        lastLoadFailed: Boolean,
+        hasRecoverableUrl: Boolean,
+        currentUrl: String?
+    ): Boolean {
+        if (!hasRecoverableUrl) return false
+        val normalizedCurrent = currentUrl?.trim().orEmpty()
+        val currentIsBlank = normalizedCurrent.isBlank() ||
+            normalizedCurrent.equals("about:blank", ignoreCase = true)
+        return !wasOpen || isSessionBlankOrUnrendered || currentIsBlank ||
+            (lastLoadFailed && currentIsBlank)
+    }
+
+    /**
+     * Single-shot watchdog guard ensuring a foreground, attached, active session that has never
+     * produced a composite frame since open/restore recovers automatically instead of staying blank.
+     */
+    fun shouldTriggerBlankSessionRecovery(
+        isAppForeground: Boolean,
+        isViewAttached: Boolean,
+        isSessionActive: Boolean,
+        hasCompositedSinceOpen: Boolean,
+        isCurrentlyLoading: Boolean,
+        hasRecoverableTarget: Boolean,
+        recoveryAttemptedForOpen: Boolean
+    ): Boolean = isAppForeground &&
+        isViewAttached &&
+        isSessionActive &&
+        !hasCompositedSinceOpen &&
+        !isCurrentlyLoading &&
+        hasRecoverableTarget &&
+        !recoveryAttemptedForOpen
+
+    internal const val BLANK_RECOVERY_WATCHDOG_MS = 1_500L
+
+    /**
+     * Prevents transient `onProgressChange(0)` events right after `onPageStart` / reload from
+     * prematurely clearing `isLoading = false` and hiding the progress bar & stop button.
+     */
+    fun resolveNextLoadingState(
+        previousIsLoading: Boolean,
+        previousProgress: Int,
+        incomingProgress: Int
+    ): Pair<Boolean, Int> {
+        val clamped = incomingProgress.coerceIn(0, 100)
+        return when {
+            clamped >= 100 -> false to 100
+            clamped == 0 && previousIsLoading -> true to previousProgress.coerceIn(6, 99)
+            clamped == 0 -> false to 0
+            else -> true to clamped
+        }
+    }
+
+    /**
+     * Returns true when returning to a foreground visible GeckoView whose surface was dropped
+     * or has not composited yet since the view re-attached/resumed.
+     */
+    fun shouldRefreshSurfaceOnForeground(
+        isAppForeground: Boolean,
+        isViewAttached: Boolean,
+        hasCompositedSinceAttach: Boolean,
+        needsDisplayRebind: Boolean
+    ): Boolean = isAppForeground && isViewAttached && (!hasCompositedSinceAttach || needsDisplayRebind)
+
     fun mapGeckoContentPermission(permission: Int): SitePermissionType? = when (permission) {
         GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> SitePermissionType.LOCATION
         GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> SitePermissionType.NOTIFICATIONS

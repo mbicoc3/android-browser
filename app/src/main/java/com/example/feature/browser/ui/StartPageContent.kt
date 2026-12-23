@@ -177,11 +177,7 @@ fun StartPageContent(
         } else {
             val resolvedSource: Any = remember(wallpaperUri) {
                 val target = wallpaperUri.ifBlank { DEFAULT_START_WALLPAPER_URL }
-                if (target.startsWith("/")) {
-                    File(target).takeIf { it.exists() } ?: DEFAULT_START_WALLPAPER_URL
-                } else {
-                    target
-                }
+                if (target.startsWith("/")) File(target) else target
             }
             AsyncImage(
                 model = resolvedSource,

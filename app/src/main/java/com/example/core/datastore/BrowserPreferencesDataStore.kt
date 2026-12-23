@@ -21,6 +21,10 @@ class BrowserPreferencesDataStore(context: Context) {
 
     private val appContext = context.applicationContext
     private val dataStore: DataStore<Preferences> = getOrCreateDataStore(appContext)
+    @Volatile private var lastWallpapersRaw: String? = null
+    @Volatile private var lastWallpapersParsed: List<String> = emptyList()
+    @Volatile private var lastCollectionsRaw: String? = null
+    @Volatile private var lastCollectionsParsed: List<String> = DEFAULT_SPEED_DIAL_COLLECTIONS
 
     val preferencesFlow: Flow<BrowserPreferences> = dataStore.data.map { prefs ->
         val rawWallpaper = prefs[KEY_START_WALLPAPER_URI].orEmpty()
@@ -33,7 +37,7 @@ class BrowserPreferencesDataStore(context: Context) {
             themeMode = AppThemeMode.fromName(prefs[KEY_THEME_MODE]),
             startBackgroundMode = StartBackgroundMode.fromName(prefs[KEY_START_BG_MODE]),
             startWallpaperUri = activeWallpaper,
-            recentWallpapers = parseRecentWallpapers(prefs[KEY_RECENT_WALLPAPERS]),
+            recentWallpapers = parseRecentWallpapersCached(prefs[KEY_RECENT_WALLPAPERS]),
             searchEngine = SearchEngine.fromId(prefs[KEY_SEARCH_ENGINE]),
             homepageUrl = prefs[KEY_HOMEPAGE_URL] ?: UrlUtils.START_PAGE_URL,
             javaScriptEnabled = prefs[KEY_JAVASCRIPT_ENABLED] ?: true,
@@ -51,7 +55,7 @@ class BrowserPreferencesDataStore(context: Context) {
             downloadWifiOnly = prefs[KEY_DOWNLOAD_WIFI_ONLY] ?: false,
             lastShareComponent = prefs[KEY_LAST_SHARE_COMPONENT].orEmpty(),
             lastShareAppLabel = prefs[KEY_LAST_SHARE_APP_LABEL].orEmpty(),
-            speedDialCollectionNames = parseCollectionNames(prefs[KEY_SPEED_DIAL_COLLECTIONS]),
+            speedDialCollectionNames = parseCollectionNamesCached(prefs[KEY_SPEED_DIAL_COLLECTIONS]),
             dohProvider = DohProvider.fromId(prefs[KEY_DOH_PROVIDER]),
             siteUnblockMode = SiteUnblockMode.fromId(prefs[KEY_SITE_UNBLOCK_MODE]),
             hideBarsOnScroll = prefs[KEY_HIDE_BARS_ON_SCROLL] ?: true,
@@ -285,6 +289,22 @@ class BrowserPreferencesDataStore(context: Context) {
 
     suspend fun setHttpsFirstMode(enabled: Boolean) {
         dataStore.edit { it[KEY_HTTPS_FIRST_MODE] = enabled }
+    }
+
+    private fun parseRecentWallpapersCached(raw: String?): List<String> {
+        if (raw == lastWallpapersRaw) return lastWallpapersParsed
+        val parsed = parseRecentWallpapers(raw)
+        lastWallpapersRaw = raw
+        lastWallpapersParsed = parsed
+        return parsed
+    }
+
+    private fun parseCollectionNamesCached(raw: String?): List<String> {
+        if (raw == lastCollectionsRaw) return lastCollectionsParsed
+        val parsed = parseCollectionNames(raw)
+        lastCollectionsRaw = raw
+        lastCollectionsParsed = parsed
+        return parsed
     }
 
     private fun parseCollectionNames(raw: String?): List<String> {

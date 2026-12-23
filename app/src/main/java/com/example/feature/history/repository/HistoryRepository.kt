@@ -2,6 +2,7 @@ package com.example.feature.history.repository
 
 import com.example.core.database.dao.HistoryDao
 import com.example.core.database.entity.HistoryEntity
+import com.example.core.webengine.VisitedLinksStore
 import kotlinx.coroutines.flow.Flow
 
 class HistoryRepository(
@@ -9,7 +10,12 @@ class HistoryRepository(
 ) {
     fun observeHistory(): Flow<List<HistoryEntity>> = historyDao.observeHistory()
 
+    suspend fun seedVisitedLinksStore() {
+        VisitedLinksStore.seedNormalUrls(historyDao.getRecentUrlsSnapshot())
+    }
+
     suspend fun recordVisit(title: String, url: String) {
+        VisitedLinksStore.markVisited(url, isIncognito = false)
         historyDao.insertVisit(
             HistoryEntity(
                 title = title.ifBlank { url },
@@ -24,9 +30,11 @@ class HistoryRepository(
 
     suspend fun deleteEntry(id: Long) {
         historyDao.deleteById(id)
+        VisitedLinksStore.replaceNormalUrls(historyDao.getRecentUrlsSnapshot())
     }
 
     suspend fun clearAll() {
         historyDao.clearAll()
+        VisitedLinksStore.clearNormal()
     }
 }

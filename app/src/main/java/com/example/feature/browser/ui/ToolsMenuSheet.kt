@@ -8,11 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -40,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
-import com.example.core.ui.theme.OrbitTextStyles
 import com.example.core.datastore.SiteUnblockMode
 import com.example.core.registry.BrowserFeatureModule
 import com.example.core.registry.BrowserToolRegistry
@@ -52,6 +51,10 @@ import com.example.core.ui.components.OrbitSheetBentoTile
 import com.example.core.ui.components.OrbitSheetHairlineDivider
 import com.example.core.ui.components.OrbitSheetHeader
 import com.example.core.ui.components.OrbitSheetPanel
+import com.example.core.ui.theme.OrbitSizes
+import com.example.core.ui.theme.OrbitSpacing
+import com.example.core.ui.theme.OrbitTextStyles
+import com.example.core.ui.theme.OrbitTheme
 import com.example.feature.extensions.model.InstalledExtensionUi
 
 @Composable
@@ -82,22 +85,25 @@ fun ToolsMenuSheet(
     }
     var showGesturesGuide by remember { mutableStateOf(false) }
 
-    val headerSubtitle = remember(isPageActive, blockTrackers, blockedTrackersCount) {
-        if (isPageActive && blockTrackers) {
-            "v${BuildConfig.VERSION_NAME} · $blockedTrackersCount blocked"
-        } else {
-            "v${BuildConfig.VERSION_NAME}"
+    val adBlockSubtitle = remember(isPageActive, blockTrackers, blockedTrackersCount) {
+        when {
+            !blockTrackers -> "Off"
+            isPageActive && blockedTrackersCount > 0 -> "$blockedTrackersCount blocked"
+            else -> "Active"
         }
+    }
+    val unblockSubtitle = remember(siteUnblockMode) {
+        if (siteUnblockMode.isEnabled) siteUnblockMode.shortLabel else "Off"
     }
 
     OrbitModalBottomSheet(
         onDismissRequest = onDismiss,
         scrollable = true,
-        verticalSpacing = 10.dp
+        verticalSpacing = OrbitSpacing.ten
     ) {
         OrbitSheetHeader(
             title = "Orbit",
-            subtitle = headerSubtitle,
+            subtitle = "v${BuildConfig.VERSION_NAME}",
             icon = Icons.Outlined.Tune,
             iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
             trailing = {
@@ -134,79 +140,97 @@ fun ToolsMenuSheet(
             }
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OrbitCompactSwitchTile(
-                label = "Ad Block",
-                icon = Icons.Outlined.Shield,
-                checked = blockTrackers,
-                enabled = true,
-                testTag = "menu_toggle_track_ad_blocker",
-                onCheckedChange = onToggleBlockTrackers,
-                modifier = Modifier.weight(1f)
-            )
-            OrbitCompactSwitchTile(
-                label = "Cosmetic",
-                icon = Icons.Outlined.AutoFixHigh,
-                checked = cosmeticFilteringEnabled,
-                enabled = blockTrackers,
-                testTag = "menu_toggle_cosmetic_filtering",
-                onCheckedChange = onToggleCosmeticFiltering,
-                modifier = Modifier.weight(1f)
-            )
-        }
+        Column(verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
+            ) {
+                OrbitCompactSwitchTile(
+                    label = "Ad Block",
+                    subtitle = adBlockSubtitle,
+                    icon = Icons.Outlined.Shield,
+                    checked = blockTrackers,
+                    enabled = true,
+                    testTag = "menu_toggle_track_ad_blocker",
+                    onCheckedChange = onToggleBlockTrackers,
+                    modifier = Modifier.weight(1f)
+                )
+                OrbitCompactSwitchTile(
+                    label = "Cosmetic",
+                    subtitle = if (blockTrackers && cosmeticFilteringEnabled) "On" else "Off",
+                    icon = Icons.Outlined.AutoFixHigh,
+                    checked = cosmeticFilteringEnabled,
+                    enabled = blockTrackers,
+                    testTag = "menu_toggle_cosmetic_filtering",
+                    onCheckedChange = onToggleCosmeticFiltering,
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OrbitCompactSwitchTile(
-                label = if (siteUnblockMode.isEnabled) {
-                    stringResource(R.string.menu_site_unblock_active, siteUnblockMode.shortLabel)
-                } else {
-                    stringResource(R.string.menu_site_unblock_label)
-                },
-                icon = Icons.Outlined.Public,
-                checked = siteUnblockMode.isEnabled,
-                enabled = true,
-                testTag = "menu_toggle_site_unblock",
-                onCheckedChange = onToggleSiteUnblock,
-                modifier = Modifier.weight(1.32f)
-            )
-            extensionsModule?.let { extMod ->
-                OrbitSheetPanel(
-                    onClick = {
-                        onDismiss()
-                        onModuleClick(extMod)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("menu_quick_extensions_button")
-                ) {
-                    Row(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OrbitCompactSwitchTile(
+                    label = "Unblock",
+                    subtitle = unblockSubtitle,
+                    icon = Icons.Outlined.Public,
+                    checked = siteUnblockMode.isEnabled,
+                    enabled = true,
+                    testTag = "menu_toggle_site_unblock",
+                    onCheckedChange = onToggleSiteUnblock,
+                    modifier = Modifier.weight(1f)
+                )
+                extensionsModule?.let { extMod ->
+                    OrbitSheetPanel(
+                        onClick = {
+                            onDismiss()
+                            onModuleClick(extMod)
+                        },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(42.dp)
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            .weight(1f)
+                            .testTag("menu_quick_extensions_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Extension,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.extensions_title),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = OrbitSizes.CompactTileHeight)
+                                .padding(horizontal = OrbitSpacing.ten, vertical = OrbitSpacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Extension,
+                                contentDescription = null,
+                                tint = OrbitTheme.colors.onSurfaceVariant,
+                                modifier = Modifier.size(OrbitSizes.IconMedium)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.extensions_title),
+                                    style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = OrbitTheme.colors.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (activePopupExtensions.isNotEmpty()) {
+                                    Text(
+                                        text = "${activePopupExtensions.size} active",
+                                        style = OrbitTheme.typography.labelSmall,
+                                        color = OrbitTheme.colors.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = OrbitTheme.colors.onSurfaceVariant,
+                                modifier = Modifier.size(OrbitSizes.IconStandard)
+                            )
+                        }
                     }
                 }
             }
@@ -217,7 +241,7 @@ fun ToolsMenuSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.compact),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 activePopupExtensions.forEach { ext ->
@@ -242,13 +266,13 @@ fun ToolsMenuSheet(
                 items = modules,
                 columns = 4,
                 rowsPerPage = 2,
-                rowHeight = 72.dp,
-                rowSpacing = 4.dp,
-                columnSpacing = 4.dp,
+                rowHeight = OrbitSizes.BentoRowHeight,
+                rowSpacing = OrbitSpacing.compact,
+                columnSpacing = OrbitSpacing.xs,
                 pagerTestTag = "tools_sheet_slider_pager",
                 dotTestTagPrefix = "tools_slider_dot_",
                 itemKey = { it.id },
-                modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 6.dp)
+                modifier = Modifier.padding(horizontal = OrbitSpacing.sm, vertical = OrbitSpacing.ten)
             ) { module, itemModifier ->
                 val isHighlighted =
                     (module.id == BrowserToolRegistry.ACTION_TOGGLE_DESKTOP && isDesktopMode) ||
@@ -264,7 +288,7 @@ fun ToolsMenuSheet(
                     icon = module.icon,
                     enabled = enabled,
                     selected = isHighlighted,
-                    accentColor = MaterialTheme.colorScheme.onSurface,
+                    accentColor = OrbitTheme.colors.onSurface,
                     onClick = {
                         if (enabled) {
                             onDismiss()
@@ -308,30 +332,30 @@ private fun GesturesQuickAccordion(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 44.dp)
+                .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
                 .clickable(onClick = onToggle)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = OrbitSpacing.medium, vertical = OrbitSpacing.sm)
                 .testTag("menu_gestures_toggle"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
         ) {
             Icon(
                 imageVector = Icons.Outlined.TouchApp,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
+                tint = OrbitTheme.colors.onSurfaceVariant,
+                modifier = Modifier.size(OrbitSizes.IconMedium)
             )
             Text(
                 text = stringResource(R.string.menu_gestures_title),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
+                style = OrbitTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                color = OrbitTheme.colors.onSurface,
                 modifier = Modifier.weight(1f)
             )
             Icon(
                 imageVector = if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
+                tint = OrbitTheme.colors.onSurfaceVariant,
+                modifier = Modifier.size(OrbitSizes.IconStandard)
             )
         }
 
@@ -339,9 +363,8 @@ private fun GesturesQuickAccordion(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp)
-                    .testTag("menu_gestures_guide_card"),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(bottom = OrbitSpacing.sm)
+                    .testTag("menu_gestures_guide_card")
             ) {
                 OrbitSheetHairlineDivider(insetStart = false)
                 gestures.forEachIndexed { idx, (gesture, action) ->
@@ -351,14 +374,14 @@ private fun GesturesQuickAccordion(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                            .padding(horizontal = OrbitSpacing.medium, vertical = OrbitSpacing.sm),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = gesture,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = OrbitTheme.typography.labelSmall,
+                            color = OrbitTheme.colors.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -366,7 +389,7 @@ private fun GesturesQuickAccordion(
                         Text(
                             text = action,
                             style = OrbitTextStyles.BadgeBold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = OrbitTheme.colors.onSurface,
                             maxLines = 1
                         )
                     }

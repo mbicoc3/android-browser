@@ -40,9 +40,39 @@ class OrbitGeckoView @JvmOverloads constructor(
     private val scratchRect = Rect()
     private val scratchLocation = IntArray(2)
 
+    private var lastWindowVisibility: Int = View.GONE
+    private var lastSurfaceRefreshAtMs: Long = 0L
+
     var onSystemAutofillApplied: (() -> Unit)? = null
     var onAutofillFocusStateChanged: ((Boolean) -> Unit)? = null
     var onTouchInputDetail: ((PanZoomController.InputResultDetail) -> Unit)? = null
+    var onWindowBecameVisible: (() -> Unit)? = null
+    var onWindowHidden: (() -> Unit)? = null
+
+    /**
+     * Rebuilds GeckoView's underlying SurfaceView/TextureView via GeckoView's official API
+     * without reloading DOM/JS state. Throttled to prevent rapid visibility flicker loops.
+     */
+    fun refreshSurfaceIfAttached(minIntervalMs: Long = 250L) {
+        if (!isAttachedToWindow || windowVisibility != View.VISIBLE || session == null) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (lastSurfaceRefreshAtMs > 0L && (now - lastSurfaceRefreshAtMs) < minIntervalMs) return
+        lastSurfaceRefreshAtMs = now
+        runCatching { requestNewSurface() }
+        requestLayout()
+        postInvalidateOnAnimation()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        val previous = lastWindowVisibility
+        lastWindowVisibility = visibility
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == View.VISIBLE && previous != View.VISIBLE) {
+            onWindowBecameVisible?.invoke()
+        } else if (visibility != View.VISIBLE && previous == View.VISIBLE) {
+            onWindowHidden?.invoke()
+        }
+    }
 
     /**
      * When true, top/bottom system bar insets already consumed by Compose chrome are stripped

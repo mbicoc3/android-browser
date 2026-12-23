@@ -83,15 +83,22 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
     private var appliedVerticalClippingPx = Int.MIN_VALUE
 
     private var boundWrapper: GeckoWebEngineSession? = null
+    private var surfaceCoverColor: Int? = null
 
     init {
         addView(geckoView)
         geckoView.onTouchInputDetail = ::handleGeckoTouchDetail
+        geckoView.onWindowBecameVisible = { boundWrapper?.onHostWindowVisible() }
+        geckoView.onWindowHidden = { boundWrapper?.onHostWindowHidden() }
         geckoView.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if ((bottom - top) != (oldBottom - oldTop)) {
                 applyDynamicToolbarInsetsIfReady()
             }
         }
+    }
+
+    fun syncSurfaceCoverColor(argbColor: Int) {
+        surfaceCoverColor = argbColor
     }
 
     private fun handleGeckoTouchDetail(detail: PanZoomController.InputResultDetail) {
@@ -120,12 +127,28 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
         geckoWrapper.syncExternalOpenStateIfNeeded()
         val target = geckoWrapper.geckoSession
         val sessionChanged = previous !== geckoWrapper
+        val forceDisplayRebind = geckoWrapper.consumeDisplayRebindPending()
         val sessionSwappedOnView = geckoView.session !== target
-        if (sessionSwappedOnView) {
+        if (target.isOpen && (sessionSwappedOnView || forceDisplayRebind)) {
             if (geckoView.session != null) {
                 runCatching { geckoView.releaseSession() }
             }
-            geckoView.setSession(target)
+            surfaceCoverColor?.let { color ->
+                if (!geckoWrapper.hasPaintedForCurrentOpen || sessionSwappedOnView || forceDisplayRebind) {
+                    runCatching { geckoView.coverUntilFirstPaint(color) }
+                }
+            }
+            runCatching { geckoView.setSession(target) }
+            if (forceDisplayRebind) {
+                geckoView.post {
+                    if (geckoView.session === target && geckoView.isAttachedToWindow) {
+                        geckoView.refreshSurfaceIfAttached(minIntervalMs = 150L)
+                    }
+                }
+            } else {
+                geckoView.requestLayout()
+                geckoView.postInvalidateOnAnimation()
+            }
             appliedMaxToolbarHeightPx = Int.MIN_VALUE
             appliedVerticalClippingPx = Int.MIN_VALUE
         }

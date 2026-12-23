@@ -13,6 +13,7 @@ import com.example.core.telemetry.OrbitCrashReporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -31,29 +32,34 @@ class OrbitApplication : Application(), Configuration.Provider, ImageLoaderFacto
     override fun onCreate() {
         super.onCreate()
         OrbitCrashReporter.install(this)
-        OrbitNotificationManager.ensureChannels(this)
         container = AppContainer(this)
         appScope.launch {
-            container.schedulePeriodicMaintenance()
+            OrbitNotificationManager.ensureChannels(this@OrbitApplication)
         }
         appScope.launch {
+            var lastDoh: com.example.core.network.DohProvider? = null
+            var lastUnblock: com.example.core.datastore.SiteUnblockMode? = null
             container.preferencesDataStore.preferencesFlow
-                .map { it.dohProvider }
+                .map { it.dohProvider to it.siteUnblockMode }
                 .distinctUntilChanged()
-                .collectLatest { dohProvider ->
-                    NetworkClientFactory.setDohProvider(dohProvider)
+                .collectLatest { (dohProvider, mode) ->
+                    if (dohProvider != lastDoh) {
+                        lastDoh = dohProvider
+                        NetworkClientFactory.setDohProvider(dohProvider)
+                    }
+                    if (mode != lastUnblock) {
+                        lastUnblock = mode
+                        NetworkClientFactory.setSiteUnblockMode(mode)
+                    }
                 }
         }
+        // Defer non-critical background init briefly so first frame, tab restore, and GeckoRuntime launch first.
         appScope.launch {
-            container.preferencesDataStore.preferencesFlow
-                .map { it.siteUnblockMode }
-                .distinctUntilChanged()
-                .collectLatest { mode ->
-                    NetworkClientFactory.setSiteUnblockMode(mode)
-                }
-        }
-        appScope.launch {
+            delay(350L)
+            container.historyRepository.seedVisitedLinksStore()
             container.shieldRepository.ensureInitializedAndCompile()
+            delay(250L)
+            container.schedulePeriodicMaintenance()
             container.shieldRepository.schedulePeriodicSync()
         }
     }
@@ -63,7 +69,7 @@ class OrbitApplication : Application(), Configuration.Provider, ImageLoaderFacto
             .okHttpClient { NetworkClientFactory.sharedOkHttpClient }
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.20)
+                    .maxSizePercent(0.18)
                     .build()
             }
             .diskCache {
@@ -72,8 +78,9 @@ class OrbitApplication : Application(), Configuration.Provider, ImageLoaderFacto
                     .maxSizeBytes(24L * 1024L * 1024L)
                     .build()
             }
+            .allowRgb565(true)
             .respectCacheHeaders(false)
-            .crossfade(true)
+            .crossfade(false)
             .build()
     }
 }

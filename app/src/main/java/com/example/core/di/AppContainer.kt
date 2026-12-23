@@ -3,6 +3,7 @@ package com.example.core.di
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.room.withTransaction
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -159,7 +160,8 @@ class AppContainer(context: Context) {
         SandboxRepository(
             appContext = appContext,
             sandboxDao = database.sandboxDao(),
-            browserTabDao = database.browserTabDao()
+            browserTabDao = database.browserTabDao(),
+            runInTransaction = { block -> database.withTransaction { block() } }
         )
     }
     val faviconExtractor: FaviconExtractor by lazy {
@@ -178,7 +180,8 @@ class AppContainer(context: Context) {
             preferencesDataStore = preferencesDataStore,
             suggestionApi = suggestionApi,
             faviconExtractor = faviconExtractor,
-            tabGroupDao = database.tabGroupDao()
+            tabGroupDao = database.tabGroupDao(),
+            runInTransaction = { block -> database.withTransaction { block() } }
         )
     }
 

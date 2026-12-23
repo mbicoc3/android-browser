@@ -1,14 +1,16 @@
 package com.example.feature.browser.ui
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
-import android.webkit.MimeTypeMap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import java.io.File
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -197,128 +199,119 @@ internal fun cancelWebPromptRequest(request: EngineWebPromptRequest) {
 
 @Composable
 internal fun rememberEngineFileChooserLauncher(): (EngineFileChooserRequest) -> Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var pendingCallback by remember { mutableStateOf<((Array<Uri>?) -> Unit)?>(null) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var deferredCaptureRequest by remember { mutableStateOf<EngineFileChooserRequest?>(null) }
 
-    val launcher = rememberLauncherForActivityResult(
+    val fileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { activityResult ->
         val callback = pendingCallback
+        val captureFile = pendingCameraFile
+        val captureUri = pendingCameraUri
         pendingCallback = null
-        if (callback == null) return@rememberLauncherForActivityResult
+        pendingCameraFile = null
+        pendingCameraUri = null
+        if (callback == null) {
+            BrowserFileChooserHelper.deleteCaptureFile(captureFile)
+            return@rememberLauncherForActivityResult
+        }
 
-        val uris = if (activityResult.resultCode == Activity.RESULT_OK && activityResult.data != null) {
-            val data = activityResult.data!!
-            val clip = data.clipData
-            if (clip != null && clip.itemCount > 0) {
-                (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }.toTypedArray()
-            } else {
-                data.data?.let { arrayOf(it) }
-            }
+        val uris = if (activityResult.resultCode == Activity.RESULT_OK) {
+            BrowserFileChooserHelper.extractPickedUris(
+                data = activityResult.data,
+                cameraCaptureFile = captureFile,
+                cameraCaptureUri = captureUri
+            )
         } else {
+            BrowserFileChooserHelper.deleteCaptureFile(captureFile)
             null
         }
-        callback(uris?.takeIf { it.isNotEmpty() })
+        callback(uris)
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            pendingCallback?.invoke(null)
-            pendingCallback = null
-        }
-    }
+    val launchPlan: (EngineFileChooserRequest, Boolean) -> Boolean = remember(context, fileLauncher) {
+        { request, hasCameraPermission ->
+            val plan = BrowserFileChooserHelper.buildIntentPlan(
+                context = context,
+                request = request,
+                hasCameraPermission = hasCameraPermission
+            )
+            pendingCameraFile = plan.cameraCaptureFile
+            pendingCameraUri = plan.cameraCaptureUri
 
-    return remember {
-        { request ->
-            pendingCallback?.invoke(null)
-            pendingCallback = request.onResult
-
-            val mimeFilter = normalizeAcceptTypesToMimeFilters(request.acceptTypes)
-            val allImages = mimeFilter.isNotEmpty() && mimeFilter.all { it.startsWith("image/") }
-            val primaryIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                type = when {
-                    mimeFilter.size == 1 -> mimeFilter.first()
-                    allImages -> "image/*"
-                    else -> "*/*"
-                }
-                if (mimeFilter.size > 1 && !allImages) {
-                    putExtra(Intent.EXTRA_MIME_TYPES, mimeFilter.toTypedArray())
-                }
-                if (request.allowMultiple) {
-                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                }
-            }
-            val fallbackIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                type = if (allImages) "image/*" else "*/*"
-                if (request.allowMultiple) {
-                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                }
-            }
-
+            val primaryIntent = plan.directCaptureIntent ?: plan.launchIntent
             val launched = runCatching {
-                launcher.launch(primaryIntent)
-            }.isSuccess || runCatching {
-                launcher.launch(fallbackIntent)
+                fileLauncher.launch(primaryIntent)
+            }.isSuccess || (plan.directCaptureIntent != null && runCatching {
+                fileLauncher.launch(plan.launchIntent)
+            }.isSuccess) || runCatching {
+                fileLauncher.launch(plan.fallbackIntent)
             }.isSuccess
 
             if (!launched) {
+                BrowserFileChooserHelper.deleteCaptureFile(plan.cameraCaptureFile)
+                pendingCameraFile = null
+                pendingCameraUri = null
                 pendingCallback = null
                 request.onResult(null)
             }
             launched
         }
     }
-}
 
-internal fun normalizeAcceptTypesToMimeFilters(acceptTypes: List<String>): List<String> {
-    if (acceptTypes.isEmpty()) return emptyList()
-    val mimeMap = MimeTypeMap.getSingleton()
-    return acceptTypes
-        .flatMap { it.split(',') }
-        .map { it.trim().lowercase() }
-        .mapNotNull { token ->
-            when {
-                token.isBlank() || token == "*/*" -> null
-                token.contains('/') -> token
-                token.startsWith('.') && token.length > 1 -> {
-                    val ext = token.removePrefix(".")
-                    mimeMap.getMimeTypeFromExtension(ext) ?: when (ext) {
-                        "jpg", "jpeg" -> "image/jpeg"
-                        "png" -> "image/png"
-                        "webp" -> "image/webp"
-                        "gif" -> "image/gif"
-                        "svg" -> "image/svg+xml"
-                        "heic" -> "image/heic"
-                        "avif" -> "image/avif"
-                        "pdf" -> "application/pdf"
-                        "doc" -> "application/msword"
-                        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                        "xls" -> "application/vnd.ms-excel"
-                        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                        "ppt" -> "application/vnd.ms-powerpoint"
-                        "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-                        "csv" -> "text/csv"
-                        "txt" -> "text/plain"
-                        "json" -> "application/json"
-                        "xml" -> "application/xml"
-                        "zip" -> "application/zip"
-                        "mp3" -> "audio/mpeg"
-                        "m4a" -> "audio/mp4"
-                        "ogg" -> "audio/ogg"
-                        "wav" -> "audio/wav"
-                        "mp4" -> "video/mp4"
-                        "webm" -> "video/webm"
-                        "mov" -> "video/quicktime"
-                        else -> null
-                    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val request = deferredCaptureRequest
+        deferredCaptureRequest = null
+        if (request == null) return@rememberLauncherForActivityResult
+        launchPlan(request, granted)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            BrowserFileChooserHelper.deleteCaptureFile(pendingCameraFile)
+            pendingCameraFile = null
+            pendingCameraUri = null
+            deferredCaptureRequest = null
+            pendingCallback?.invoke(null)
+            pendingCallback = null
+        }
+    }
+
+    return remember(context, launchPlan, cameraPermissionLauncher) {
+        { request ->
+            BrowserFileChooserHelper.deleteCaptureFile(pendingCameraFile)
+            pendingCameraFile = null
+            pendingCameraUri = null
+            deferredCaptureRequest = null
+            pendingCallback?.invoke(null)
+            pendingCallback = request.onResult
+
+            val hasCameraPermission = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.CAMERA
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (!hasCameraPermission && BrowserFileChooserHelper.needsCameraPermission(request)) {
+                deferredCaptureRequest = request
+                val requested = runCatching {
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                }.isSuccess
+                if (requested) {
+                    true
+                } else {
+                    deferredCaptureRequest = null
+                    launchPlan(request, false)
                 }
-                else -> null
+            } else {
+                launchPlan(request, hasCameraPermission)
             }
         }
-        .distinct()
+    }
 }
 
 @Composable

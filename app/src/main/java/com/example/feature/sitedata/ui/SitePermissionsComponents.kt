@@ -41,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.ui.components.OrbitBadgeChip
+import com.example.core.ui.components.OrbitGroupDivider
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSurfaceCard
@@ -116,15 +117,18 @@ fun DefaultSitePermissionsCard(
             }
 
             AnimatedVisibility(visible = expanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-                    SitePermissionType.entries.forEach { type ->
+                Column(verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)) {
+                    OrbitGroupDivider(insetStart = false)
+                    SitePermissionType.entries.forEachIndexed { idx, type ->
                         PermissionPolicyRow(
                             type = type,
                             selected = snapshot.effectiveDefault(type),
                             onSelect = { decision -> onSetDefault(type, decision) },
                             tagPrefix = "default_perm_${type.id}"
                         )
+                        if (idx < SitePermissionType.entries.lastIndex) {
+                            OrbitGroupDivider(insetStart = false)
+                        }
                     }
                     if (customSiteCount > 0) {
                         OrbitSecondaryButton(
@@ -202,9 +206,9 @@ fun SitePermissionsCard(
             }
 
             AnimatedVisibility(visible = expanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-                    SitePermissionType.entries.forEach { type ->
+                Column(verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)) {
+                    OrbitGroupDivider(insetStart = false)
+                    SitePermissionType.entries.forEachIndexed { idx, type ->
                         val effective = overrides[type] ?: snapshot.effectiveDefault(type)
                         val isCustom = overrides.containsKey(type)
                         PermissionPolicyRow(
@@ -217,6 +221,9 @@ fun SitePermissionsCard(
                             },
                             tagPrefix = "site_perm_${type.id}"
                         )
+                        if (idx < SitePermissionType.entries.lastIndex) {
+                            OrbitGroupDivider(insetStart = false)
+                        }
                     }
                     if (overrides.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(2.dp))

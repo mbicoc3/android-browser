@@ -65,8 +65,6 @@ fun OrbitNavHost(
     pendingNavigateRoute: String? = null,
     onConsumedNavigateRoute: () -> Unit = {}
 ) {
-    val preferences by container.preferencesDataStore.preferencesFlow
-        .collectAsStateWithLifecycle(initialValue = BrowserPreferences())
     val extensionState by container.extensionManager.uiState.collectAsStateWithLifecycle()
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val isBrowserRouteActive = currentBackStackEntry?.destination?.route == BrowserRoutes.BROWSER
@@ -180,6 +178,7 @@ fun OrbitNavHost(
 
         composable(BrowserRoutes.TABS) {
             val browserState by browserViewModel.uiState.collectAsStateWithLifecycle()
+            val preferences = browserState.preferences
             val previewVersions by sessionPool.previewStore.tabVersions.collectAsStateWithLifecycle()
             val tabs = browserState.tabs.ifEmpty { tabsStateProvider().first }
             val activeTabId = browserState.activeTabId.ifBlank { tabsStateProvider().second }
@@ -233,6 +232,16 @@ fun OrbitNavHost(
                 onAutoGroupTabs = browserViewModel::autoGroupTabsByDomain,
                 onSleepInactiveTabs = { isInc -> browserViewModel.sleepAllInactiveTabs(isInc) },
                 onSleepTabs = browserViewModel::sleepTabs,
+                recentlyClosedTabs = browserState.recentlyClosedTabs,
+                lastClosedUndoEvent = browserState.lastClosedUndoEvent,
+                onUndoCloseTab = { browserViewModel.undoLastCloseTab() },
+                onRestoreClosedTab = { recordId ->
+                    val restoredId = browserViewModel.restoreClosedTab(recordId)
+                    if (restoredId != null) navController.popBackStack()
+                },
+                onRemoveRecentlyClosedTab = browserViewModel::removeRecentlyClosedTab,
+                onClearRecentlyClosedTabs = browserViewModel::clearRecentlyClosedTabs,
+                onDismissClosedUndoEvent = browserViewModel::dismissClosedUndoEvent,
                 onCloseDuplicateTabs = browserViewModel::closeDuplicateTabs,
                 onBack = { navController.popBackStack() }
             )
@@ -431,6 +440,8 @@ fun OrbitNavHost(
         }
 
         composable(BrowserRoutes.CUSTOMIZE_HOME) {
+            val browserState by browserViewModel.uiState.collectAsStateWithLifecycle()
+            val preferences = browserState.preferences
             HomeCustomizeScreen(
                 themeMode = preferences.themeMode,
                 backgroundMode = preferences.startBackgroundMode,

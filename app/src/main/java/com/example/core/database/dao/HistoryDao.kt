@@ -15,6 +15,9 @@ interface HistoryDao {
     @Query("SELECT * FROM history ORDER BY visitedAt DESC LIMIT 500")
     suspend fun getRecentSnapshot(): List<HistoryEntity>
 
+    @Query("SELECT url FROM history ORDER BY visitedAt DESC LIMIT 500")
+    suspend fun getRecentUrlsSnapshot(): List<String>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertVisit(entry: HistoryEntity): Long
 

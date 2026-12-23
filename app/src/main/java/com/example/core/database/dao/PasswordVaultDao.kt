@@ -78,9 +78,6 @@ interface PasswordVaultDao {
     }
 
     @Query("SELECT * FROM password_history WHERE credentialId = :credentialId ORDER BY changedAt DESC")
-    fun observePasswordHistory(credentialId: String): Flow<List<PasswordHistoryEntity>>
-
-    @Query("SELECT * FROM password_history WHERE credentialId = :credentialId ORDER BY changedAt DESC")
     suspend fun getPasswordHistorySnapshot(credentialId: String): List<PasswordHistoryEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

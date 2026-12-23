@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -449,6 +450,7 @@ internal fun BrowserWebViewport(
         }
     }
     val stableScrollBars = remember { { visible: Boolean -> latestScrollBars.value(visible) } }
+    val surfaceCoverArgb = MaterialTheme.colorScheme.surface.toArgb()
     var containerRef by remember { mutableStateOf<OrbitGeckoContainer?>(null) }
 
     AndroidView(
@@ -483,11 +485,9 @@ internal fun BrowserWebViewport(
                     if (tabId == activeTab.id) {
                         containerRef?.onGeckoScrollChanged(scrollY)
                     }
-                }
+                },
+                resumeImmediately = false
             )
-            if (!isStartPage) {
-                session.resumeSession()
-            }
             container.pullRefreshEnabled = !isStartPage && !isFullscreenVideo
             container.pullRefreshCallbacks = pullRefreshCallbacks
             container.chromeScrollCoordinator = scrollCoordinator
@@ -513,13 +513,18 @@ internal fun BrowserWebViewport(
             container.setOnSystemAutofillApplied {
                 sessionPool.markExternalSystemAutofillApplied(activeTab.id)
             }
+            container.syncSurfaceCoverColor(surfaceCoverArgb)
             container.bindSession(session)
+            if (!isStartPage) {
+                session.resumeSession()
+            }
 
             val justRestored = sessionPool.consumeJustRestoredFlag(activeTab.id)
+            val currentBlank = session.currentUrl.isNullOrBlank() || session.currentUrl.equals("about:blank", ignoreCase = true)
             if (pendingUrl != null && !UrlUtils.isStartPage(pendingUrl)) {
                 session.loadUrl(pendingUrl)
-            } else if (!justRestored &&
-                session.currentUrl.isNullOrBlank() &&
+            } else if ((!justRestored || currentBlank) &&
+                currentBlank &&
                 !session.canGoBack &&
                 !UrlUtils.isStartPage(activeTab.url) &&
                 activeTab.url != UrlUtils.POPUP_BLANK_URL &&

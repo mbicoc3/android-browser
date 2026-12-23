@@ -63,6 +63,8 @@ class OrbitSessionPool(
     @Volatile
     private var currentActiveTabId: String? = null
     @Volatile
+    private var isAppInForeground: Boolean = true
+    @Volatile
     private var miniSession: WebEngineSession? = null
     @Volatile
     private var miniIncognito: Boolean = false
@@ -89,7 +91,8 @@ class OrbitSessionPool(
         chromeUiHandlers: EngineChromeUiHandlers? = null,
         restoreSavedState: Boolean = true,
         onDownloadRequestDetailed: ((EngineDownloadRequest) -> Unit)? = null,
-        onScrollPositionChanged: ((tabId: String, scrollY: Int) -> Unit)? = null
+        onScrollPositionChanged: ((tabId: String, scrollY: Int) -> Unit)? = null,
+        resumeImmediately: Boolean = true
     ): WebEngineSession {
         val targetProfile = if (tab.isIncognito) null else tab.sandboxProfileName
         val normalizedProfile = targetProfile.orEmpty()
@@ -120,13 +123,21 @@ class OrbitSessionPool(
         }
 
         if (existing != null) {
+            (existing as? GeckoWebEngineSession)?.let { gecko ->
+                gecko.setAppForeground(isAppInForeground)
+                gecko.rememberFallbackUrl(tab.url)
+            }
             if (lastSettingsSignature[tab.id] != signature) {
                 (existing as? GeckoWebEngineSession)?.applyRuntimeSettings(tab.isDesktopMode, preferences)
                 lastSettingsSignature[tab.id] = signature
             }
-            if (!UrlUtils.isStartPage(tab.url)) {
-                existing.resumeSession()
-            } else {
+            if (resumeImmediately) {
+                if (!UrlUtils.isStartPage(tab.url) && isAppInForeground) {
+                    existing.resumeSession()
+                } else {
+                    existing.pauseSession()
+                }
+            } else if (UrlUtils.isStartPage(tab.url)) {
                 existing.pauseSession()
             }
             return existing
@@ -146,6 +157,10 @@ class OrbitSessionPool(
             { scrollY -> scrollRef.get()?.invoke(tab.id, scrollY) }
         )
 
+        (created as? GeckoWebEngineSession)?.let { gecko ->
+            gecko.setAppForeground(isAppInForeground)
+            gecko.rememberFallbackUrl(tab.url)
+        }
         sessions[tab.id] = created
         lastSettingsSignature[tab.id] = signature
 
@@ -233,13 +248,19 @@ class OrbitSessionPool(
             val desktop = session.isDesktopModeEnabled
             val isIncognito = incognitoByTabId[tabId] == true
             val profile = sandboxProfileByTabId[tabId].orEmpty()
-            session.applyRuntimeSettings(desktop, preferences)
-            lastSettingsSignature[tabId] = buildSettingsSignature(isIncognito, desktop, preferences, profile)
+            val nextSig = buildSettingsSignature(isIncognito, desktop, preferences, profile)
+            if (lastSettingsSignature[tabId] != nextSig) {
+                session.applyRuntimeSettings(desktop, preferences)
+                lastSettingsSignature[tabId] = nextSig
+            }
         }
         miniPrefRef.set(preferences)
         (miniSession as? GeckoWebEngineSession)?.let { activeMini ->
-            activeMini.applyRuntimeSettings(false, preferences)
-            miniSettingsSignature = buildSettingsSignature(miniIncognito, false, preferences, "")
+            val nextMiniSig = buildSettingsSignature(miniIncognito, false, preferences, "")
+            if (miniSettingsSignature != nextMiniSig) {
+                activeMini.applyRuntimeSettings(false, preferences)
+                miniSettingsSignature = nextMiniSig
+            }
         }
     }
 
@@ -255,10 +276,10 @@ class OrbitSessionPool(
                 lruAccessOrder[newActiveTabId] = System.currentTimeMillis()
             }
         }
-        val keepAliveOpenerIds = if (isActiveTabStartPage) emptySet() else collectActiveOpenerIds(newActiveTabId)
+        val keepAliveOpenerIds = if (isActiveTabStartPage || !isAppInForeground) emptySet() else collectActiveOpenerIds(newActiveTabId)
         sessions.forEach { (tabId, session) ->
             when {
-                !isActiveTabStartPage && tabId == newActiveTabId -> session.resumeSession()
+                isAppInForeground && !isActiveTabStartPage && tabId == newActiveTabId -> session.resumeSession()
                 tabId in keepAliveOpenerIds -> (session as? GeckoWebEngineSession)?.keepAliveWithoutFocus()
                 else -> session.pauseSession()
             }
@@ -280,15 +301,25 @@ class OrbitSessionPool(
     }
 
     fun onAppBackgrounded() {
-        sessions.values.forEach { it.pauseSession() }
-        miniSession?.pauseSession()
+        isAppInForeground = false
+        sessions.values.forEach { session ->
+            (session as? GeckoWebEngineSession)?.setAppForeground(false)
+            session.pauseSession()
+        }
+        miniSession?.let { mini ->
+            (mini as? GeckoWebEngineSession)?.setAppForeground(false)
+            mini.pauseSession()
+        }
     }
 
     fun onAppForegrounded(
         activeTabId: String?,
         isActiveTabStartPage: Boolean = false
     ) {
+        isAppInForeground = true
         currentActiveTabId = activeTabId
+        sessions.values.forEach { (it as? GeckoWebEngineSession)?.setAppForeground(true) }
+        (miniSession as? GeckoWebEngineSession)?.setAppForeground(true)
         if (isActiveTabStartPage || activeTabId.isNullOrBlank()) {
             sessions.values.forEach { it.pauseSession() }
             return
@@ -296,7 +327,10 @@ class OrbitSessionPool(
         val keepAliveOpenerIds = collectActiveOpenerIds(activeTabId)
         sessions.forEach { (tabId, session) ->
             when {
-                tabId == activeTabId -> session.resumeSession()
+                tabId == activeTabId -> {
+                    val gecko = session as? GeckoWebEngineSession
+                    if (gecko != null) gecko.resumeSession(forceActiveSync = true) else session.resumeSession()
+                }
                 tabId in keepAliveOpenerIds -> (session as? GeckoWebEngineSession)?.keepAliveWithoutFocus()
                 else -> session.pauseSession()
             }

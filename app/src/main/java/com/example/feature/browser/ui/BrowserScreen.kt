@@ -4,14 +4,16 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -54,6 +56,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BrowserScreen(
     viewModel: BrowserViewModel,
@@ -104,8 +107,13 @@ fun BrowserScreen(
     val omniboxFocusRequester = remember { FocusRequester() }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
-    val isImeVisible = imeBottomPx > 0
+    val imeTargetInsets = WindowInsets.imeAnimationTarget
+    val imeBottomPx by remember(imeTargetInsets, density) {
+        derivedStateOf { imeTargetInsets.getBottom(density) }
+    }
+    val isImeVisible by remember(imeTargetInsets, density) {
+        derivedStateOf { imeTargetInsets.getBottom(density) > 0 }
+    }
     val webChromeState = rememberBrowserWebChromeState(
         activeTabId = activeTab?.id,
         onOpenPopupUrl = { popupUrl ->
@@ -318,6 +326,13 @@ fun BrowserScreen(
             onClearExtensionStatusMessage()
         }
     }
+
+    com.example.feature.tabs.ui.ClosedTabUndoSnackbarEffect(
+        event = state.lastClosedUndoEvent,
+        snackbarHostState = snackbarHostState,
+        onUndo = { viewModel.undoLastCloseTab() },
+        onDismiss = viewModel::dismissClosedUndoEvent
+    )
 
     BrowserWebCommandsEffect(viewModel = viewModel, sessionPool = sessionPool)
     BrowserMiniCommandsEffect(viewModel = viewModel, sessionPool = sessionPool)

@@ -12,12 +12,15 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.core.ui.theme.OrbitMotion
 import com.example.core.ui.theme.OrbitShapeTokens
@@ -328,6 +331,7 @@ internal fun MiniBrowserSheet(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MiniBrowserSheetContent(
     miniState: MiniBrowserUiState,
@@ -415,7 +419,7 @@ internal fun MiniBrowserSheetContent(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
+                .windowInsetsPadding(WindowInsets.imeAnimationTarget)
         ) {
             val targetViewportHeight = if (constraints.hasBoundedHeight && maxHeight.value.isFinite()) {
                 val fraction = if (miniState.isExpandedHeight) 0.72f else 0.44f

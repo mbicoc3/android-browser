@@ -1,11 +1,10 @@
 package com.example.feature.sitedata.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,7 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cached
 import androidx.compose.material.icons.outlined.CleaningServices
@@ -25,11 +24,12 @@ import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,14 +40,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.common.FormatUtils
-import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitCheckboxRow
 import com.example.core.ui.components.OrbitGhostButton
-import com.example.core.ui.components.OrbitPrimaryButton
+import com.example.core.ui.components.OrbitGroupDivider
+import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSheetPanel
 import com.example.core.ui.components.OrbitSurfaceCard
-import com.example.core.ui.components.rememberOrbitSurfacePalette
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitRadii
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
 import com.example.core.ui.theme.OrbitSpacing
+import com.example.core.ui.theme.OrbitTheme
 import com.example.feature.sitedata.model.GlobalClearSelection
 import com.example.feature.sitedata.model.GlobalStorageMetrics
 import com.example.feature.sitedata.model.SiteDataCategory
@@ -65,7 +69,7 @@ fun StorageTelemetryCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(OrbitSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
+            verticalArrangement = Arrangement.spacedBy(OrbitSpacing.medium)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -73,25 +77,38 @@ fun StorageTelemetryCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.ten)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.SdStorage,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(OrbitShapeTokens.Row)
+                            .background(OrbitTheme.palette.tile),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.SdStorage,
+                            contentDescription = null,
+                            tint = OrbitTheme.colors.onSurfaceVariant,
+                            modifier = Modifier.size(OrbitSizes.IconStandard)
+                        )
+                    }
                     Column {
                         Text(
-                            text = "WebEngine Storage Footprint",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = "Storage Footprint",
+                            style = OrbitTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = OrbitTheme.colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${metrics.trackedSitesCount} sites · ${metrics.sitesWithCookiesCount} with cookies · ${metrics.openTabsCount} live tabs",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "${metrics.trackedSitesCount} sites · ${metrics.sitesWithCookiesCount} with cookies · ${metrics.openTabsCount} active",
+                            style = OrbitTheme.typography.bodySmall,
+                            color = OrbitTheme.colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -101,67 +118,83 @@ fun StorageTelemetryCard(
                     modifier = Modifier.testTag("site_data_refresh_button")
                 ) {
                     if (isSyncing) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(OrbitSizes.IconStandard),
+                            strokeWidth = OrbitBorders.ProgressStroke
+                        )
                     } else {
                         Icon(
                             imageVector = Icons.Outlined.Refresh,
-                            contentDescription = "Refresh storage metrics"
+                            contentDescription = "Refresh storage metrics",
+                            tint = OrbitTheme.colors.onSurfaceVariant
                         )
                     }
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
-            ) {
-                MetricPillTile(
-                    label = "Total Engine",
-                    value = FormatUtils.formatByteSize(metrics.totalWebViewDirBytes),
-                    modifier = Modifier.weight(1f)
-                )
-                MetricPillTile(
-                    label = "HTTP & App Cache",
-                    value = FormatUtils.formatByteSize(metrics.httpCacheBytes),
-                    modifier = Modifier.weight(1f)
-                )
-                MetricPillTile(
-                    label = "Site Storage",
-                    value = FormatUtils.formatByteSize(metrics.webStorageOriginsBytes),
-                    modifier = Modifier.weight(1f)
-                )
+            OrbitSheetPanel {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = OrbitSpacing.ten),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TelemetryStatColumn(
+                        label = "Total Engine",
+                        value = FormatUtils.formatByteSize(metrics.totalWebViewDirBytes),
+                        modifier = Modifier.weight(1f)
+                    )
+                    VerticalDivider(
+                        modifier = Modifier.height(30.dp),
+                        thickness = OrbitBorders.Divider,
+                        color = OrbitTheme.palette.hairline
+                    )
+                    TelemetryStatColumn(
+                        label = "HTTP Cache",
+                        value = FormatUtils.formatByteSize(metrics.httpCacheBytes),
+                        modifier = Modifier.weight(1f)
+                    )
+                    VerticalDivider(
+                        modifier = Modifier.height(30.dp),
+                        thickness = OrbitBorders.Divider,
+                        color = OrbitTheme.palette.hairline
+                    )
+                    TelemetryStatColumn(
+                        label = "Site Data",
+                        value = FormatUtils.formatByteSize(metrics.webStorageOriginsBytes),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun MetricPillTile(
+private fun TelemetryStatColumn(
     label: String,
     value: String,
     modifier: Modifier = Modifier
 ) {
-    OrbitSheetPanel(modifier = modifier) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+    Column(
+        modifier = modifier.padding(horizontal = OrbitSpacing.sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = value,
+            style = OrbitTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = OrbitTheme.colors.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = label,
+            style = OrbitTheme.typography.labelSmall,
+            color = OrbitTheme.colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -175,18 +208,18 @@ fun GlobalCategoryCleanupCard(
     modifier: Modifier = Modifier
 ) {
     OrbitSurfaceCard(modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(OrbitSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OrbitSpacing.xs)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = "Selective Global Cleanup",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                style = OrbitTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = OrbitTheme.colors.onSurface,
+                modifier = Modifier.padding(
+                    start = OrbitSpacing.md,
+                    end = OrbitSpacing.md,
+                    top = OrbitSpacing.md,
+                    bottom = OrbitSpacing.xs
+                )
             )
-            Spacer(modifier = Modifier.height(4.dp))
 
             SiteDataCategory.entries.forEachIndexed { idx, category ->
                 val checked = when (category) {
@@ -203,6 +236,7 @@ fun GlobalCategoryCleanupCard(
                     leadingIcon = categoryIcon(category),
                     enabled = !isClearing,
                     checkboxTestTag = "global_chk_${category.name.lowercase()}",
+                    modifier = Modifier.padding(horizontal = OrbitSpacing.xs),
                     trailing = {
                         OrbitGhostButton(
                             text = "Clear",
@@ -214,12 +248,11 @@ fun GlobalCategoryCleanupCard(
                     }
                 )
                 if (idx < SiteDataCategory.entries.lastIndex) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+                    OrbitGroupDivider(insetStart = false)
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-            OrbitPrimaryButton(
+            OrbitSecondaryButton(
                 text = "Clear Selected (${selection.selectedCount})",
                 onClick = onRequestClearSelected,
                 enabled = !isClearing && selection.selectedCount > 0,
@@ -227,84 +260,121 @@ fun GlobalCategoryCleanupCard(
                 icon = Icons.Outlined.CleaningServices,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(OrbitSpacing.md)
                     .testTag("global_clear_selected_button")
             )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SiteSummaryRowCard(
     site: SiteStorageSummary,
     onInspectClick: () -> Unit,
     onQuickClearAll: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isFirst: Boolean = true,
+    isLast: Boolean = true
 ) {
-    OrbitSurfaceCard(
-        modifier = modifier.testTag("site_card_${site.host}"),
-        onClick = onInspectClick
+    val palette = OrbitTheme.palette
+    val cardShape = RoundedCornerShape(
+        topStart = if (isFirst) OrbitRadii.Card else 0.dp,
+        topEnd = if (isFirst) OrbitRadii.Card else 0.dp,
+        bottomStart = if (isLast) OrbitRadii.Card else 0.dp,
+        bottomEnd = if (isLast) OrbitRadii.Card else 0.dp
+    )
+    val summaryParts = buildList {
+        if (site.cookieCount > 0) add("${site.cookieCount} cookie${if (site.cookieCount > 1) "s" else ""}")
+        if (site.localStorageCount > 0) add("${site.localStorageCount} local")
+        if (site.sessionStorageCount > 0) add("${site.sessionStorageCount} session")
+        if (site.indexedDbCount > 0) add("${site.indexedDbCount} DB")
+        if (site.cacheStorageCount > 0 || site.serviceWorkerCount > 0) {
+            add("${site.cacheStorageCount} cache")
+        }
+    }
+    val dateLabel = if (site.lastVisitedAt > 0L) FormatUtils.formatDateBucket(site.lastVisitedAt) else ""
+    val subtitleLine = when {
+        summaryParts.isNotEmpty() -> summaryParts.joinToString(" · ")
+        dateLabel.isNotBlank() -> "No stored data · $dateLabel"
+        else -> site.origin
+    }
+
+    Surface(
+        onClick = onInspectClick,
+        shape = cardShape,
+        color = palette.panel,
+        border = if (isFirst && isLast) BorderStroke(OrbitBorders.Hairline, palette.hairline) else null,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("site_card_${site.host}")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = OrbitSpacing.md, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = OrbitSpacing.md, end = OrbitSpacing.xs, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val palette = rememberOrbitSurfacePalette()
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
+                        .size(36.dp)
+                        .clip(OrbitShapeTokens.Row)
                         .background(palette.tile),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = site.host.take(2).uppercase(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = site.host.removePrefix("www.").take(2).uppercase(),
+                        style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = OrbitTheme.colors.onSurfaceVariant
                     )
                 }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Spacer(modifier = Modifier.width(OrbitSpacing.medium))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text = site.host,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = OrbitTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                            color = OrbitTheme.colors.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = Modifier.weight(1f)
                         )
-                        if (site.openTabsCount > 0) {
-                            OrbitBadgeChip(
-                                text = "${site.openTabsCount} tab${if (site.openTabsCount > 1) "s" else ""}"
+                        if (site.estimatedTotalBytes > 0L) {
+                            Text(
+                                text = FormatUtils.formatByteSize(site.estimatedTotalBytes),
+                                style = OrbitTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = OrbitTheme.colors.onSurfaceVariant,
+                                maxLines = 1
                             )
                         }
                     }
-                    val visitSubtitle = if (site.lastVisitedAt > 0L) {
-                        "${site.origin} · ${FormatUtils.formatDateBucket(site.lastVisitedAt)}"
-                    } else {
-                        site.origin
-                    }
-                    Text(
-                        text = visitSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    if (site.estimatedTotalBytes > 0L) {
-                        OrbitBadgeChip(text = FormatUtils.formatByteSize(site.estimatedTotalBytes))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (site.openTabsCount > 0) {
+                            Text(
+                                text = "${site.openTabsCount} open ·",
+                                style = OrbitTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
+                            )
+                        }
+                        Text(
+                            text = subtitleLine,
+                            style = OrbitTheme.typography.bodySmall,
+                            color = OrbitTheme.colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
                 IconButton(
@@ -314,52 +384,16 @@ fun SiteSummaryRowCard(
                     Icon(
                         imageVector = Icons.Outlined.DeleteOutline,
                         contentDescription = "Clear all data for ${site.host}",
-                        tint = MaterialTheme.colorScheme.error
+                        tint = OrbitTheme.colors.error,
+                        modifier = Modifier.size(OrbitSizes.IconStandard)
                     )
                 }
             }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                SiteMiniTag(label = "Cookies: ${site.cookieCount}", active = site.cookieCount > 0)
-                if (site.localStorageCount > 0 || site.lastInspectedAt > 0L) {
-                    SiteMiniTag(
-                        label = "Local: ${site.localStorageCount}",
-                        active = site.localStorageCount > 0
-                    )
-                }
-                if (site.sessionStorageCount > 0 || site.openTabsCount > 0) {
-                    SiteMiniTag(
-                        label = "Session: ${site.sessionStorageCount}",
-                        active = site.sessionStorageCount > 0
-                    )
-                }
-                if (site.indexedDbCount > 0 || site.lastInspectedAt > 0L) {
-                    SiteMiniTag(
-                        label = "IndexedDB: ${site.indexedDbCount}",
-                        active = site.indexedDbCount > 0
-                    )
-                }
-                if (site.cacheStorageCount > 0 || site.serviceWorkerCount > 0) {
-                    SiteMiniTag(
-                        label = "Cache: ${site.cacheStorageCount}",
-                        active = true
-                    )
-                }
+            if (!isLast) {
+                OrbitGroupDivider(insetStart = true)
             }
         }
     }
-}
-
-@Composable
-private fun SiteMiniTag(label: String, active: Boolean) {
-    OrbitBadgeChip(
-        text = label,
-        accentColor = if (active) MaterialTheme.colorScheme.onSurface else null,
-        isSubtle = !active
-    )
 }
 
 fun categoryIcon(category: SiteDataCategory): ImageVector = when (category) {

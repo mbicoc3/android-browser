@@ -55,13 +55,15 @@ class BrowserRepository(
     private val preferencesDataStore: BrowserPreferencesDataStore,
     private val suggestionApi: SearchSuggestionApi,
     private val faviconExtractor: FaviconExtractor,
-    private val tabGroupDao: TabGroupDao? = null
+    private val tabGroupDao: TabGroupDao? = null,
+    private val runInTransaction: suspend (suspend () -> Unit) -> Unit = { block -> block() }
 ) {
     val preferencesFlow: Flow<BrowserPreferences> = preferencesDataStore.preferencesFlow
     private val inFlightIconIds = ConcurrentHashMap.newKeySet<Long>()
     private val attemptedHosts = ConcurrentHashMap.newKeySet<String>()
     private val iconCacheRevision = MutableStateFlow(0L)
     private val tabWriteMutex = Mutex()
+    private val siteWriteMutex = Mutex()
 
     fun observeSpeedDial(): Flow<List<SpeedDialShortcut>> =
         combine(speedDialDao.observeAll(), iconCacheRevision) { entities, revision ->
@@ -102,6 +104,7 @@ class BrowserRepository(
         supervisorScope {
             val items = speedDialDao.getAllSnapshot()
             val semaphore = Semaphore(4)
+            var updatedCachedAny = false
             items.forEach { entity ->
                 val hasFile = entity.iconPath.isNotBlank() && File(entity.iconPath).exists()
                 if (hasFile) return@forEach
@@ -110,7 +113,7 @@ class BrowserRepository(
                 val cached = faviconExtractor.getCachedIconPathIfValid(appContext, entity.url)
                 if (cached != null) {
                     speedDialDao.updateIconPath(entity.id, cached)
-                    iconCacheRevision.update { it + 1L }
+                    updatedCachedAny = true
                     return@forEach
                 }
                 if (!attemptedHosts.add(host) || !inFlightIconIds.add(entity.id)) return@forEach
@@ -129,6 +132,9 @@ class BrowserRepository(
                         }
                     }
                 }
+            }
+            if (updatedCachedAny) {
+                iconCacheRevision.update { it + 1L }
             }
         }
     }
@@ -375,7 +381,10 @@ class BrowserRepository(
 
     suspend fun deleteTabGroup(groupId: String) {
         tabWriteMutex.withLock {
-            tabGroupDao?.deleteGroup(groupId)
+            runInTransaction {
+                tabDao.ungroupTabs(groupId)
+                tabGroupDao?.deleteGroup(groupId)
+            }
         }
     }
 
@@ -392,21 +401,15 @@ class BrowserRepository(
     ) {
         tabWriteMutex.withLock {
             val now = System.currentTimeMillis()
-            tabDao.clearAllStandardTabs()
-            tabGroupDao?.clearAll()
-            if (groups.isNotEmpty()) {
-                tabGroupDao?.upsertAll(
-                    groups.filter { !it.isIncognito }.map { group ->
-                        TabGroupEntity(
-                            id = group.id,
-                            title = group.title,
-                            colorHex = group.colorHex,
-                            isCollapsed = group.isCollapsed,
-                            position = group.position,
-                            createdAt = now,
-                            updatedAt = now
-                        )
-                    }
+            val groupEntities = groups.filter { !it.isIncognito }.map { group ->
+                TabGroupEntity(
+                    id = group.id,
+                    title = group.title,
+                    colorHex = group.colorHex,
+                    isCollapsed = group.isCollapsed,
+                    position = group.position,
+                    createdAt = now,
+                    updatedAt = now
                 )
             }
             val tabEntities = tabs.filter { !it.isIncognito }.mapIndexed { idx, tab ->
@@ -423,8 +426,11 @@ class BrowserRepository(
                     groupId = tab.groupId
                 )
             }
-            if (tabEntities.isNotEmpty()) {
-                tabDao.upsertAll(tabEntities)
+            runInTransaction {
+                tabDao.clearAllStandardTabs()
+                tabGroupDao?.clearAll()
+                if (groupEntities.isNotEmpty()) tabGroupDao?.upsertAll(groupEntities)
+                if (tabEntities.isNotEmpty()) tabDao.upsertAll(tabEntities)
             }
         }
     }
@@ -437,19 +443,15 @@ class BrowserRepository(
     ) {
         tabWriteMutex.withLock {
             val now = System.currentTimeMillis()
-            if (groups.isNotEmpty()) {
-                tabGroupDao?.upsertAll(
-                    groups.filter { !it.isIncognito }.map { group ->
-                        TabGroupEntity(
-                            id = group.id,
-                            title = group.title,
-                            colorHex = group.colorHex,
-                            isCollapsed = group.isCollapsed,
-                            position = group.position,
-                            createdAt = now,
-                            updatedAt = now
-                        )
-                    }
+            val groupEntities = groups.filter { !it.isIncognito }.map { group ->
+                TabGroupEntity(
+                    id = group.id,
+                    title = group.title,
+                    colorHex = group.colorHex,
+                    isCollapsed = group.isCollapsed,
+                    position = group.position,
+                    createdAt = now,
+                    updatedAt = now
                 )
             }
             val tabEntities = tabs.filter { !it.isIncognito }.mapIndexed { idx, tab ->
@@ -466,10 +468,11 @@ class BrowserRepository(
                     groupId = tab.groupId
                 )
             }
-            if (tabEntities.isNotEmpty()) {
-                tabDao.upsertAll(tabEntities)
+            runInTransaction {
+                if (groupEntities.isNotEmpty()) tabGroupDao?.upsertAll(groupEntities)
+                if (tabEntities.isNotEmpty()) tabDao.upsertAll(tabEntities)
+                tabDao.setActiveTab(activeTabId)
             }
-            tabDao.setActiveTab(activeTabId)
         }
     }
 
@@ -477,19 +480,21 @@ class BrowserRepository(
         if (isIncognito || UrlUtils.isStartPage(url)) return
         historyRepository.recordVisit(title, url)
         val origin = UrlUtils.extractOrigin(url) ?: return
-        val existing = siteRecordDao.getByOrigin(origin)
         val cleanTitle = title.ifBlank { UrlUtils.extractHost(url) }
-        siteRecordDao.upsert(
-            (existing ?: SiteRecordEntity(
-                origin = origin,
-                host = UrlUtils.extractHost(origin),
-                title = cleanTitle
-            )).copy(
-                title = cleanTitle.ifBlank { existing?.title.orEmpty() },
-                lastVisitedAt = System.currentTimeMillis(),
-                visitCount = (existing?.visitCount ?: 0) + 1
+        siteWriteMutex.withLock {
+            val existing = siteRecordDao.getByOrigin(origin)
+            siteRecordDao.upsert(
+                (existing ?: SiteRecordEntity(
+                    origin = origin,
+                    host = UrlUtils.extractHost(origin),
+                    title = cleanTitle
+                )).copy(
+                    title = cleanTitle.ifBlank { existing?.title.orEmpty() },
+                    lastVisitedAt = System.currentTimeMillis(),
+                    visitCount = (existing?.visitCount ?: 0) + 1
+                )
             )
-        )
+        }
     }
 
     suspend fun toggleBookmark(title: String, url: String): Boolean {

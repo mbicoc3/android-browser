@@ -33,9 +33,6 @@ interface BrowserTabDao {
     @Query("UPDATE browser_tabs SET groupId = NULL WHERE groupId = :groupId")
     suspend fun ungroupTabs(groupId: String)
 
-    @Query("DELETE FROM browser_tabs WHERE groupId = :groupId")
-    suspend fun deleteTabsByGroup(groupId: String)
-
     @Query("DELETE FROM browser_tabs")
     suspend fun clearAllStandardTabs()
 }

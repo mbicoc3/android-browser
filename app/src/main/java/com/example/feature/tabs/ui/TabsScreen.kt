@@ -21,6 +21,8 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +48,8 @@ import com.example.core.ui.components.rememberOrbitSurfacePalette
 import com.example.core.ui.theme.OrbitIncognitoPurple
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.browser.model.BrowserTabModel
+import com.example.feature.browser.model.ClosedTabRecord
+import com.example.feature.browser.model.ClosedTabUndoEvent
 import com.example.feature.browser.model.TabGroupModel
 import com.example.feature.browser.viewmodel.BrowserMemoryHandler
 import kotlinx.coroutines.launch
@@ -90,6 +94,13 @@ fun TabsScreen(
     onSleepInactiveTabs: (isIncognitoMode: Boolean) -> Unit = {},
     onSleepTabs: (Set<String>) -> Unit = {},
     onCloseDuplicateTabs: (isIncognitoMode: Boolean) -> Unit = {},
+    recentlyClosedTabs: List<ClosedTabRecord> = emptyList(),
+    lastClosedUndoEvent: ClosedTabUndoEvent? = null,
+    onUndoCloseTab: () -> Unit = {},
+    onRestoreClosedTab: (String) -> Unit = {},
+    onRemoveRecentlyClosedTab: (String) -> Unit = {},
+    onClearRecentlyClosedTabs: () -> Unit = {},
+    onDismissClosedUndoEvent: (Long) -> Unit = {},
     onBack: () -> Unit
 ) {
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
@@ -191,6 +202,14 @@ fun TabsScreen(
     var groupPickerTargets by remember { mutableStateOf<List<BrowserTabModel>>(emptyList()) }
     var editingGroup by remember { mutableStateOf<TabGroupModel?>(null) }
     var openedGroupId by remember { mutableStateOf<String?>(null) }
+    var showRecentlyClosed by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    ClosedTabUndoSnackbarEffect(
+        event = lastClosedUndoEvent,
+        snackbarHostState = snackbarHostState,
+        onUndo = onUndoCloseTab,
+        onDismiss = onDismissClosedUndoEvent
+    )
     val openedGroup = openedGroupId?.let { id -> tabGroups.firstOrNull { it.id == id } }
     val openedGroupTabs = remember(openedGroup, tabs) {
         if (openedGroup == null) emptyList() else tabs.filter { it.groupId == openedGroup.id }
@@ -225,6 +244,7 @@ fun TabsScreen(
     val palette = rememberOrbitSurfacePalette()
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             if (selectionMode) {
                 TabSelectionTopBar(
@@ -349,7 +369,9 @@ fun TabsScreen(
                     }
                 },
                 onOpenSnapshots = onOpenSnapshots,
-                onOpenSandboxes = onOpenSandboxes
+                onOpenSandboxes = onOpenSandboxes,
+                recentlyClosedCount = recentlyClosedTabs.size,
+                onOpenRecentlyClosed = { showRecentlyClosed = true }
             )
             if (!selectionMode && visibleModeTabs.isNotEmpty()) {
                 TabMemoryActionsBar(
@@ -553,6 +575,12 @@ fun TabsScreen(
         onClearSelection = {
             selectionMode = false
             selectedTabIds = emptySet()
-        }
+        },
+        showRecentlyClosed = showRecentlyClosed,
+        recentlyClosedTabs = recentlyClosedTabs,
+        onRestoreClosedTab = onRestoreClosedTab,
+        onRemoveRecentlyClosedTab = onRemoveRecentlyClosedTab,
+        onClearRecentlyClosedTabs = onClearRecentlyClosedTabs,
+        onDismissRecentlyClosed = { showRecentlyClosed = false }
     )
 }
