@@ -324,7 +324,7 @@ class OrbitGeckoView @JvmOverloads constructor(
         if (focusedNode != null && focusedData != null) {
             return focusedData.id to resolveNodeBounds(afSession, focusedNode)
         }
-        val root = afSession.root ?: return null
+        val root = afSession.root
         val queue = ArrayDeque<Autofill.Node>()
         queue.add(root)
         var visited = 0
@@ -332,7 +332,7 @@ class OrbitGeckoView @JvmOverloads constructor(
             val node = queue.removeFirst()
             visited++
             val data = afSession.dataFor(node)
-            if (node != root && data != null && node.enabled && node.focusable &&
+            if (node != root && node.enabled && node.focusable &&
                 (node.inputType != 0 || node.hint != Autofill.Hint.NONE)
             ) {
                 return data.id to resolveNodeBounds(afSession, node)

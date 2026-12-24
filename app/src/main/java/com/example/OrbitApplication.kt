@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Application
+import android.util.Log
 import androidx.work.Configuration
 import coil.ImageLoader
 import coil.ImageLoaderFactory
@@ -10,9 +11,11 @@ import com.example.core.di.AppContainer
 import com.example.core.network.NetworkClientFactory
 import com.example.core.notifications.OrbitNotificationManager
 import com.example.core.telemetry.OrbitCrashReporter
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -27,7 +30,10 @@ class OrbitApplication : Application(), Configuration.Provider, ImageLoaderFacto
     lateinit var container: AppContainer
         private set
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val appExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        Log.w(TAG, "Background startup task failed", throwable)
+    }
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + appExceptionHandler)
 
     override fun onCreate() {
         super.onCreate()
@@ -64,6 +70,11 @@ class OrbitApplication : Application(), Configuration.Provider, ImageLoaderFacto
         }
     }
 
+    override fun onTerminate() {
+        appScope.cancel()
+        super.onTerminate()
+    }
+
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
             .okHttpClient { NetworkClientFactory.sharedOkHttpClient }
@@ -82,5 +93,9 @@ class OrbitApplication : Application(), Configuration.Provider, ImageLoaderFacto
             .respectCacheHeaders(false)
             .crossfade(false)
             .build()
+    }
+
+    private companion object {
+        const val TAG = "OrbitApplication"
     }
 }

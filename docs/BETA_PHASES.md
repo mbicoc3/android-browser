@@ -1,6 +1,6 @@
 # Orbit Browser — Beta Version Roadmap & Phase Checklists
 
-**Current Active Phase:** `Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support` (`v0.6.19-beta`, Build `41`)
+**Current Active Phase:** `Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support` (`v0.6.20-beta`, Build `42`)
 **Promoted From:** `Alpha 0.1 – 0.4` (see `docs/ALPHA_PHASES.md`) & `Beta 0.5` (`v0.5.3-beta`, Build `21`)
 
 ---
@@ -20,7 +20,7 @@
 
 ---
 
-## Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support (Active — `0.6.19-beta`, Build 41)
+## Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support (Active — `0.6.20-beta`, Build 42)
 - [x] **Full Engine Migration (`minSdk = 26`):** Replaced Android System `WebView` (`android.webkit` / `androidx.webkit`) with Mozilla `GeckoView` (`153.0.20260810162159`), unified via `GeckoRuntimeManager`, `GeckoWebEngineSession`, `GeckoSessionDelegates`, `OrbitSessionPool`, and `OrbitGeckoContainer`
 - [x] **Built-in Companion WebExtension (`orbit_companion`):** Bundled native background/content scripts (`OrbitCompanionBridge`) for Shield `webRequest` ad/tracker blocking, cosmetic & mobile-compat CSS injection, direct-image/favicon probes, password autofill/save prompts, `GeckoSiteDataExecutor`, and chunked `blob:` download staging (`GeckoBlobStagingHelper`)
 - [x] **Firefox / AMO WebExtensions Support (`feature/extensions/`):** Enabled `extensionsWebAPIEnabled = true` (`mozAddonManager` installs from `addons.mozilla.org`), `AddonManagerDelegate`/`DebuggerDelegate`/`ExtensionProcessDelegate` live list & recovery sync, local `.xpi` installation via zero-permission `ActivityResultContracts.OpenDocument` + stale temp cleanup, Extensions Manager UI (`ExtensionsScreen` — enable/disable, private-browsing toggle, options/popup, uninstall), interactive `ExtensionPermissionDialog`, and browser/tools-menu `ExtensionPopupSheet` (`window.close()`, external tab routing, & `imePadding()`)
@@ -45,6 +45,7 @@
 - [x] **Cold-Start Speed, Memory & UI Responsiveness Audit (`0.6.17-beta`):** Offloaded notification-channel Binder IPC from `Application.onCreate()` to IO, merged duplicate startup `preferencesFlow` collectors, staggered background initialization (`VisitedLinksStore`, Shield compile, periodic WorkManager sync) behind first frame & GeckoRuntime startup, added DayNight `windowBackground` matching Orbit surfaces to remove launch flashes, switched `HistoryRepository` visited-links seeding/refresh to a URL-only SQL projection, removed duplicate `OrbitNavHost` root `preferencesFlow` collection, memoized `recentWallpapers`/`collectionNames` parsing in `BrowserPreferencesDataStore`, eliminated main-thread `File.exists()` wallpaper stat on Start Page frame 1, tuned Coil (`allowRgb565`, no global crossfade, `18%` memory cap), batched Speed Dial `iconCacheRevision` updates, skipped unchanged `applyRuntimeSettings` IPC calls in `OrbitSessionPool`, replaced full `tabs.map` allocations in `onPageStarted`/`onPageFinished` with targeted index updates, and replaced per-request `new URL()` parsing in `orbit_companion/background.js` with a fast string host extractor and lazy lowercase path scanning
 - [x] **CI Test & Warning Fixes (`0.6.18-beta`):** Fixed failing `SandboxFeatureTest.moreMenu_displaysSandboxEntry_andTriggersCallback` by scrolling to `more_menu_sandbox` inside the scrollable `OrbitPopupMenu` (`DropdownMenu`) before asserting visibility and clicking, removed unnecessary safe calls on non-null `AuthPrompt.authOptions` in `GeckoPromptDelegateFactory`, and migrated deprecated `Icons.Outlined.ListAlt`/`OpenInNew` references in `BrowserWebPromptSheets` to `Icons.AutoMirrored.Outlined.*`
 - [x] **Android Lint `WrongThread` Fix (`0.6.19-beta`):** Captured `runtime.webExtensionController` on the UI thread before `GeckoResult.accept` in `GeckoExtensionManager.refreshExtensions()` and dispatched `syncActiveTabForExtensions(controller)` via `runOnMainThread` to resolve the `:app:lintDebug` `[WrongThread]` error
+- [x] **Startup Coroutine Leak & Autofill Warning Fixes (`0.6.20-beta`):** Added `CoroutineExceptionHandler` logging and `onTerminate()` scope cancellation to `OrbitApplication.appScope` so delayed startup jobs cannot throw `UncaughtExceptionsBeforeTest` across Robolectric test teardown boundaries, and removed redundant non-null checks in `OrbitGeckoView.resolveAutofillTarget()`
 
 ---
 
