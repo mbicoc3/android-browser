@@ -173,8 +173,9 @@ class GeckoExtensionManager(
                 return@runOnMainThread
             }
             _uiState.update { it.copy(isLoading = true) }
+            val controller = runtime.webExtensionController
             val dispatched = runCatching {
-                runtime.webExtensionController.list().accept(
+                controller.list().accept(
                     { list ->
                         val filtered = list.orEmpty()
                             .filter { it.id != OrbitCompanionBridge.EXTENSION_ID }
@@ -193,7 +194,7 @@ class GeckoExtensionManager(
                             }
                             sessionCoordinator.bindExtensionAcrossSessions(ext)
                         }
-                        syncActiveTabForExtensions(runtime.webExtensionController)
+                        runOnMainThread { syncActiveTabForExtensions(controller) }
                         val mapped = filtered.map { ext -> mapToUi(ext) }
                         _uiState.update { it.copy(extensions = mapped, isLoading = false) }
                         syncExtensionIcons(filtered)
