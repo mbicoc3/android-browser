@@ -16,10 +16,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -184,7 +184,7 @@ private fun ChoicePromptSheet(
         OrbitSheetHeader(
             title = sheetTitle,
             subtitle = hostSubtitle,
-            icon = Icons.Outlined.ListAlt
+            icon = Icons.AutoMirrored.Outlined.ListAlt
         )
         LazyColumn(
             modifier = Modifier
@@ -361,7 +361,7 @@ private fun ConfirmActionPromptDialog(
             R.string.web_prompt_popup_message,
             R.string.web_prompt_popup_allow,
             R.string.action_cancel,
-            Icons.Outlined.OpenInNew
+            Icons.AutoMirrored.Outlined.OpenInNew
         )
         EngineConfirmActionKind.FOLDER_UPLOAD -> ConfirmUiMeta(
             R.string.web_prompt_folder_title,
@@ -382,7 +382,7 @@ private fun ConfirmActionPromptDialog(
             R.string.web_prompt_redirect_message,
             R.string.web_prompt_redirect_allow,
             R.string.action_cancel,
-            Icons.Outlined.OpenInNew
+            Icons.AutoMirrored.Outlined.OpenInNew
         )
     }
 

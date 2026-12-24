@@ -229,7 +229,7 @@ internal object GeckoPromptDelegateFactory {
         ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
             val handler = chromeHandlersProvider()?.onWebPrompt ?: return null
             val opts = prompt.authOptions
-            val flags = opts?.flags ?: 0
+            val flags = opts.flags
             val onlyPassword = (flags and GeckoSession.PromptDelegate.AuthPrompt.AuthOptions.Flags.ONLY_PASSWORD) != 0
             val previousFailed = (flags and GeckoSession.PromptDelegate.AuthPrompt.AuthOptions.Flags.PREVIOUS_FAILED) != 0
             val isProxy = (flags and GeckoSession.PromptDelegate.AuthPrompt.AuthOptions.Flags.PROXY) != 0
@@ -237,9 +237,9 @@ internal object GeckoPromptDelegateFactory {
             handler(
                 EngineWebPromptRequest.Auth(
                     tabId = tabId,
-                    url = opts?.uri?.takeIf { it.isNotBlank() } ?: urlProvider(),
+                    url = opts.uri?.takeIf { it.isNotBlank() } ?: urlProvider(),
                     message = prompt.message ?: prompt.title.orEmpty(),
-                    defaultUsername = opts?.username.orEmpty(),
+                    defaultUsername = opts.username.orEmpty(),
                     onlyPassword = onlyPassword,
                     previousFailed = previousFailed,
                     isProxy = isProxy,
