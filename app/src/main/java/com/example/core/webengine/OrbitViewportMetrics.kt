@@ -117,4 +117,25 @@ object OrbitViewportMetrics {
         source.right,
         if (suppressBottom) 0 else source.bottom
     )
+
+    /**
+     * Computes a safe IME bottom inset in pixels that ignores small phantom OEM navigation/chin
+     * insets (e.g. HyperOS/MIUI 48-56dp strips) and stale non-zero `imeAnimationTarget` values.
+     */
+    fun resolveEffectiveImeBottomPx(
+        rawImePx: Int,
+        rawImeTargetPx: Int,
+        navBottomPx: Int,
+        minKeyboardPx: Int,
+        navMarginPx: Int,
+        isTargetStale: Boolean
+    ): Int {
+        val safeIme = rawImePx.coerceAtLeast(0)
+        val safeTarget = rawImeTargetPx.coerceAtLeast(0)
+        val safeNav = navBottomPx.coerceAtLeast(0)
+        val threshold = maxOf(minKeyboardPx.coerceAtLeast(0), safeNav + navMarginPx.coerceAtLeast(0))
+        val targetCandidate = if (!isTargetStale && safeTarget >= threshold) safeTarget else 0
+        if (targetCandidate > 0) return targetCandidate
+        return if ((isTargetStale || safeTarget == 0) && safeIme >= threshold) safeIme else 0
+    }
 }

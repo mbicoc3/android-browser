@@ -47,8 +47,8 @@ internal fun TabMemoryActionsBar(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = OrbitSpacing.md, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(start = OrbitSpacing.md, end = OrbitSpacing.md, top = 0.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         OrbitBadgeChip(

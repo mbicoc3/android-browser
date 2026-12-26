@@ -254,7 +254,7 @@ internal fun FloatingStartSearchPill(
         containerColor = pillBackground,
         borderColor = defaultBorder,
         focusedBorderColor = activeAccent,
-        shadowElevation = if (useDarkPill) 6.dp else 2.dp,
+        shadowElevation = if (useDarkPill) OrbitElevations.FabPressed else OrbitElevations.Subtle,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(

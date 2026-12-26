@@ -523,9 +523,12 @@ private fun AutofillInlineSuggestionBar(
                 .testTag("autofill_inline_suggestion_bar"),
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 4.dp,
-            shadowElevation = 6.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            tonalElevation = com.example.core.ui.theme.OrbitElevations.None,
+            shadowElevation = com.example.core.ui.theme.OrbitElevations.Popup,
+            border = BorderStroke(
+                com.example.core.ui.theme.OrbitBorders.Hairline,
+                MaterialTheme.colorScheme.outlineVariant
+            )
         ) {
             Row(
                 modifier = Modifier

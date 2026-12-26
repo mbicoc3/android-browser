@@ -426,8 +426,12 @@ fun OrbitWebPullRefreshOverlay(
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 6.dp,
-                shadowElevation = 6.dp,
+                tonalElevation = com.example.core.ui.theme.OrbitElevations.None,
+                shadowElevation = com.example.core.ui.theme.OrbitElevations.Popup,
+                border = androidx.compose.foundation.BorderStroke(
+                    com.example.core.ui.theme.OrbitBorders.Hairline,
+                    MaterialTheme.colorScheme.outlineVariant
+                ),
                 modifier = Modifier
                     .padding(top = 8.dp)
                     .offset { IntOffset(0, offsetY.roundToPx()) }

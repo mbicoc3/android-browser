@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -15,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,7 @@ import com.example.core.webengine.EngineDownloadRequest
 import com.example.core.webengine.GeckoWebEngineSession
 import com.example.core.webengine.OrbitGeckoContainer
 import com.example.core.webengine.OrbitSessionPool
+import com.example.core.webengine.OrbitViewportMetrics
 import com.example.core.webengine.WebEngineSession
 import com.example.R
 import com.example.feature.browser.model.WebContextMenuTarget
@@ -107,12 +109,44 @@ fun BrowserScreen(
     val omniboxFocusRequester = remember { FocusRequester() }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    val imeLiveInsets = WindowInsets.ime
     val imeTargetInsets = WindowInsets.imeAnimationTarget
-    val imeBottomPx by remember(imeTargetInsets, density) {
+    val navInsets = WindowInsets.navigationBars
+    val minKeyboardPx = with(density) { 80.dp.roundToPx() }
+    val navMarginPx = with(density) { 16.dp.roundToPx() }
+    val rawImePx by remember(imeLiveInsets, density) {
+        derivedStateOf { imeLiveInsets.getBottom(density) }
+    }
+    val rawImeTargetPx by remember(imeTargetInsets, density) {
         derivedStateOf { imeTargetInsets.getBottom(density) }
     }
-    val isImeVisible by remember(imeTargetInsets, density) {
-        derivedStateOf { imeTargetInsets.getBottom(density) > 0 }
+    val navBottomPx by remember(navInsets, density) {
+        derivedStateOf { navInsets.getBottom(density) }
+    }
+    var isImeTargetStale by remember { mutableStateOf(false) }
+    LaunchedEffect(rawImePx, rawImeTargetPx, navBottomPx, minKeyboardPx, navMarginPx) {
+        val threshold = maxOf(minKeyboardPx, navBottomPx + navMarginPx)
+        if (rawImePx > 0 || rawImeTargetPx < threshold) {
+            isImeTargetStale = false
+        } else {
+            delay(500L)
+            isImeTargetStale = true
+        }
+    }
+    val imeBottomPx by remember(minKeyboardPx, navMarginPx) {
+        derivedStateOf {
+            OrbitViewportMetrics.resolveEffectiveImeBottomPx(
+                rawImePx = rawImePx,
+                rawImeTargetPx = rawImeTargetPx,
+                navBottomPx = navBottomPx,
+                minKeyboardPx = minKeyboardPx,
+                navMarginPx = navMarginPx,
+                isTargetStale = isImeTargetStale
+            )
+        }
+    }
+    val isImeVisible by remember {
+        derivedStateOf { imeBottomPx > 0 }
     }
     val webChromeState = rememberBrowserWebChromeState(
         activeTabId = activeTab?.id,
@@ -424,11 +458,6 @@ fun BrowserScreen(
         )
     }
 
-    val currentBottomChrome by rememberUpdatedState(bottomChromeContent)
-    val persistentBottomChrome: @Composable () -> Unit = remember {
-        movableContentOf { currentBottomChrome() }
-    }
-
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val imeBottomDp = with(density) { imeBottomPx.toDp() }
         val omniboxPanelMaxHeight = (maxHeight - imeBottomDp - 120.dp).coerceIn(170.dp, 420.dp)
@@ -466,12 +495,12 @@ fun BrowserScreen(
                         onDirectImageDownload = { url, mime -> handleInstantDownload(url, null, mime) }
                     )
                 },
-                bottomChrome = persistentBottomChrome
+                bottomChrome = bottomChromeContent
             )
         } else {
             Scaffold(
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                bottomBar = { if (!isImeVisible) persistentBottomChrome() }
+                bottomBar = { if (!isImeVisible) bottomChromeContent() }
             ) { innerPadding ->
                 Box(modifier = Modifier.fillMaxSize()) {
                     StartPageContent(

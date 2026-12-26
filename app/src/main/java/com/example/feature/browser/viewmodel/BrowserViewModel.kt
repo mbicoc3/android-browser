@@ -1504,6 +1504,7 @@ class BrowserViewModel(
                     }
                 )
             }
+            callbackHandler.cancelLoadingWatchdog(active.id)
             _webCommands.tryEmit(WebCommand.StopLoading(active.id))
         } else {
             _uiState.update { state ->
@@ -1514,6 +1515,7 @@ class BrowserViewModel(
                     }
                 )
             }
+            callbackHandler.armLoadingWatchdog(active.id)
             _webCommands.tryEmit(WebCommand.Reload(active.id))
         }
     }
@@ -1529,6 +1531,7 @@ class BrowserViewModel(
                 }
             )
         }
+        callbackHandler.armLoadingWatchdog(active.id)
         _webCommands.tryEmit(WebCommand.Reload(active.id, bypassCache = true))
     }
 
@@ -1688,6 +1691,7 @@ class BrowserViewModel(
                 }
             )
         }
+        callbackHandler.armLoadingWatchdog(hint.tabId)
         pendingLoadUrls[hint.tabId] = hint.url
         _webCommands.tryEmit(WebCommand.LoadUrl(hint.tabId, hint.url))
     }

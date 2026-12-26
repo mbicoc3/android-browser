@@ -1,6 +1,6 @@
 # Orbit Browser — Beta Version Roadmap & Phase Checklists
 
-**Current Active Phase:** `Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support` (`v0.6.20-beta`, Build `42`)
+**Current Active Phase:** `Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support` (`v0.6.24-beta`, Build `46`)
 **Promoted From:** `Alpha 0.1 – 0.4` (see `docs/ALPHA_PHASES.md`) & `Beta 0.5` (`v0.5.3-beta`, Build `21`)
 
 ---
@@ -20,7 +20,7 @@
 
 ---
 
-## Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support (Active — `0.6.20-beta`, Build 42)
+## Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support (Active — `0.6.24-beta`, Build 46)
 - [x] **Full Engine Migration (`minSdk = 26`):** Replaced Android System `WebView` (`android.webkit` / `androidx.webkit`) with Mozilla `GeckoView` (`153.0.20260810162159`), unified via `GeckoRuntimeManager`, `GeckoWebEngineSession`, `GeckoSessionDelegates`, `OrbitSessionPool`, and `OrbitGeckoContainer`
 - [x] **Built-in Companion WebExtension (`orbit_companion`):** Bundled native background/content scripts (`OrbitCompanionBridge`) for Shield `webRequest` ad/tracker blocking, cosmetic & mobile-compat CSS injection, direct-image/favicon probes, password autofill/save prompts, `GeckoSiteDataExecutor`, and chunked `blob:` download staging (`GeckoBlobStagingHelper`)
 - [x] **Firefox / AMO WebExtensions Support (`feature/extensions/`):** Enabled `extensionsWebAPIEnabled = true` (`mozAddonManager` installs from `addons.mozilla.org`), `AddonManagerDelegate`/`DebuggerDelegate`/`ExtensionProcessDelegate` live list & recovery sync, local `.xpi` installation via zero-permission `ActivityResultContracts.OpenDocument` + stale temp cleanup, Extensions Manager UI (`ExtensionsScreen` — enable/disable, private-browsing toggle, options/popup, uninstall), interactive `ExtensionPermissionDialog`, and browser/tools-menu `ExtensionPopupSheet` (`window.close()`, external tab routing, & `imePadding()`)
@@ -46,6 +46,10 @@
 - [x] **CI Test & Warning Fixes (`0.6.18-beta`):** Fixed failing `SandboxFeatureTest.moreMenu_displaysSandboxEntry_andTriggersCallback` by scrolling to `more_menu_sandbox` inside the scrollable `OrbitPopupMenu` (`DropdownMenu`) before asserting visibility and clicking, removed unnecessary safe calls on non-null `AuthPrompt.authOptions` in `GeckoPromptDelegateFactory`, and migrated deprecated `Icons.Outlined.ListAlt`/`OpenInNew` references in `BrowserWebPromptSheets` to `Icons.AutoMirrored.Outlined.*`
 - [x] **Android Lint `WrongThread` Fix (`0.6.19-beta`):** Captured `runtime.webExtensionController` on the UI thread before `GeckoResult.accept` in `GeckoExtensionManager.refreshExtensions()` and dispatched `syncActiveTabForExtensions(controller)` via `runOnMainThread` to resolve the `:app:lintDebug` `[WrongThread]` error
 - [x] **Startup Coroutine Leak & Autofill Warning Fixes (`0.6.20-beta`):** Added `CoroutineExceptionHandler` logging and `onTerminate()` scope cancellation to `OrbitApplication.appScope` so delayed startup jobs cannot throw `UncaughtExceptionsBeforeTest` across Robolectric test teardown boundaries, and removed redundant non-null checks in `OrbitGeckoView.resolveAutofillTarget()`
+- [x] **Modern Flat Shadows & Single-Layer Tab Bar Redesign (`0.6.21-beta`):** Toned down centralized `OrbitElevations` (`Popup` `14.dp` → `2.dp`, `Dialog` `18.dp` → `4.dp`, `FabDefault` `3.dp` → `1.dp`, `FabPressed` `6.dp` → `2.dp`, `TileRaised` `4.dp` → `1.dp`, `HighlightedCard` `2.dp` → `0.dp`, `Subtle` `1.dp` → `0.5.dp`) and replaced heavy hardcoded shadows in the Start Page search pill, pull-to-refresh indicator, and inline autofill bar with subtle hairline-bordered lifts; removed the duplicate divider above `BrowserBottomBar`; and tightened stacked vertical padding across `TabsScreen`, `TabViewModeSwitcherBar`, and `TabMemoryActionsBar`
+- [x] **Mobile-Native Group Tab Strip (`0.6.22-beta`):** Replaced the desktop-style nested capsule track in `BrowserGroupBar` with a flat single-layer mobile strip directly on the bottom chrome surface (zero nested padding, pinned compact group anchor with dot and count on the left, scrollable flat tab labels with subtle tonal active fill in the center, and a pinned thumb-reachable `+` button on the right)
+- [x] **Mobile Tab Bar Bugs & Accessibility Fixes (`0.6.23-beta`):** Upgraded `BrowserGroupBar` to an auto-scrolling `LazyRow` so externally selected tabs stay visible, enforced full `48.dp` touch targets across `BrowserGroupBar` and `TabsScreen` action/search buttons (keeping crisp `32.dp`–`38.dp` inner visual pills), and tightened `TabsMainTopBar` spacing with single-line ellipsis for narrow phones
+- [x] **Stuck Loading Bar & Missing Bottom Bar Fixes (`0.6.24-beta`):** Added a per-tab stalled-load watchdog in `BrowserWebCallbackHandler` (clearing spinners after `10s` of stalled progress or `1.5s` on repeated `progress = 0` events, synced with manual stop/reload/retry and `GeckoWebEngineSession.stopLoading()`), guarded fragment-only `#hash` `onPageStart` events in `GeckoSessionRuntimeSupport` & `GeckoWebSessionDelegateBinder` so settled SPAs never re-arm a stuck loading bar, replaced fragile `movableContentOf` bottom-chrome wrapping in `BrowserScreen` with direct composition, added `OrbitViewportMetrics.resolveEffectiveImeBottomPx` + stale `imeAnimationTarget` recovery (`500ms`) so phantom OEM bottom insets never unmount `BrowserBottomBar` behind a blank dark band, and ensured `BrowserWebViewport` restores bar visibility cleanly when the keyboard closes
 
 ---
 

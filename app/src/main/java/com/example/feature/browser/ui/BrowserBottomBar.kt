@@ -62,8 +62,9 @@ internal fun BrowserBottomChromeSection(
     onSwitchTab: (Int) -> Unit,
     onOpenTools: () -> Unit
 ) {
+    val hasGroupBar = activeGroup != null && activeGroupTabs.isNotEmpty() && activeTab != null
     Column(modifier = Modifier.fillMaxWidth()) {
-        if (activeGroup != null && activeGroupTabs.isNotEmpty() && activeTab != null) {
+        if (hasGroupBar) {
             BrowserGroupBar(
                 group = activeGroup,
                 groupTabs = activeGroupTabs,
@@ -84,6 +85,7 @@ internal fun BrowserBottomChromeSection(
             isIncognito = activeTab?.isIncognito == true,
             isStartPage = isStartPage,
             isLightSolidStart = isLightSolidStart,
+            showTopDivider = !hasGroupBar,
             onBack = onBack,
             onForward = onForward,
             onNewTab = onNewTab,
@@ -112,7 +114,8 @@ fun BrowserBottomBar(
     onNewIncognitoTab: () -> Unit,
     onSwitchTab: (Int) -> Unit,
     onOpenTools: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showTopDivider: Boolean = true
 ) {
     val palette = rememberOrbitSurfacePalette()
     val barColor = if (isStartPage) Color.Transparent else MaterialTheme.colorScheme.surface
@@ -214,7 +217,7 @@ fun BrowserBottomBar(
                 .fillMaxWidth()
                 .navigationBarsPadding()
         ) {
-            if (!isStartPage) {
+            if (!isStartPage && showTopDivider) {
                 HorizontalDivider(thickness = 0.6.dp, color = palette.hairline)
             }
             Box(

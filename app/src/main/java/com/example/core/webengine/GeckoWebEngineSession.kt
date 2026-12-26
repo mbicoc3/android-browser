@@ -321,7 +321,9 @@ class GeckoWebEngineSession(
 
     override fun stopLoading() {
         syncExternalOpenStateIfNeeded()
+        isCurrentlyLoading = false
         if (!isDestroyed && (isOpen || geckoSession.isOpen)) geckoSession.stop()
+        mainHandler.post { callbacks.onDownloadStartedClearLoading(tabId) }
     }
 
     override fun goBack() {

@@ -428,7 +428,7 @@ fun TabsScreen(
                     contentPadding = PaddingValues(
                         start = OrbitSpacing.md,
                         end = OrbitSpacing.md,
-                        top = 6.dp,
+                        top = 2.dp,
                         bottom = 96.dp
                     ),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -484,7 +484,7 @@ fun TabsScreen(
                     contentPadding = PaddingValues(
                         start = OrbitSpacing.md,
                         end = OrbitSpacing.md,
-                        top = 6.dp,
+                        top = 2.dp,
                         bottom = 96.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)

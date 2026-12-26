@@ -233,6 +233,26 @@ internal object GeckoWebSessionDelegateBinder {
                 ) {
                     return
                 }
+                if (GeckoSessionRuntimeSupport.shouldIgnoreFragmentOnlyPageStart(
+                        previousUrl = host.currentUrl,
+                        nextUrl = resolvedUrl,
+                        isErrorPage = isErrorPage,
+                        lastLoadFailed = host.lastLoadFailed,
+                        isCurrentlyLoading = host.isCurrentlyLoading
+                    )
+                ) {
+                    host.currentUrl = resolvedUrl
+                    host.lastDispatchedUrl = resolvedUrl
+                    host.passwordCoordinator?.onPageNavigated(host.tabId, resolvedUrl)
+                    host.callbacks.onUrlHistoryUpdated(
+                        host.tabId,
+                        resolvedUrl,
+                        host.canGoBack,
+                        host.canGoForward,
+                        pageTitle = host.currentTitle
+                    )
+                    return
+                }
                 if (!isErrorPage) {
                     host.lastLoadFailed = false
                     host.errorTargetUrl = null

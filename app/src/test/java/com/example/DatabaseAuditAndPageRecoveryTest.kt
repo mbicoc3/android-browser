@@ -55,6 +55,166 @@ class DatabaseAuditAndPageRecoveryTest {
     }
 
     @Test
+    fun shouldIgnoreFragmentOnlyPageStart_ignoresSettledHashChangesOnly() {
+        assertTrue(
+            GeckoSessionRuntimeSupport.shouldIgnoreFragmentOnlyPageStart(
+                previousUrl = "https://aistudio.google.com/prompts/new_chat",
+                nextUrl = "https://aistudio.google.com/prompts/new_chat#section-2",
+                isErrorPage = false,
+                lastLoadFailed = false,
+                isCurrentlyLoading = false
+            )
+        )
+        assertFalse(
+            GeckoSessionRuntimeSupport.shouldIgnoreFragmentOnlyPageStart(
+                previousUrl = "https://aistudio.google.com/prompts/new_chat",
+                nextUrl = "https://aistudio.google.com/prompts/new_chat",
+                isErrorPage = false,
+                lastLoadFailed = false,
+                isCurrentlyLoading = false
+            )
+        )
+        assertFalse(
+            GeckoSessionRuntimeSupport.shouldIgnoreFragmentOnlyPageStart(
+                previousUrl = "https://aistudio.google.com/prompts/new_chat",
+                nextUrl = "https://aistudio.google.com/prompts/other#top",
+                isErrorPage = false,
+                lastLoadFailed = false,
+                isCurrentlyLoading = false
+            )
+        )
+        assertFalse(
+            GeckoSessionRuntimeSupport.shouldIgnoreFragmentOnlyPageStart(
+                previousUrl = "https://aistudio.google.com/prompts/new_chat",
+                nextUrl = "https://aistudio.google.com/prompts/new_chat#section-2",
+                isErrorPage = false,
+                lastLoadFailed = false,
+                isCurrentlyLoading = true
+            )
+        )
+    }
+
+    @Test
+    fun resolveEffectiveImeBottomPx_filtersPhantomOemInsetsAndStaleTarget() {
+        // Phantom 52dp HyperOS bottom bar chin must never hide bottom chrome
+        assertEquals(
+            0,
+            com.example.core.webengine.OrbitViewportMetrics.resolveEffectiveImeBottomPx(
+                rawImePx = 0,
+                rawImeTargetPx = 140,
+                navBottomPx = 48,
+                minKeyboardPx = 220,
+                navMarginPx = 44,
+                isTargetStale = false
+            )
+        )
+        assertEquals(
+            0,
+            com.example.core.webengine.OrbitViewportMetrics.resolveEffectiveImeBottomPx(
+                rawImePx = 140,
+                rawImeTargetPx = 140,
+                navBottomPx = 48,
+                minKeyboardPx = 220,
+                navMarginPx = 44,
+                isTargetStale = false
+            )
+        )
+        // Real keyboard opening uses target immediately for zero lag
+        assertEquals(
+            840,
+            com.example.core.webengine.OrbitViewportMetrics.resolveEffectiveImeBottomPx(
+                rawImePx = 120,
+                rawImeTargetPx = 840,
+                navBottomPx = 48,
+                minKeyboardPx = 220,
+                navMarginPx = 44,
+                isTargetStale = false
+            )
+        )
+        // Stuck full-height imeAnimationTarget with zero live IME recovers cleanly when marked stale
+        assertEquals(
+            0,
+            com.example.core.webengine.OrbitViewportMetrics.resolveEffectiveImeBottomPx(
+                rawImePx = 0,
+                rawImeTargetPx = 840,
+                navBottomPx = 48,
+                minKeyboardPx = 220,
+                navMarginPx = 44,
+                isTargetStale = true
+            )
+        )
+        // API 26-29 / non-animated live IME fallback works when target is 0
+        assertEquals(
+            780,
+            com.example.core.webengine.OrbitViewportMetrics.resolveEffectiveImeBottomPx(
+                rawImePx = 780,
+                rawImeTargetPx = 0,
+                navBottomPx = 48,
+                minKeyboardPx = 220,
+                navMarginPx = 44,
+                isTargetStale = false
+            )
+        )
+    }
+
+    @Test
+    fun browserWebCallbackHandler_stalledLoadWatchdogClearsStuckSpinner() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = openInMemoryDb(context)
+        try {
+            val okHttp = NetworkClientFactory.createOkHttpClient()
+            val moshi = NetworkClientFactory.createMoshi()
+            val prefs = BrowserPreferencesDataStore(context)
+            val repo = BrowserRepository(
+                appContext = context,
+                tabDao = db.browserTabDao(),
+                speedDialDao = db.speedDialDao(),
+                siteRecordDao = db.siteRecordDao(),
+                bookmarkRepository = BookmarkRepository(db.bookmarkDao()),
+                historyRepository = HistoryRepository(db.historyDao()),
+                downloadRepository = DownloadRepository(
+                    appContext = context,
+                    downloadDao = db.downloadDao(),
+                    workManager = WorkManager.getInstance(context),
+                    preferencesDataStore = prefs
+                ),
+                preferencesDataStore = prefs,
+                suggestionApi = NetworkClientFactory.createSearchSuggestionApi(okHttp, moshi),
+                faviconExtractor = FaviconExtractor(okHttp),
+                tabGroupDao = db.tabGroupDao(),
+                runInTransaction = { block -> db.withTransaction { block() } }
+            )
+            val state = kotlinx.coroutines.flow.MutableStateFlow(
+                com.example.feature.browser.model.BrowserUiState(
+                    tabs = listOf(
+                        com.example.feature.browser.model.BrowserTabModel(
+                            id = "stuck-tab",
+                            title = "AI Studio",
+                            url = "https://aistudio.google.com/",
+                            isLoading = true,
+                            progress = 8
+                        )
+                    ),
+                    activeTabId = "stuck-tab"
+                )
+            )
+            val handler = com.example.feature.browser.viewmodel.BrowserWebCallbackHandler(
+                scope = this,
+                uiState = state,
+                repository = repo,
+                persistTabById = {}
+            )
+            handler.armLoadingWatchdog("stuck-tab", timeoutMs = 40L)
+            kotlinx.coroutines.delay(120L)
+            val updated = state.value.tabs.first()
+            assertFalse("Expected stalled loading flag to clear automatically", updated.isLoading)
+            assertEquals(100, updated.progress)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun shouldRefreshSurfaceOnForeground_triggersOnlyWhenAttachedAndStale() {
         assertTrue(
             GeckoSessionRuntimeSupport.shouldRefreshSurfaceOnForeground(

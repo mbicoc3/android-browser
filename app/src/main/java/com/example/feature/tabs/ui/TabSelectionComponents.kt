@@ -180,44 +180,48 @@ internal fun TabSelectionActionDock(
                     .testTag("tabs_batch_move_group_button")
             )
             if (hasAwakeWebSelected) {
-                Surface(
+                IconButton(
                     onClick = onSleepSelected,
                     enabled = hasSelection,
-                    shape = CircleShape,
-                    color = palette.tile,
-                    border = BorderStroke(OrbitControlTokens.HairlineWidth, palette.hairline),
-                    modifier = Modifier
-                        .size(40.dp)
-                        .testTag("tabs_batch_sleep_button")
+                    modifier = Modifier.testTag("tabs_batch_sleep_button")
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Bedtime,
-                            contentDescription = stringResource(R.string.tabs_sleep_selected),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.tile,
+                        border = BorderStroke(OrbitControlTokens.HairlineWidth, palette.hairline),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Bedtime,
+                                contentDescription = stringResource(R.string.tabs_sleep_selected),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
             if (hasGroupedSelected) {
-                Surface(
+                IconButton(
                     onClick = onUngroupSelected,
                     enabled = hasSelection,
-                    shape = CircleShape,
-                    color = palette.tile,
-                    border = BorderStroke(OrbitControlTokens.HairlineWidth, palette.hairline),
-                    modifier = Modifier
-                        .size(40.dp)
-                        .testTag("tabs_batch_ungroup_button")
+                    modifier = Modifier.testTag("tabs_batch_ungroup_button")
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.LinkOff,
-                            contentDescription = stringResource(R.string.tabs_ungroup),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.tile,
+                        border = BorderStroke(OrbitControlTokens.HairlineWidth, palette.hairline),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.LinkOff,
+                                contentDescription = stringResource(R.string.tabs_ungroup),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -273,7 +277,7 @@ internal fun TabsMainTopBar(
 
             Row(
                 modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TabsSectionHeaderTab(
@@ -294,25 +298,25 @@ internal fun TabsMainTopBar(
                 )
             }
 
-            Surface(
+            IconButton(
                 onClick = onToggleSearch,
-                shape = CircleShape,
-                color = if (searchExpanded) palette.activeFill else palette.panel,
-                modifier = Modifier
-                    .size(38.dp)
-                    .testTag("tabs_search_toggle")
+                modifier = Modifier.testTag("tabs_search_toggle")
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (searchExpanded) Icons.Outlined.Close else Icons.Outlined.Search,
-                        contentDescription = stringResource(R.string.tabs_search_placeholder),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(19.dp)
-                    )
+                Surface(
+                    shape = CircleShape,
+                    color = if (searchExpanded) palette.activeFill else palette.panel,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (searchExpanded) Icons.Outlined.Close else Icons.Outlined.Search,
+                            contentDescription = stringResource(R.string.tabs_search_placeholder),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
             }
-
-            Spacer(modifier = Modifier.width(4.dp))
 
             OrbitGhostButton(
                 text = stringResource(R.string.tabs_close_all),
@@ -379,6 +383,8 @@ internal fun TabsSectionHeaderTab(
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                 ),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 color = if (selected) {
                     MaterialTheme.colorScheme.onSurface
                 } else {
@@ -422,8 +428,8 @@ internal fun TabViewModeSwitcherBar(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = OrbitSpacing.md, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(start = OrbitSpacing.md, end = OrbitSpacing.md, top = 0.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         OrbitSegmentPill(

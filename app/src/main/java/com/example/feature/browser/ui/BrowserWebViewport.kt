@@ -146,8 +146,8 @@ internal fun BrowserWebStage(
         lastNavigationHost = currentHost
     }
 
-    LaunchedEffect(pinBarsInLayout) {
-        if (pinBarsInLayout && !isFullscreenVideo) {
+    LaunchedEffect(pinBarsInLayout, isImeVisible) {
+        if ((pinBarsInLayout || !isImeVisible) && !isFullscreenVideo && (pinBarsInLayout || scrollCoordinator.overlayProgress < 0.01f)) {
             scrollCoordinator.resetShown(animate = false)
             geckoContainer?.syncBarsHiddenState(false)
             onScrollBarsVisibilityChanged(true)

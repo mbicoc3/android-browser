@@ -175,6 +175,26 @@ internal object GeckoSessionRuntimeSupport {
     }
 
     /**
+     * Ignores same-document `#fragment` navigations emitted via `onPageStart` while the page is
+     * already settled, preventing SPA anchor clicks from re-arming a loading bar with no `onPageStop`.
+     */
+    fun shouldIgnoreFragmentOnlyPageStart(
+        previousUrl: String?,
+        nextUrl: String,
+        isErrorPage: Boolean,
+        lastLoadFailed: Boolean,
+        isCurrentlyLoading: Boolean
+    ): Boolean {
+        if (isErrorPage || lastLoadFailed || isCurrentlyLoading) return false
+        val prev = previousUrl?.trim().orEmpty()
+        val next = nextUrl.trim()
+        if (prev.isBlank() || next.isBlank() || prev == next) return false
+        val prevBase = prev.substringBefore('#')
+        val nextBase = next.substringBefore('#')
+        return prevBase.isNotBlank() && prevBase == nextBase && next.contains('#')
+    }
+
+    /**
      * Returns true when returning to a foreground visible GeckoView whose surface was dropped
      * or has not composited yet since the view re-attached/resumed.
      */

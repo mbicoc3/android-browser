@@ -12,6 +12,8 @@ import com.example.core.webengine.EngineDownloadRequest
 import com.example.core.webengine.EngineSessionCallbacks
 import com.example.feature.downloads.engine.DownloadUriHelper
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -29,6 +31,8 @@ internal class BrowserWebCallbackHandler(
 ) : EngineSessionCallbacks {
 
     private val lastRecordedHistoryUrlByTab = ConcurrentHashMap<String, String>()
+    private val stalledLoadWatchdogs = ConcurrentHashMap<String, Job>()
+    private val zeroProgressCountByTab = ConcurrentHashMap<String, Int>()
 
     private fun updateTab(tabId: String, transform: (BrowserTabModel) -> BrowserTabModel) {
         uiState.update { state ->
@@ -43,8 +47,28 @@ internal class BrowserWebCallbackHandler(
         }
     }
 
+    fun armLoadingWatchdog(tabId: String, timeoutMs: Long = STALLED_LOAD_TIMEOUT_MS) {
+        stalledLoadWatchdogs.remove(tabId)?.cancel()
+        lateinit var job: Job
+        job = scope.launch {
+            delay(timeoutMs)
+            stalledLoadWatchdogs.remove(tabId, job)
+            zeroProgressCountByTab.remove(tabId)
+            updateTab(tabId) { tab ->
+                if (!tab.isLoading) tab else tab.copy(isLoading = false, progress = 100)
+            }
+        }
+        stalledLoadWatchdogs[tabId] = job
+    }
+
+    fun cancelLoadingWatchdog(tabId: String) {
+        stalledLoadWatchdogs.remove(tabId)?.cancel()
+        zeroProgressCountByTab.remove(tabId)
+    }
+
     fun clearTabTracking(tabId: String) {
         lastRecordedHistoryUrlByTab.remove(tabId)
+        cancelLoadingWatchdog(tabId)
     }
 
     fun fallbackToStartPageWhenWebViewCannotGoBack(tabId: String) {
@@ -84,6 +108,7 @@ internal class BrowserWebCallbackHandler(
                 }
             )
         }
+        cancelLoadingWatchdog(tabId)
         onEmitWebCommand(WebCommand.HibernateTab(tabId))
         persistTabById(tabId)
     }
@@ -125,6 +150,8 @@ internal class BrowserWebCallbackHandler(
                 tabs = nextTabs
             )
         }
+        zeroProgressCountByTab[tabId] = 0
+        armLoadingWatchdog(tabId, STALLED_LOAD_TIMEOUT_MS)
     }
 
     override fun onPageFinished(
@@ -162,25 +189,56 @@ internal class BrowserWebCallbackHandler(
             } else state.tabs
             state.copy(omniboxText = nextOmnibox, tabs = nextTabs)
         }
+        cancelLoadingWatchdog(tabId)
         persistTabById(tabId)
         if (isRealWebPage) {
             recordVisitIfNew(tabId, matchedTab.isIncognito, effectiveTitle, effectiveUrl)
         }
     }
 
-    override fun onProgressChanged(tabId: String, progress: Int) =
+    override fun onProgressChanged(tabId: String, progress: Int) {
+        var wasLoading = false
+        var prevProgress = 0
+        var isNowLoading = false
+        var isStart = false
         updateTab(tabId) { tab ->
-            if (UrlUtils.isStartPage(tab.url)) tab
-            else {
+            if (UrlUtils.isStartPage(tab.url)) {
+                isStart = true
+                tab
+            } else {
+                wasLoading = tab.isLoading
+                prevProgress = tab.progress
                 val (nextLoading, nextProgress) = com.example.core.webengine.GeckoSessionRuntimeSupport
                     .resolveNextLoadingState(
                         previousIsLoading = tab.isLoading,
                         previousProgress = tab.progress,
                         incomingProgress = progress
                     )
+                isNowLoading = nextLoading
                 tab.copy(progress = nextProgress, isLoading = nextLoading)
             }
         }
+        if (isStart) return
+        val clamped = progress.coerceIn(0, 100)
+        when {
+            !isNowLoading || clamped >= 100 -> cancelLoadingWatchdog(tabId)
+            clamped > 0 && (!wasLoading || clamped > prevProgress) -> {
+                zeroProgressCountByTab[tabId] = 0
+                armLoadingWatchdog(tabId, STALLED_LOAD_TIMEOUT_MS)
+            }
+            clamped == 0 && wasLoading -> {
+                val zeros = zeroProgressCountByTab.merge(tabId, 1, Int::plus) ?: 1
+                if (zeros >= REPEATED_ZERO_PROGRESS_THRESHOLD) {
+                    armLoadingWatchdog(tabId, REPEATED_ZERO_PROGRESS_TIMEOUT_MS)
+                } else if (!stalledLoadWatchdogs.containsKey(tabId)) {
+                    armLoadingWatchdog(tabId, STALLED_LOAD_TIMEOUT_MS)
+                }
+            }
+            isNowLoading && !stalledLoadWatchdogs.containsKey(tabId) -> {
+                armLoadingWatchdog(tabId, STALLED_LOAD_TIMEOUT_MS)
+            }
+        }
+    }
 
     override fun onTitleReceived(tabId: String, title: String) {
         val existing = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
@@ -236,6 +294,7 @@ internal class BrowserWebCallbackHandler(
     }
 
     override fun onDownloadStartedClearLoading(tabId: String) {
+        cancelLoadingWatchdog(tabId)
         updateTab(tabId) { tab ->
             if (!tab.isLoading) tab else tab.copy(isLoading = false, progress = 100)
         }
@@ -362,5 +421,11 @@ internal class BrowserWebCallbackHandler(
         scope.launch {
             repository.recordHistoryIfAllowed(title, url, isIncognito)
         }
+    }
+
+    companion object {
+        internal const val STALLED_LOAD_TIMEOUT_MS = 10_000L
+        internal const val REPEATED_ZERO_PROGRESS_TIMEOUT_MS = 1_500L
+        internal const val REPEATED_ZERO_PROGRESS_THRESHOLD = 2
     }
 }

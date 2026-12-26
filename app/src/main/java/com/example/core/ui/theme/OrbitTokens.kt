@@ -136,13 +136,13 @@ object OrbitBorders {
 
 object OrbitElevations {
     val None = 0.dp
-    val Subtle = 1.dp
-    val HighlightedCard = 2.dp
-    val FabDefault = 3.dp
-    val TileRaised = 4.dp
-    val FabPressed = 6.dp
-    val Popup = 14.dp
-    val Dialog = 18.dp
+    val Subtle = 0.5.dp
+    val HighlightedCard = 0.dp
+    val FabDefault = 1.dp
+    val TileRaised = 1.dp
+    val FabPressed = 2.dp
+    val Popup = 2.dp
+    val Dialog = 4.dp
 }
 
 object OrbitAlphas {
