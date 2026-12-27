@@ -22,6 +22,8 @@
     <string name="action_cancel">বাতিল</string>
     <string name="action_save">সংরক্ষণ</string>
     <string name="action_rename">নাম পরিবর্তন</string>
+    <string name="action_ok">ঠিক আছে</string>
+    <string name="action_more_info">আরও তথ্য</string>
 
     <!-- Start Page -->
     <string name="start_greeting">ঝামেলাহীনভাবে ব্রাউজ করুন</string>
@@ -497,6 +499,33 @@
     <string name="mini_browser_private_mode">প্রাইভেট মিনি</string>
     <string name="mini_browser_open_current">বর্তমান পেজ লোড করুন</string>
     <string name="mini_browser_speed_dial">দ্রুত চালু</string>
+    <string name="mini_browser_pin">প্যানেল পিন করুন</string>
+    <string name="mini_browser_unpin">প্যানেল আনপিন করুন</string>
+    <string name="mini_browser_home">দ্রুত চালু হোম</string>
+    <string name="mini_browser_paste_go">পেস্ট ও যান</string>
+    <string name="mini_browser_copy_link">লিঙ্ক কপি করুন</string>
+    <string name="mini_browser_link_copied">মিনি লিঙ্ক কপি হয়েছে</string>
+    <string name="mini_browser_share">পেজ শেয়ার করুন</string>
+    <string name="mini_browser_find_in_page">পেজে খুঁজুন</string>
+    <string name="mini_browser_find_placeholder">মিনি পেজে খুঁজুন…</string>
+    <string name="mini_browser_desktop_site">ডেস্কটপ সাইট</string>
+    <string name="mini_browser_save_bookmark">পেজ বুকমার্ক করুন</string>
+    <string name="mini_browser_remove_bookmark">বুকমার্ক সরান</string>
+    <string name="mini_browser_more_actions">আরও মিনি অপশন</string>
+    <string name="mini_browser_new_mini_tab">নতুন মিনি ট্যাব</string>
+    <string name="mini_browser_close_mini_tab">মিনি ট্যাব বন্ধ করুন</string>
+    <string name="mini_browser_tab_default">নতুন ট্যাব</string>
+    <string name="mini_browser_tab_limit">হালকা সীমা পূর্ণ হয়েছে (%1$d মিনি ট্যাব)</string>
+    <string name="mini_browser_tabs_label">মিনি</string>
+    <string name="mini_browser_main_tabs_label">মূল</string>
+    <string name="mini_browser_current_main_label">চলমান মূল ট্যাব</string>
+    <string name="mini_browser_height_compact">স্প্লিট</string>
+    <string name="mini_browser_height_tall">বড়</string>
+    <string name="mini_browser_height_full">পূর্ণ</string>
+    <string name="mini_browser_badge_pinned">পিন করা</string>
+    <string name="mini_browser_badge_private">প্রাইভেট</string>
+    <string name="mini_browser_badge_desktop">ডেস্কটপ</string>
+    <string name="mini_browser_resume_chip_desc">মিনিমাইজ করা মিনি ব্রাউজার চালু করুন</string>
     <string name="more_menu_mini_browser">মিনি ব্রাউজার খুলুন</string>
     <string name="more_menu_resume_mini">মিনি চালু: %1$s</string>
     <string name="ctx_open_mini_browser">মিনি শিটে খুলুন</string>
