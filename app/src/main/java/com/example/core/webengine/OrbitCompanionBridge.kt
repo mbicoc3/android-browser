@@ -34,10 +34,13 @@ object OrbitCompanionBridge {
     private var latestShieldConfig: CompanionShieldConfig = CompanionShieldConfig()
 
     @Volatile
+    private var cachedShieldConfigJson: JSONObject? = null
+
+    @Volatile
     private var isInstalling: Boolean = false
 
     private val extensionListeners = mutableListOf<(WebExtension) -> Unit>()
-    private val trackerBlockedListeners = CopyOnWriteArrayList<(pageUrl: String) -> Unit>()
+    private val trackerBlockedListeners = CopyOnWriteArrayList<(pageUrl: String, count: Int) -> Unit>()
     private val pendingSiteDataCallbacks = ConcurrentHashMap<String, (String?) -> Unit>()
     private val lock = Any()
 
@@ -136,16 +139,28 @@ object OrbitCompanionBridge {
         snapshot
     }
 
-    fun addTrackerBlockedListener(listener: (pageUrl: String) -> Unit): () -> Unit {
+    fun addTrackerBlockedListener(listener: (pageUrl: String) -> Unit): () -> Unit =
+        addTrackerBlockedBatchListener { pageUrl, count ->
+            repeat(count) { listener(pageUrl) }
+        }
+
+    fun addTrackerBlockedBatchListener(listener: (pageUrl: String, count: Int) -> Unit): () -> Unit {
         trackerBlockedListeners.add(listener)
         return { trackerBlockedListeners.remove(listener) }
     }
 
     fun updateShieldConfig(config: CompanionShieldConfig) {
+        val encoded = encodeShieldConfig(config)
         latestShieldConfig = config
+        cachedShieldConfigJson = encoded
         val port = backgroundPort ?: return
-        runCatching { port.postMessage(encodeShieldConfig(config)) }
+        runCatching { port.postMessage(encoded) }
     }
+
+    private fun getOrEncodeLatestShieldConfig(): JSONObject =
+        cachedShieldConfigJson ?: encodeShieldConfig(latestShieldConfig).also {
+            cachedShieldConfigJson = it
+        }
 
     fun registerSiteDataCallback(onResult: (String?) -> Unit): String {
         val requestId = UUID.randomUUID().toString()
@@ -172,12 +187,13 @@ object OrbitCompanionBridge {
                                 val json = message as? JSONObject ?: return
                                 when (json.optString("type")) {
                                     "background_ready" -> {
-                                        runCatching { p.postMessage(encodeShieldConfig(latestShieldConfig)) }
+                                        runCatching { p.postMessage(getOrEncodeLatestShieldConfig()) }
                                     }
                                     "tracker_blocked" -> {
                                         val pageUrl = json.optString("documentUrl")
                                             .ifBlank { json.optString("url") }
-                                        trackerBlockedListeners.forEach { it(pageUrl) }
+                                        val count = json.optInt("count", 1).coerceAtLeast(1)
+                                        trackerBlockedListeners.forEach { it(pageUrl, count) }
                                     }
                                 }
                             }
@@ -189,7 +205,7 @@ object OrbitCompanionBridge {
                             }
                         }
                     )
-                    runCatching { port.postMessage(encodeShieldConfig(latestShieldConfig)) }
+                    runCatching { port.postMessage(getOrEncodeLatestShieldConfig()) }
                 }
             },
             NATIVE_APP_NAME

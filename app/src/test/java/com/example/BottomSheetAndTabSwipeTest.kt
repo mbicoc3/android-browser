@@ -1,5 +1,6 @@
 package com.example
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -243,6 +244,13 @@ class BottomSheetAndTabSwipeTest {
         composeRule.onNodeWithTag("menu_quick_mini_browser_button").assertIsDisplayed()
         composeRule.onNodeWithTag("menu_toggle_track_ad_blocker").assertIsDisplayed().performClick()
         assertTrue(toggledShield)
+
+        composeRule.onAllNodes(
+            androidx.compose.ui.test.hasText("v${BuildConfig.VERSION_NAME}")
+        ).assertCountEquals(0)
+        composeRule.onAllNodes(
+            androidx.compose.ui.test.hasText("14 blocked")
+        ).assertCountEquals(0)
 
         composeRule.onNodeWithTag("tools_sheet_unified_grid").assertIsDisplayed()
         composeRule.onNodeWithTag("tools_sheet_slider_pager").assertIsDisplayed()

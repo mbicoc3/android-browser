@@ -164,7 +164,7 @@ fun ExtensionsScreenContent(
             Column(modifier = Modifier.fillMaxWidth()) {
                 OrbitTopBar(
                     title = stringResource(R.string.extensions_title),
-                    subtitle = stringResource(R.string.extensions_subtitle),
+                    subtitle = null,
                     onBackClick = onBack,
                     actions = {
                         IconButton(
@@ -254,7 +254,7 @@ fun ExtensionsScreenContent(
                         item(key = "empty_state") {
                             OrbitEmptyState(
                                 title = stringResource(R.string.extensions_empty_title),
-                                subtitle = stringResource(R.string.extensions_empty_subtitle),
+                                subtitle = null,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = OrbitSpacing.sm)

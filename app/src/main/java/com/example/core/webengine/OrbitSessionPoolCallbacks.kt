@@ -72,7 +72,7 @@ internal object OrbitSessionPoolCallbacks {
         callbacks: EngineSessionCallbacks,
         previewStore: TabPreviewStore,
         cancelPendingCapture: (tabId: String) -> Unit,
-        scheduleVisualPreviewCapture: (tabId: String, delayMs: Long, force: Boolean, expectedUrl: String?) -> Unit
+        scheduleVisualPreviewCapture: (tabId: String, delayMs: Long, force: Boolean, minIntervalMs: Long, expectedUrl: String?) -> Unit
     ): EngineSessionCallbacks = object : EngineSessionCallbacks {
         override fun onPageStarted(tabId: String, url: String) {
             cancelPendingCapture(tabId)
@@ -88,7 +88,7 @@ internal object OrbitSessionPoolCallbacks {
             canGoForward: Boolean
         ) {
             callbacks.onPageFinished(tabId, url, title, canGoBack, canGoForward)
-            scheduleVisualPreviewCapture(tabId, 150L, true, url)
+            scheduleVisualPreviewCapture(tabId, 800L, false, 2_500L, url)
         }
 
         override fun onProgressChanged(tabId: String, progress: Int) =
@@ -99,6 +99,9 @@ internal object OrbitSessionPoolCallbacks {
 
         override fun onTrackerBlocked(tabId: String) =
             callbacks.onTrackerBlocked(tabId)
+
+        override fun onTrackerBlockedBatch(tabId: String, count: Int) =
+            callbacks.onTrackerBlockedBatch(tabId, count)
 
         override fun onDirectImageDetected(tabId: String, imageInfo: DirectImageInfo?) =
             callbacks.onDirectImageDetected(tabId, imageInfo)
@@ -135,11 +138,11 @@ internal object OrbitSessionPoolCallbacks {
             cancelPendingCapture(tabId)
             previewStore.invalidateIfUrlChanged(tabId, url)
             callbacks.onUrlHistoryUpdated(tabId, url, canGoBack, canGoForward, isReload, pageTitle)
-            scheduleVisualPreviewCapture(tabId, 380L, true, url)
+            scheduleVisualPreviewCapture(tabId, 1_200L, false, 4_000L, url)
         }
 
         override fun onVisualStateReady(tabId: String, url: String?) {
-            scheduleVisualPreviewCapture(tabId, 100L, true, url)
+            scheduleVisualPreviewCapture(tabId, 900L, false, 3_000L, url)
         }
 
         override fun onMainFrameNetworkError(

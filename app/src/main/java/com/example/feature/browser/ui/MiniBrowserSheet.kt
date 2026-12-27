@@ -1,50 +1,64 @@
 package com.example.feature.browser.ui
 
-import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
-import android.view.MotionEvent
-import android.view.ViewGroup
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import com.example.core.ui.theme.OrbitMotion
-import com.example.core.ui.theme.OrbitShapeTokens
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import com.example.R
+import com.example.core.common.OrbitClipboardHelper
+import com.example.core.common.SearchEngine
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
 import com.example.core.ui.components.OrbitModalBottomSheet
+import com.example.core.ui.components.rememberOrbitSurfacePalette
+import com.example.core.ui.theme.OrbitBorders
+import com.example.core.ui.theme.OrbitElevations
 import com.example.core.ui.theme.OrbitIncognitoPurple
+import com.example.core.ui.theme.OrbitShapeTokens
+import com.example.core.ui.theme.OrbitSizes
 import com.example.core.webengine.BlockDecision
 import com.example.core.webengine.ContentBlockerEngine
 import com.example.core.webengine.EngineChromeUiHandlers
@@ -53,40 +67,15 @@ import com.example.core.webengine.GeckoWebEngineSession
 import com.example.core.webengine.OrbitGeckoView
 import com.example.core.webengine.OrbitSessionPool
 import com.example.core.webengine.WebResourceCategory
-import org.mozilla.geckoview.GeckoSession
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.MINI_BROWSER_SESSION_ID
+import com.example.feature.browser.model.MiniBrowserHeightMode
 import com.example.feature.browser.model.MiniBrowserUiState
-import com.example.feature.browser.model.MiniWebCommand
 import com.example.feature.browser.model.SpeedDialShortcut
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.browser.viewmodel.BrowserViewModel
+import org.mozilla.geckoview.GeckoSession
 
-@Composable
-internal fun BrowserMiniCommandsEffect(
-    viewModel: BrowserViewModel,
-    sessionPool: OrbitSessionPool
-) {
-    LaunchedEffect(viewModel, sessionPool) {
-        viewModel.miniCommands.collect { cmd ->
-            when (cmd) {
-                is MiniWebCommand.LoadUrl -> {
-                    sessionPool.getMiniSessionIfPresent()?.let { session ->
-                        viewModel.clearMiniPendingLoad(cmd.url)
-                        session.loadUrl(cmd.url)
-                    }
-                }
-                MiniWebCommand.Reload -> sessionPool.getMiniSessionIfPresent()?.reload()
-                MiniWebCommand.StopLoading -> sessionPool.getMiniSessionIfPresent()?.stopLoading()
-                MiniWebCommand.GoBack -> sessionPool.getMiniSessionIfPresent()?.goBack()
-                MiniWebCommand.GoForward -> sessionPool.getMiniSessionIfPresent()?.goForward()
-                MiniWebCommand.Destroy -> sessionPool.destroyMiniSession()
-            }
-        }
-    }
-}
-
-@SuppressLint("ClickableViewAccessibility")
 @Composable
 internal fun MiniBrowserSheet(
     context: Context,
@@ -100,7 +89,9 @@ internal fun MiniBrowserSheet(
     onContextMenuRequested: (WebContextMenuTarget) -> Unit,
     onDownloadRequestDetailed: (EngineDownloadRequest) -> Unit,
     onInstallExtensionFromUrl: (String) -> Unit,
-    onGeckoViewChanged: (OrbitGeckoView?) -> Unit = {}
+    onGeckoViewChanged: (OrbitGeckoView?) -> Unit = {},
+    renderAsPinnedDock: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val surfaceColorArgb = MaterialTheme.colorScheme.surface.toArgb()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -115,15 +106,11 @@ internal fun MiniBrowserSheet(
         }
     }
     val postCloseActivePopup: () -> Unit = remember(mainHandler, closeActivePopup) {
-        {
-            mainHandler.post { closeActivePopup() }
-        }
+        { mainHandler.post { closeActivePopup() } }
     }
     val webChromeState = rememberBrowserWebChromeState(
         activeTabId = MINI_BROWSER_SESSION_ID,
-        onOpenPopupUrl = { popupUrl ->
-            viewModel.loadUrlInMiniBrowser(popupUrl)
-        },
+        onOpenPopupUrl = { popupUrl -> viewModel.loadUrlInMiniBrowser(popupUrl) },
         onOpenPopupSession = { popupUri ->
             activePopupWrapper?.destroySession()
             val opener = sessionPool.getMiniSessionIfPresent() as? GeckoWebEngineSession
@@ -180,12 +167,21 @@ internal fun MiniBrowserSheet(
     val stableContextMenu = remember { { target: WebContextMenuTarget -> latestContextMenu.value(target) } }
     val stableDownloadDetailed = remember { { req: EngineDownloadRequest -> latestDownloadDetailed.value(req) } }
 
-    DisposableEffect(miniState.isSheetVisible) {
+    DisposableEffect(miniState.isSheetVisible, renderAsPinnedDock) {
         onDispose {
             activePopupWrapper?.destroySession()
             activePopupWrapper = null
             sessionPool.getMiniSessionIfPresent()?.pauseSession()
         }
+    }
+
+    val clipboardManager = LocalClipboardManager.current
+    val clipboardPreview = remember(miniState.isSheetVisible, miniState.hasActiveSession, miniState.activeMiniTabId) {
+        if (OrbitClipboardHelper.hasClipboardText(context, clipboardManager)) {
+            OrbitClipboardHelper.readClipboardText(context, clipboardManager)
+                ?.trim()
+                ?.takeIf { it.isNotBlank() && it != miniState.url }
+        } else null
     }
 
     MiniBrowserSheetContent(
@@ -195,10 +191,43 @@ internal fun MiniBrowserSheet(
         speedDialItems = speedDialItems,
         searchEngine = preferences.searchEngine,
         hasActivePopup = activePopupWrapper != null,
+        clipboardPreview = clipboardPreview,
+        renderAsPinnedDock = renderAsPinnedDock,
+        modifier = modifier,
+        onPasteAndGo = viewModel::submitMiniBrowserOmnibox,
         onSubmitOmnibox = viewModel::submitMiniBrowserOmnibox,
         onReloadOrStop = viewModel::reloadOrStopMiniBrowser,
+        onTogglePin = viewModel::toggleMiniBrowserPinned,
         onToggleHeight = viewModel::toggleMiniBrowserHeight,
+        onSelectHeightMode = viewModel::setMiniBrowserHeightMode,
         onToggleIncognito = viewModel::setMiniBrowserIncognito,
+        onToggleDesktopMode = viewModel::toggleMiniBrowserDesktopMode,
+        onToggleFind = viewModel::toggleMiniBrowserFind,
+        onFindQueryChange = viewModel::updateMiniBrowserFindQuery,
+        onFindNext = viewModel::findNextMiniMatch,
+        onToggleBookmark = viewModel::toggleMiniBrowserBookmark,
+        onCopyLink = {
+            if (miniState.url.isNotBlank()) {
+                copyTextToClipboard(context, "Mini URL", miniState.url)
+                Toast.makeText(context, context.getString(R.string.mini_browser_link_copied), Toast.LENGTH_SHORT).show()
+            }
+        },
+        onSharePage = {
+            if (miniState.url.isNotBlank()) {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, miniState.title)
+                    putExtra(Intent.EXTRA_TEXT, miniState.url)
+                }
+                runCatching {
+                    context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.mini_browser_share)))
+                }
+            }
+        },
+        onGoHome = viewModel::resetMiniBrowserToStart,
+        onSelectMiniTab = viewModel::selectMiniTab,
+        onNewMiniTab = { viewModel.openNewMiniTab() },
+        onCloseMiniTab = viewModel::closeMiniTab,
         onSelectMainTab = viewModel::selectTab,
         onNewMainTab = { viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL) },
         onLoadTabInMini = viewModel::loadTabIntoMiniBrowser,
@@ -222,94 +251,18 @@ internal fun MiniBrowserSheet(
             viewModel.closeMiniBrowser()
         }
     ) {
-        AndroidView(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("mini_browser_geckoview"),
-            factory = { ctx ->
-                OrbitGeckoView(ctx).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    coverUntilFirstPaint(surfaceColorArgb)
-                    suppressConsumedTopBottomInsets = true
-                    suppressConsumedImeInset = true
-                    setOnTouchListener { view, event ->
-                        when (event.actionMasked) {
-                            MotionEvent.ACTION_DOWN,
-                            MotionEvent.ACTION_MOVE -> {
-                                view.parent?.requestDisallowInterceptTouchEvent(true)
-                            }
-                        }
-                        false
-                    }
-                    onGeckoViewChanged(this)
-                }
-            },
-            update = { geckoView ->
-                onGeckoViewChanged(geckoView)
-                val session = sessionPool.getOrCreateMiniSession(
-                    context = context,
-                    isIncognito = miniState.isIncognito,
-                    preferences = preferences,
-                    callbacks = viewModel.miniSessionCallbacks,
-                    onContextMenuRequested = stableContextMenu,
-                    chromeUiHandlers = webChromeState.handlers,
-                    onDownloadRequestDetailed = stableDownloadDetailed
-                )
-                session.resumeSession()
-                val pendingUrl = viewModel.consumeMiniPendingLoad()
-                val effectiveAutofillUrl = pendingUrl?.takeIf { !UrlUtils.isStartPage(it) }
-                    ?: session.currentUrl?.takeIf { !UrlUtils.isStartPage(it) }
-                    ?: miniState.url
-                geckoView.syncAutofillPolicy(
-                    enabled = preferences.systemAutofillEnabled,
-                    isIncognito = miniState.isIncognito,
-                    allowInPrivate = preferences.systemAutofillInPrivateTabs,
-                    url = effectiveAutofillUrl
-                )
-                geckoView.onSystemAutofillApplied = {
-                    sessionPool.markExternalSystemAutofillApplied(MINI_BROWSER_SESSION_ID)
-                }
-
-                val miniWrapper = session as? GeckoWebEngineSession
-                val displayWrapper = activePopupWrapper ?: miniWrapper
-                if (activePopupWrapper != null) {
-                    miniWrapper?.keepAliveWithoutFocus()
-                    activePopupWrapper?.resumeSession()
-                }
-                if (displayWrapper != null && !displayWrapper.isClosedOrDestroyed) {
-                    displayWrapper.syncExternalOpenStateIfNeeded()
-                    if (geckoView.session !== displayWrapper.geckoSession) {
-                        if (geckoView.session != null) {
-                            runCatching { geckoView.releaseSession() }
-                        }
-                        geckoView.setSession(displayWrapper.geckoSession)
-                    }
-                    displayWrapper.attachGeckoView(geckoView)
-                }
-
-                if (activePopupWrapper == null) {
-                    if (pendingUrl != null && !UrlUtils.isStartPage(pendingUrl)) {
-                        session.loadUrl(pendingUrl)
-                    } else if (session.currentUrl.isNullOrBlank() &&
-                        miniState.hasActiveSession &&
-                        !UrlUtils.isStartPage(miniState.url) &&
-                        session.lastDispatchedUrl != miniState.url
-                    ) {
-                        session.loadUrl(miniState.url)
-                    }
-                }
-            },
-            onRelease = { geckoView ->
-                onGeckoViewChanged(null)
-                geckoView.onSystemAutofillApplied = null
-                activePopupWrapper?.detachGeckoView(geckoView)
-                (sessionPool.getMiniSessionIfPresent() as? GeckoWebEngineSession)?.detachGeckoView(geckoView)
-                runCatching { geckoView.releaseSession() }
-                sessionPool.getMiniSessionIfPresent()?.pauseSession()
-            }
+        MiniBrowserGeckoViewport(
+            context = context,
+            miniState = miniState,
+            preferences = preferences,
+            viewModel = viewModel,
+            sessionPool = sessionPool,
+            surfaceColorArgb = surfaceColorArgb,
+            activePopupWrapper = activePopupWrapper,
+            chromeHandlers = webChromeState.handlers,
+            onContextMenuRequested = stableContextMenu,
+            onDownloadRequestDetailed = stableDownloadDetailed,
+            onGeckoViewChanged = onGeckoViewChanged
         )
     }
 
@@ -317,12 +270,10 @@ internal fun MiniBrowserSheet(
         request = webChromeState.activeJsDialog,
         onDismissed = webChromeState.dismissJsDialog
     )
-
     BrowserWebPromptHost(
         request = webChromeState.activeWebPrompt,
         onDismissed = webChromeState.dismissWebPrompt
     )
-
     BrowserSitePermissionHost(
         siteRequest = webChromeState.activeSitePermissionPrompt,
         androidRequest = webChromeState.activeAndroidPermissionPrompt,
@@ -338,12 +289,30 @@ internal fun MiniBrowserSheetContent(
     tabs: List<BrowserTabModel>,
     activeTabId: String,
     speedDialItems: List<SpeedDialShortcut>,
-    searchEngine: com.example.core.common.SearchEngine = com.example.core.common.SearchEngine.DUCKDUCKGO,
+    searchEngine: SearchEngine = SearchEngine.DUCKDUCKGO,
     hasActivePopup: Boolean = false,
+    clipboardPreview: String? = null,
+    renderAsPinnedDock: Boolean = false,
+    showMainTabsInitially: Boolean = false,
+    modifier: Modifier = Modifier,
+    onPasteAndGo: (String) -> Unit = {},
     onSubmitOmnibox: (String) -> Unit,
     onReloadOrStop: () -> Unit,
+    onTogglePin: () -> Unit = {},
     onToggleHeight: () -> Unit,
+    onSelectHeightMode: (MiniBrowserHeightMode) -> Unit = {},
     onToggleIncognito: (Boolean) -> Unit,
+    onToggleDesktopMode: () -> Unit = {},
+    onToggleFind: (Boolean) -> Unit = {},
+    onFindQueryChange: (String) -> Unit = {},
+    onFindNext: (Boolean) -> Unit = {},
+    onToggleBookmark: () -> Unit = {},
+    onCopyLink: () -> Unit = {},
+    onSharePage: () -> Unit = {},
+    onGoHome: () -> Unit = {},
+    onSelectMiniTab: (String) -> Unit = {},
+    onNewMiniTab: () -> Unit = {},
+    onCloseMiniTab: (String) -> Unit = {},
     onSelectMainTab: (String) -> Unit,
     onNewMainTab: () -> Unit,
     onLoadTabInMini: (String) -> Unit,
@@ -367,53 +336,69 @@ internal fun MiniBrowserSheetContent(
     val activeMainTab = remember(tabs, activeTabId) { tabs.firstOrNull { it.id == activeTabId } }
     val activeMainHasWeb = activeMainTab != null && !UrlUtils.isStartPage(activeMainTab.url)
     val omniboxFocusRequester = remember { FocusRequester() }
+    val palette = rememberOrbitSurfacePalette()
 
-    BackHandler(onBack = {
-        if (shouldMiniBackNavigateOrClosePopup(hasActivePopup, hasWebPage, miniState.canGoBack)) {
-            onBack()
-        } else {
-            onMinimize()
+    BackHandler(
+        enabled = !renderAsPinnedDock || miniState.findVisible || shouldMiniBackNavigateOrClosePopup(hasActivePopup, hasWebPage, miniState.canGoBack),
+        onBack = {
+            when {
+                miniState.findVisible -> onToggleFind(false)
+                shouldMiniBackNavigateOrClosePopup(hasActivePopup, hasWebPage, miniState.canGoBack) -> onBack()
+                !renderAsPinnedDock -> onMinimize()
+            }
         }
-    })
+    )
 
-    OrbitModalBottomSheet(
-        onDismissRequest = onMinimize,
-        scrollable = false,
-        horizontalPadding = 12.dp,
-        bottomPadding = 8.dp,
-        verticalSpacing = 6.dp,
-        modifier = Modifier.testTag("mini_browser_sheet")
-    ) {
+    val innerBody: @Composable ColumnScope.() -> Unit = {
         Box(modifier = Modifier.size(0.dp).focusable())
         MiniBrowserTopBar(
             miniState = miniState,
             searchEngine = searchEngine,
             omniboxFocusRequester = omniboxFocusRequester,
+            clipboardPreview = clipboardPreview,
+            onPasteAndGo = onPasteAndGo,
             onSubmitOmnibox = onSubmitOmnibox,
             onReloadOrStop = onReloadOrStop,
-            onToggleHeight = onToggleHeight,
+            onTogglePin = onTogglePin,
+            onNewMiniTab = onNewMiniTab,
+            onSelectHeightMode = onSelectHeightMode,
+            onToggleIncognito = onToggleIncognito,
+            onToggleDesktopMode = onToggleDesktopMode,
+            onOpenFind = { onToggleFind(true) },
+            onToggleBookmark = onToggleBookmark,
+            onCopyLink = onCopyLink,
+            onSharePage = onSharePage,
+            onPromoteToTab = onPromoteToTab,
+            onGoHome = onGoHome,
             onClose = onClose
         )
 
-        if (miniState.isLoading) {
-            LinearProgressIndicator(
-                progress = { (miniState.progress / 100f).coerceIn(0.08f, 1f) },
-                color = if (miniState.isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .testTag("mini_browser_progress")
+        AnimatedVisibility(visible = hasWebPage && miniState.findVisible) {
+            MiniBrowserFindBar(
+                query = miniState.findQuery,
+                matchIndex = miniState.findMatchIndex,
+                totalMatches = miniState.findTotalMatches,
+                onQueryChange = onFindQueryChange,
+                onPrevious = { onFindNext(false) },
+                onNext = { onFindNext(true) },
+                onClose = { onToggleFind(false) }
             )
         }
 
         MiniRunningTabsStrip(
+            miniTabs = miniState.miniTabs,
+            activeMiniTabId = miniState.activeMiniTabId,
             tabs = tabs,
             activeTabId = activeTabId,
             miniUrl = miniState.url,
+            onSelectMiniTab = onSelectMiniTab,
+            onNewMiniTab = onNewMiniTab,
+            onCloseMiniTab = onCloseMiniTab,
             onSelectMainTab = onSelectMainTab,
             onNewMainTab = onNewMainTab,
             onLoadTabInMini = onLoadTabInMini,
-            onPullActiveTabToMini = onPullActiveTabToMini
+            onPullActiveTabToMini = onPullActiveTabToMini,
+            showMainTabsInitially = showMainTabsInitially
         )
 
         BoxWithConstraints(
@@ -422,25 +407,32 @@ internal fun MiniBrowserSheetContent(
                 .windowInsetsPadding(WindowInsets.imeAnimationTarget)
         ) {
             val targetViewportHeight = if (constraints.hasBoundedHeight && maxHeight.value.isFinite()) {
-                val fraction = if (miniState.isExpandedHeight) 0.72f else 0.44f
-                (maxHeight * fraction).coerceIn(240.dp, 620.dp)
+                val maxCap = (maxHeight - 56.dp).coerceAtLeast(220.dp)
+                (maxHeight * miniState.heightMode.viewportFraction).coerceIn(220.dp, maxCap)
             } else {
-                if (miniState.isExpandedHeight) 520.dp else 330.dp
+                when (miniState.heightMode) {
+                    MiniBrowserHeightMode.COMPACT -> if (renderAsPinnedDock) 280.dp else 340.dp
+                    MiniBrowserHeightMode.TALL -> if (renderAsPinnedDock) 420.dp else 500.dp
+                    MiniBrowserHeightMode.FULL -> if (renderAsPinnedDock) 560.dp else 620.dp
+                }
             }
             val animatedHeight by animateDpAsState(
                 targetValue = targetViewportHeight,
-                animationSpec = tween(durationMillis = OrbitMotion.StandardMs),
+                animationSpec = spring(
+                    dampingRatio = 0.85f,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
                 label = "mini_browser_height"
             )
 
-            Column(
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (hasWebPage) {
+                    HorizontalDivider(thickness = OrbitBorders.Hairline, color = palette.hairline)
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(animatedHeight)
-                        .clip(OrbitShapeTokens.Control)
                 ) {
                     if (hasWebPage) {
                         viewport()
@@ -450,7 +442,10 @@ internal fun MiniBrowserSheetContent(
                             tabs = tabs,
                             activeTabId = activeTabId,
                             speedDialItems = speedDialItems,
+                            clipboardPreview = clipboardPreview,
+                            onPasteAndGo = onPasteAndGo,
                             onToggleIncognito = onToggleIncognito,
+                            onToggleDesktopMode = onToggleDesktopMode,
                             onPullActiveTab = onPullActiveTabToMini,
                             onLoadUrl = onLoadUrlInMini,
                             onFocusSearch = { omniboxFocusRequester.requestFocus() }
@@ -459,17 +454,69 @@ internal fun MiniBrowserSheetContent(
                 }
 
                 MiniBrowserBottomDock(
+                    heightMode = miniState.heightMode,
                     canGoBack = hasWebPage,
                     canGoForward = hasWebPage && miniState.canGoForward,
+                    canHome = hasWebPage,
                     canSwap = hasWebPage || activeMainHasWeb,
                     canPromote = hasWebPage,
                     onBack = onBack,
                     onForward = onForward,
+                    onHome = onGoHome,
+                    onToggleHeight = onToggleHeight,
                     onSwap = onSwapWithMain,
                     onPromoteToTab = onPromoteToTab,
                     onMinimize = onMinimize
                 )
             }
+        }
+    }
+
+    if (renderAsPinnedDock) {
+        val accent = if (miniState.isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.primary
+        Surface(
+            shape = OrbitShapeTokens.SheetTop,
+            color = palette.canvas,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(OrbitBorders.Hairline, accent.copy(alpha = 0.32f)),
+            tonalElevation = OrbitElevations.None,
+            shadowElevation = OrbitElevations.Popup,
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("mini_browser_pinned_dock")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, bottom = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = OrbitSizes.DragHandleWidth, height = OrbitSizes.DragHandleHeight)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.5f))
+                    )
+                }
+                innerBody()
+            }
+        }
+    } else {
+        OrbitModalBottomSheet(
+            onDismissRequest = onMinimize,
+            scrollable = false,
+            horizontalPadding = 0.dp,
+            bottomPadding = 0.dp,
+            verticalSpacing = 6.dp,
+            modifier = modifier.testTag("mini_browser_sheet")
+        ) {
+            innerBody()
         }
     }
 }

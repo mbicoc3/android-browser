@@ -125,6 +125,8 @@ fun OrbitSettingNavRow(
     subtitle: String? = null,
     trailingText: String? = null,
     accentColor: Color = OrbitTheme.colors.primary,
+    infoText: String? = null,
+    infoTestTag: String? = null,
     testTag: String? = null
 ) {
     Row(
@@ -160,6 +162,13 @@ fun OrbitSettingNavRow(
                 )
             }
         }
+        if (!infoText.isNullOrBlank()) {
+            OrbitInfoIconButton(
+                title = title,
+                infoText = infoText,
+                testTag = infoTestTag
+            )
+        }
         if (!trailingText.isNullOrBlank()) {
             Spacer(modifier = Modifier.width(OrbitSpacing.xs))
             Text(
@@ -189,7 +198,9 @@ fun OrbitGroupedSwitchRow(
     modifier: Modifier = Modifier,
     subtitle: String = "",
     enabled: Boolean = true,
-    activeTint: Color = OrbitTheme.colors.primary
+    activeTint: Color = OrbitTheme.colors.primary,
+    infoText: String? = null,
+    infoTestTag: String? = null
 ) {
     Row(
         modifier = modifier
@@ -225,7 +236,15 @@ fun OrbitGroupedSwitchRow(
                 }
             }
         }
-        Spacer(modifier = Modifier.width(OrbitSpacing.sm))
+        if (!infoText.isNullOrBlank()) {
+            OrbitInfoIconButton(
+                title = title,
+                infoText = infoText,
+                testTag = infoTestTag
+            )
+        } else {
+            Spacer(modifier = Modifier.width(OrbitSpacing.sm))
+        }
         OrbitSwitch(
             checked = checked,
             enabled = enabled,

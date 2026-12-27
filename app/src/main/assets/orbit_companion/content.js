@@ -71,9 +71,17 @@
     return false;
   }
 
+  let lastCompatSig = "";
+  let lastCompatOverflowCheckedHost = "";
+
   function applyMobileCompatGuards() {
     if (!sessionConfig.keepMobileSitesInBrowser) return;
-    applyStyleTag("__orbit_mobile_compat_css", sessionConfig.mobileCompatCss);
+    const compatCss = sessionConfig.mobileCompatCss || "";
+    const sig = "1|" + compatCss;
+    if (sig !== lastCompatSig) {
+      lastCompatSig = sig;
+      applyStyleTag("__orbit_mobile_compat_css", compatCss);
+    }
     if (!window.__orbitMobileCompatInstalled) {
       window.__orbitMobileCompatInstalled = true;
       const blocked = /^(intent|market|twitter|x|reddit|instagram|fb|fbapi|threads|quora|pinterest|tiktok|musically|snssdk\d*|medium):/i;
@@ -93,15 +101,18 @@
     }
     try {
       const host = window.location ? window.location.hostname : "";
+      if (!isAppNagHost(host) || host === lastCompatOverflowCheckedHost) return;
+      lastCompatOverflowCheckedHost = host;
       const path = (window.location ? window.location.pathname : "").toLowerCase();
       const isAuthOrConsentPath = /\/(dialog|oauth|login|signin|signup|consent|checkpoint|two_step_verification|privacy\/consent|cookie)/.test(path);
+      if (isAuthOrConsentPath) return;
       let hasModal = !!document.querySelector('dialog[open],[role="dialog"],[aria-modal="true"],[data-radix-portal],[data-headlessui-portal]');
       if (!hasModal) {
         try {
           hasModal = !!document.querySelector('[popover]:popover-open');
         } catch (_p) {}
       }
-      if (isAppNagHost(host) && !isAuthOrConsentPath && !hasModal) {
+      if (!hasModal) {
         if (document.documentElement && getComputedStyle(document.documentElement).overflow === "hidden") {
           document.documentElement.style.setProperty("overflow", "auto", "important");
         }
@@ -117,6 +128,11 @@
   let lastSubSig = "";
   let lastSubAt = 0;
   let lastTyped = null;
+  let hasSeenPasswordInput = false;
+  let pendingUserValue = "";
+  let pendingUserTimer = null;
+  let lastReportedDirectImage = false;
+  let mediaInspectScheduled = false;
 
   function storageKeyForOrigin() {
     return "__orbit_pending_user_" + (window.location ? window.location.origin : "");
@@ -265,12 +281,39 @@
     emitSubmit(window.location.href, classifyForm(root), userVal, chosenPass);
   }
 
+  function flushPendingUser() {
+    if (pendingUserTimer !== null) {
+      clearTimeout(pendingUserTimer);
+      pendingUserTimer = null;
+    }
+    const u = pendingUserValue;
+    if (!u || sessionConfig.isIncognito) return;
+    try {
+      sessionStorage.setItem(storageKeyForOrigin(), u);
+    } catch (_e) {}
+    postToNative({ type: "pwd_user", pageUrl: window.location.href, username: u });
+  }
+
+  function schedulePendingUser(u) {
+    pendingUserValue = u;
+    if (pendingUserTimer !== null) clearTimeout(pendingUserTimer);
+    pendingUserTimer = setTimeout(flushPendingUser, 350);
+  }
+
   function reportFocus(target) {
+    if (!target || target.tagName !== "INPUT") return;
+    if ((target.type || "").toLowerCase() === "password") {
+      hasSeenPasswordInput = true;
+    }
     if (!isLoginLikeInput(target)) return;
     window.__orbitLastFocusedInput = target;
     if (Date.now() < (window.__orbitAutofillSuppressUntil || 0)) return;
     const scope = resolveScope(target);
-    const hasPass = scope.querySelector('input[type="password"]') !== null || document.querySelector('input[type="password"]') !== null;
+    const hasPass =
+      hasSeenPasswordInput ||
+      scope.querySelector('input[type="password"]') !== null ||
+      document.querySelector('input[type="password"]') !== null;
+    if (hasPass) hasSeenPasswordInput = true;
     const hasUser =
       target.type !== "password" ||
       scope.querySelector('input[type="email"],input[autocomplete="username"],input[type="text"]') !== null;
@@ -293,12 +336,14 @@
       "click",
       (e) => {
         const target = e.target;
-        if (isLoginLikeInput(target) && document.activeElement === target) {
+        if (target && target.tagName === "INPUT" && isLoginLikeInput(target) && document.activeElement === target) {
           reportFocus(target);
         }
+        if (!hasSeenPasswordInput && !lastTyped && !pendingUserValue) return;
         const btn =
           target && target.closest ? target.closest('button,input[type="submit"],input[type="button"],[role="button"]') : null;
         if (!btn) return;
+        flushPendingUser();
         const scope = btn.form || (btn.closest ? btn.closest("form") : null) || resolveScope(btn);
         captureScope(scope);
       },
@@ -311,25 +356,23 @@
         if (sessionConfig.isIncognito) return;
         const target = e.target;
         if (!target || target.tagName !== "INPUT") return;
-        if (isUsernameLikeInput(target)) {
-          const u = (target.value || "").trim();
-          if (u) {
-            try {
-              sessionStorage.setItem(storageKeyForOrigin(), u);
-            } catch (_e) {}
-            postToNative({ type: "pwd_user", pageUrl: window.location.href, username: u });
-          }
-        } else if ((target.type || "").toLowerCase() === "password") {
-          const scope = resolveScope(target);
+        if ((target.type || "").toLowerCase() === "password") {
+          hasSeenPasswordInput = true;
           const p = target.value || "";
           if (p.length > 0) {
+            const cachedUser = pendingUserValue || (lastTyped ? lastTyped.username : "");
             lastTyped = {
               url: window.location.href,
-              formType: classifyForm(scope),
-              username: findUsernameValue(scope),
+              formType: lastTyped ? lastTyped.formType : "login",
+              username: cachedUser,
               password: p,
               at: Date.now()
             };
+          }
+        } else if (isUsernameLikeInput(target)) {
+          const u = (target.value || "").trim();
+          if (u) {
+            schedulePendingUser(u);
           }
         }
       },
@@ -340,15 +383,26 @@
       "keydown",
       (e) => {
         if ((e.key === "Enter" || e.keyCode === 13) && e.target && e.target.tagName === "INPUT") {
-          captureScope(resolveScope(e.target));
+          flushPendingUser();
+          if (hasSeenPasswordInput || lastTyped || (e.target.type || "").toLowerCase() === "password") {
+            captureScope(resolveScope(e.target));
+          }
         }
       },
       true
     );
 
-    document.addEventListener("submit", (e) => captureScope(e.target), true);
+    document.addEventListener(
+      "submit",
+      (e) => {
+        flushPendingUser();
+        captureScope(e.target);
+      },
+      true
+    );
 
     window.addEventListener("pagehide", () => {
+      flushPendingUser();
       if (lastTyped && Date.now() - lastTyped.at < 15000) {
         emitSubmit(lastTyped.url, lastTyped.formType, lastTyped.username, lastTyped.password);
       }
@@ -483,6 +537,7 @@
             }
           }
         } catch (_ignored) {}
+        lastReportedDirectImage = true;
         postToNative({
           type: "direct_image",
           pageUrl: location.href,
@@ -493,7 +548,8 @@
           src: srcUrl,
           sizeBytes: sizeBytes
         });
-      } else {
+      } else if (lastReportedDirectImage) {
+        lastReportedDirectImage = false;
         postToNative({
           type: "direct_image",
           pageUrl: location.href,
@@ -896,17 +952,31 @@
     }
   }
 
+  function scheduleMediaInspection() {
+    if (mediaInspectScheduled) return;
+    mediaInspectScheduled = true;
+    const run = () => {
+      mediaInspectScheduled = false;
+      inspectMediaAndFavicons();
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(run, { timeout: 600 });
+    } else {
+      setTimeout(run, 180);
+    }
+  }
+
   connectPort();
   attachPasswordListeners();
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
       applyStyleTag("__orbit_cosmetic", sessionConfig.cosmeticCss);
       applyMobileCompatGuards();
-      inspectMediaAndFavicons();
+      scheduleMediaInspection();
     });
   } else {
     applyStyleTag("__orbit_cosmetic", sessionConfig.cosmeticCss);
     applyMobileCompatGuards();
-    inspectMediaAndFavicons();
+    scheduleMediaInspection();
   }
 })();

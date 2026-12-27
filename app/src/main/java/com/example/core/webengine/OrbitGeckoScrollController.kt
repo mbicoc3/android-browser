@@ -61,6 +61,8 @@ internal class OrbitGeckoScrollController(context: Context) {
     private var gestureAxis = GestureAxis.NONE
     private var wasMultiTouchGesture = false
     private var touchInputBlockedForBars = false
+    private var touchDetailPendingThisGesture = false
+    private var moveDetailQueriesThisGesture = 0
     private var pageVerticallyScrollable = true
     private var gestureStartScrollY = 0
     private var hasScrolledDuringGesture = false
@@ -71,6 +73,8 @@ internal class OrbitGeckoScrollController(context: Context) {
         gestureStartScrollY = scrollY
         gestureAxis = GestureAxis.NONE
         touchInputBlockedForBars = false
+        touchDetailPendingThisGesture = false
+        moveDetailQueriesThisGesture = 0
         hasScrolledDuringGesture = false
         resetBarTrackingState()
     }
@@ -90,6 +94,8 @@ internal class OrbitGeckoScrollController(context: Context) {
         gestureAxis = GestureAxis.NONE
         wasMultiTouchGesture = false
         touchInputBlockedForBars = false
+        touchDetailPendingThisGesture = true
+        moveDetailQueriesThisGesture = 0
         pageVerticallyScrollable = true
         isPointerDown = true
         lastReportedScrollY = currentScrollY
@@ -99,6 +105,8 @@ internal class OrbitGeckoScrollController(context: Context) {
 
     fun onPointerDown() {
         wasMultiTouchGesture = true
+        touchDetailPendingThisGesture = false
+        moveDetailQueriesThisGesture = 0
         barAccumDy = 0f
         hasClearedBarSlop = false
         settleScrubOnMultiTouch()
@@ -107,6 +115,8 @@ internal class OrbitGeckoScrollController(context: Context) {
     fun onPullHandoff(rawY: Float) {
         barTrackLastRawY = rawY
         gestureAxis = GestureAxis.VERTICAL
+        touchDetailPendingThisGesture = false
+        moveDetailQueriesThisGesture = 0
         hasClearedBarSlop = true
         barNetDragDy = 0f
         barAccumDy = 0f
@@ -114,7 +124,20 @@ internal class OrbitGeckoScrollController(context: Context) {
         chromeScrollCoordinator?.beginScrub()
     }
 
+    fun needsTouchDetailCheck(): Boolean {
+        if (!touchDetailPendingThisGesture || touchInputBlockedForBars || gestureAxis != GestureAxis.NONE) {
+            return false
+        }
+        if (moveDetailQueriesThisGesture >= MAX_MOVE_DETAIL_QUERIES) {
+            touchDetailPendingThisGesture = false
+            return false
+        }
+        moveDetailQueriesThisGesture++
+        return true
+    }
+
     fun onGeckoTouchDetail(detail: PanZoomController.InputResultDetail): Pair<Boolean, Boolean> {
+        touchDetailPendingThisGesture = false
         val handledByContent = detail.handledResult() == PanZoomController.INPUT_RESULT_HANDLED_CONTENT
         val dirs = detail.scrollableDirections()
         val innerScrollableTop = (dirs and PanZoomController.SCROLLABLE_FLAG_TOP) != 0
@@ -138,6 +161,7 @@ internal class OrbitGeckoScrollController(context: Context) {
         if (!hasClearedBarSlop) {
             if (abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy) * 1.15f) {
                 gestureAxis = GestureAxis.HORIZONTAL
+                touchDetailPendingThisGesture = false
                 barTrackLastRawY = rawY
                 barAccumDy = 0f
                 return
@@ -148,6 +172,7 @@ internal class OrbitGeckoScrollController(context: Context) {
                 return
             }
             gestureAxis = GestureAxis.VERTICAL
+            touchDetailPendingThisGesture = false
             hasClearedBarSlop = true
             barTrackLastRawY = rawY
             barNetDragDy = 0f
@@ -266,18 +291,24 @@ internal class OrbitGeckoScrollController(context: Context) {
             coordinator?.settleIfInterrupted()
         }
         hasClearedBarSlop = false
+        touchDetailPendingThisGesture = false
+        moveDetailQueriesThisGesture = 0
         barAccumDy = 0f
         barNetDragDy = 0f
     }
 
     fun onUpOrCancelPointerReset() {
         isPointerDown = false
+        touchDetailPendingThisGesture = false
+        moveDetailQueriesThisGesture = 0
     }
 
     fun resetAll() {
         isPointerDown = false
         wasMultiTouchGesture = false
         touchInputBlockedForBars = false
+        touchDetailPendingThisGesture = false
+        moveDetailQueriesThisGesture = 0
         gestureAxis = GestureAxis.NONE
         hasScrolledDuringGesture = false
         resetBarTrackingState()
@@ -331,5 +362,9 @@ internal class OrbitGeckoScrollController(context: Context) {
         lastNonZeroBarStepDy = 0f
         flingScrollAccum = 0
         hasClearedBarSlop = false
+    }
+
+    private companion object {
+        private const val MAX_MOVE_DETAIL_QUERIES = 1
     }
 }

@@ -43,6 +43,7 @@ import com.example.R
 import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitConfirmDialog
 import com.example.core.ui.components.OrbitDialog
+import com.example.core.ui.components.OrbitInfoIconButton
 import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSectionHeader
@@ -101,15 +102,19 @@ fun VaultSettingsTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
                                 text = stringResource(R.string.autofill_settings_title),
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
-                            Text(
-                                text = stringResource(R.string.autofill_settings_subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            OrbitInfoIconButton(
+                                title = stringResource(R.string.autofill_settings_title),
+                                infoText = stringResource(R.string.autofill_settings_subtitle),
+                                testTag = "info_vault_system_autofill"
                             )
                         }
                         OrbitBadgeChip(

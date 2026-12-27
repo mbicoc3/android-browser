@@ -24,6 +24,7 @@ import com.example.R
 import com.example.core.common.FormatUtils
 import com.example.core.datastore.ShieldUpdateInterval
 import com.example.core.ui.components.OrbitBadgeChip
+import com.example.core.ui.components.OrbitInfoIconButton
 import com.example.core.ui.components.OrbitNoticeBanner
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSettingSwitchRow
@@ -126,38 +127,46 @@ fun ShieldAutoUpdateSection(
 
         OrbitSettingSwitchRow(
             title = stringResource(R.string.shield_sync_wifi_only_title),
-            subtitle = if (updateInterval == ShieldUpdateInterval.MANUAL_ONLY) {
-                stringResource(R.string.shield_sync_wifi_manual_hint)
-            } else {
-                stringResource(R.string.shield_sync_wifi_only_subtitle)
-            },
             icon = Icons.Outlined.Wifi,
             checked = syncWifiOnly,
             enabled = updateInterval != ShieldUpdateInterval.MANUAL_ONLY,
             onCheckedChange = onSyncWifiOnlyChange,
+            infoText = if (updateInterval == ShieldUpdateInterval.MANUAL_ONLY) {
+                stringResource(R.string.shield_sync_wifi_manual_hint)
+            } else {
+                stringResource(R.string.shield_sync_wifi_only_subtitle)
+            },
+            infoTestTag = "info_shield_wifi_only",
             testTag = "shield_wifi_only_switch"
         )
 
         if (stats.nativeBinaryBundled) {
             OrbitSettingSwitchRow(
                 title = stringResource(R.string.shield_native_rust_title),
-                subtitle = if (stats.isNativeRustActive) {
+                icon = Icons.Outlined.Memory,
+                checked = useNativeRust,
+                onCheckedChange = onUseNativeRustChange,
+                infoText = if (stats.isNativeRustActive) {
                     stringResource(R.string.shield_native_rust_active_subtitle)
                 } else {
                     stringResource(R.string.shield_native_rust_inactive_subtitle)
                 },
-                icon = Icons.Outlined.Memory,
-                checked = useNativeRust,
-                onCheckedChange = onUseNativeRustChange,
+                infoTestTag = "info_shield_native_rust",
                 testTag = "shield_native_rust_switch"
             )
         } else {
+            val statusTitle = stringResource(R.string.shield_native_rust_not_bundled_title)
+            val statusInfo = stringResource(R.string.shield_native_rust_not_bundled_subtitle)
             OrbitNoticeBanner(
-                text = stringResource(R.string.shield_native_rust_not_bundled_title),
-                subtitle = stringResource(R.string.shield_native_rust_not_bundled_subtitle),
+                text = statusTitle,
                 icon = Icons.Outlined.Memory,
                 accentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 trailing = {
+                    OrbitInfoIconButton(
+                        title = statusTitle,
+                        infoText = statusInfo,
+                        testTag = "info_shield_native_rust_status"
+                    )
                     OrbitBadgeChip(
                         text = stringResource(R.string.shield_engine_kotlin_badge),
                         isSubtle = true

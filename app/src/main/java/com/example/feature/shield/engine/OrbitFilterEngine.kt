@@ -118,6 +118,9 @@ class OrbitFilterEngine(
         maxDomains: Int = 15_000,
         maxPaths: Int = 250
     ): OrbitCompanionBridge.CompanionShieldConfig {
+        if (!enabled) {
+            return OrbitCompanionBridge.CompanionShieldConfig(enabled = false)
+        }
         val current = snapshot
         val globalBlock = ArrayList<String>()
         val thirdPartyBlock = ArrayList<String>()

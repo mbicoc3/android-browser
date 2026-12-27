@@ -470,7 +470,7 @@ class GeckoWebEngineSession(
 
     override fun captureVisualPreview(onResult: (Bitmap?) -> Unit) {
         val gv = attachedGeckoViewRef?.get()
-        if (gv == null || isDestroyed) {
+        if (gv == null || isDestroyed || !gv.isAttachedToWindow || gv.width <= 0 || gv.height <= 0) {
             onResult(null)
             return
         }

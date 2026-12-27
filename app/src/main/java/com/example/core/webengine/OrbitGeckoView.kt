@@ -46,6 +46,7 @@ class OrbitGeckoView @JvmOverloads constructor(
     var onSystemAutofillApplied: (() -> Unit)? = null
     var onAutofillFocusStateChanged: ((Boolean) -> Unit)? = null
     var onTouchInputDetail: ((PanZoomController.InputResultDetail) -> Unit)? = null
+    var shouldQueryTouchDetail: ((MotionEvent) -> Boolean)? = null
     var onWindowBecameVisible: (() -> Unit)? = null
     var onWindowHidden: (() -> Unit)? = null
 
@@ -113,6 +114,10 @@ class OrbitGeckoView @JvmOverloads constructor(
         }
         if (action == MotionEvent.ACTION_DOWN && !isFocused) {
             requestFocus()
+        }
+        val shouldQuery = shouldQueryTouchDetail?.invoke(event) ?: (action == MotionEvent.ACTION_DOWN)
+        if (!shouldQuery) {
+            return super.onTouchEvent(event)
         }
         return runCatching {
             onTouchEventForDetailResult(event).accept(

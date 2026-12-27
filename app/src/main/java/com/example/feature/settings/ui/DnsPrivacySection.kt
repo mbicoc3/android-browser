@@ -35,6 +35,7 @@ import com.example.core.network.PrivateDnsStatus
 import com.example.core.network.SiteUnblockStatus
 import com.example.core.ui.components.OrbitActionPill
 import com.example.core.ui.components.OrbitBadgeChip
+import com.example.core.ui.components.OrbitInfoIconButton
 import com.example.core.ui.components.OrbitRadioOptionRow
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSurfaceCard
@@ -86,17 +87,27 @@ fun DnsPrivacySection(
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
-                        Column {
-                            Text(
-                                text = stringResource(R.string.unblock_section_title),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = stringResource(R.string.unblock_section_subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Text(
+                            text = stringResource(R.string.unblock_section_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        val unblockInfoText = buildString {
+                            append(stringResource(R.string.unblock_section_subtitle))
+                            SiteUnblockMode.entries.forEach { mode ->
+                                append("\n\n• ")
+                                append(mode.displayName)
+                                append(": ")
+                                append(mode.subtitle)
+                            }
                         }
+                        OrbitInfoIconButton(
+                            title = stringResource(R.string.unblock_section_title),
+                            infoText = unblockInfoText,
+                            testTag = "info_site_unblock"
+                        )
                     }
                     OrbitBadgeChip(
                         text = when {
@@ -112,7 +123,6 @@ fun DnsPrivacySection(
                 SiteUnblockMode.entries.forEach { mode ->
                     OrbitRadioOptionRow(
                         title = mode.displayName,
-                        subtitle = mode.subtitle,
                         selected = selectedUnblockMode == mode,
                         onClick = { onSelectUnblockMode(mode) },
                         radioTestTag = "settings_unblock_${mode.id}"

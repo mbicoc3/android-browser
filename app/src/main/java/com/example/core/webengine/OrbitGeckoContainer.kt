@@ -58,6 +58,7 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
     private val touchSlop = viewConfig.scaledTouchSlop.toFloat()
     private val maxFlingVelocity = viewConfig.scaledMaximumFlingVelocity.toFloat()
     private val triggerThresholdPx = 112f * density
+    private val dynamicClippingMinStepPx = (DYNAMIC_CLIPPING_MIN_STEP_DP * density).toInt().coerceAtLeast(24)
 
     private var activePointerId = MotionEvent.INVALID_POINTER_ID
     private var downRawX = 0f
@@ -88,6 +89,13 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
     init {
         addView(geckoView)
         geckoView.onTouchInputDetail = ::handleGeckoTouchDetail
+        geckoView.shouldQueryTouchDetail = { event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> true
+                MotionEvent.ACTION_MOVE -> scrollController.needsTouchDetailCheck()
+                else -> false
+            }
+        }
         geckoView.onWindowBecameVisible = { boundWrapper?.onHostWindowVisible() }
         geckoView.onWindowHidden = { boundWrapper?.onHostWindowHidden() }
         geckoView.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
@@ -208,7 +216,13 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
             appliedVerticalClippingPx = 0
             runCatching { geckoView.setDynamicToolbarMaxHeight(clamped.maxToolbarHeightPx) }
         }
-        if (clamped.verticalClippingPx != appliedVerticalClippingPx) {
+        if (shouldDispatchDynamicClipping(
+                requestedClippingPx = clamped.verticalClippingPx,
+                appliedClippingPx = appliedVerticalClippingPx,
+                maxToolbarHeightPx = clamped.maxToolbarHeightPx,
+                minStepPx = dynamicClippingMinStepPx
+            )
+        ) {
             appliedVerticalClippingPx = clamped.verticalClippingPx
             runCatching { geckoView.setVerticalClipping(clamped.verticalClippingPx) }
         }
@@ -420,5 +434,22 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
         handedOffAfterPull = false
         scrollController.resetAll()
         resetPullState(notifyCancel = notifyCancel)
+    }
+
+    internal companion object {
+        internal const val DYNAMIC_CLIPPING_MIN_STEP_DP = 16f
+
+        internal fun shouldDispatchDynamicClipping(
+            requestedClippingPx: Int,
+            appliedClippingPx: Int,
+            maxToolbarHeightPx: Int,
+            minStepPx: Int
+        ): Boolean {
+            if (requestedClippingPx == appliedClippingPx) return false
+            if (appliedClippingPx == Int.MIN_VALUE) return true
+            val isSettledEndpoint = requestedClippingPx == 0 || requestedClippingPx == -maxToolbarHeightPx
+            if (isSettledEndpoint) return true
+            return abs(requestedClippingPx - appliedClippingPx) >= minStepPx.coerceAtLeast(1)
+        }
     }
 }

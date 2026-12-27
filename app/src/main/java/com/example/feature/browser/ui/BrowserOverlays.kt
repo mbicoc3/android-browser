@@ -100,10 +100,11 @@ internal fun BrowserOverlaysHost(
     onContextMenuRequested: (WebContextMenuTarget) -> Unit = {},
     onDownloadRequestDetailed: (EngineDownloadRequest) -> Unit = {},
     onInstallExtensionFromUrl: (String) -> Unit = {},
-    onTriggerSystemAutofill: () -> Unit = {}
+    onTriggerSystemAutofill: () -> Unit = {},
+    miniGeckoView: OrbitGeckoView? = null,
+    onMiniGeckoViewChanged: (OrbitGeckoView?) -> Unit = {}
 ) {
     var pendingWallpaperAdjust by remember { mutableStateOf<WallpaperAdjustInput?>(null) }
-    var miniGeckoView by remember { mutableStateOf<OrbitGeckoView?>(null) }
     val autofillPrompt by passwordCoordinator.autofillPrompt.collectAsStateWithLifecycle()
     val pendingSavePrompt by passwordCoordinator.pendingSavePrompt.collectAsStateWithLifecycle()
     val vaultSecuritySettings by localVaultRepository.securitySettings.collectAsStateWithLifecycle()
@@ -129,7 +130,7 @@ internal fun BrowserOverlaysHost(
         )
     }
 
-    if (miniBrowserState.isSheetVisible) {
+    if (miniBrowserState.isSheetVisible && !miniBrowserState.isPinned) {
         MiniBrowserSheet(
             context = context,
             miniState = miniBrowserState,
@@ -142,7 +143,7 @@ internal fun BrowserOverlaysHost(
             onContextMenuRequested = onContextMenuRequested,
             onDownloadRequestDetailed = onDownloadRequestDetailed,
             onInstallExtensionFromUrl = onInstallExtensionFromUrl,
-            onGeckoViewChanged = { miniGeckoView = it }
+            onGeckoViewChanged = onMiniGeckoViewChanged
         )
     }
 

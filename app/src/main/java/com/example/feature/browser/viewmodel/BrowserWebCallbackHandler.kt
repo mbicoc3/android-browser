@@ -33,6 +33,9 @@ internal class BrowserWebCallbackHandler(
     private val lastRecordedHistoryUrlByTab = ConcurrentHashMap<String, String>()
     private val stalledLoadWatchdogs = ConcurrentHashMap<String, Job>()
     private val zeroProgressCountByTab = ConcurrentHashMap<String, Int>()
+    private val pendingBlockedByTab = ConcurrentHashMap<String, Int>()
+    private val blockedFlushLock = Any()
+    private var blockedFlushJob: Job? = null
 
     private fun updateTab(tabId: String, transform: (BrowserTabModel) -> BrowserTabModel) {
         uiState.update { state ->
@@ -68,6 +71,7 @@ internal class BrowserWebCallbackHandler(
 
     fun clearTabTracking(tabId: String) {
         lastRecordedHistoryUrlByTab.remove(tabId)
+        pendingBlockedByTab.remove(tabId)
         cancelLoadingWatchdog(tabId)
     }
 
@@ -116,6 +120,7 @@ internal class BrowserWebCallbackHandler(
     override fun onPageStarted(tabId: String, url: String) {
         val matchedTab = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
         if (UrlUtils.isStartPage(matchedTab.url) || UrlUtils.isStartPage(url)) return
+        pendingBlockedByTab.remove(tabId)
         uiState.update { state ->
             val idx = state.tabs.indexOfFirst { it.id == tabId }
             val nextOmnibox = if (state.activeTabId == tabId && !state.isOmniboxFocused) url else state.omniboxText
@@ -247,11 +252,52 @@ internal class BrowserWebCallbackHandler(
         persistTabById(tabId)
     }
 
-    override fun onTrackerBlocked(tabId: String) =
-        updateTab(tabId) { tab ->
-            if (UrlUtils.isStartPage(tab.url)) tab
-            else tab.copy(blockedTrackersCount = tab.blockedTrackersCount + 1)
+    override fun onTrackerBlocked(tabId: String) = onTrackerBlockedBatch(tabId, 1)
+
+    override fun onTrackerBlockedBatch(tabId: String, count: Int) {
+        if (count <= 0) return
+        pendingBlockedByTab.merge(tabId, count, Int::plus)
+        scheduleBlockedFlush()
+    }
+
+    private fun scheduleBlockedFlush() {
+        synchronized(blockedFlushLock) {
+            if (blockedFlushJob?.isActive == true) return
+            blockedFlushJob = scope.launch {
+                delay(TRACKER_BLOCK_FLUSH_DELAY_MS)
+                flushPendingBlockedTrackers()
+            }
         }
+    }
+
+    internal fun flushPendingBlockedTrackers() {
+        val snapshot = HashMap<String, Int>(pendingBlockedByTab.size.coerceAtLeast(1))
+        val keys = pendingBlockedByTab.keys.toList()
+        for (key in keys) {
+            val delta = pendingBlockedByTab.remove(key) ?: continue
+            if (delta > 0) snapshot[key] = delta
+        }
+        synchronized(blockedFlushLock) {
+            blockedFlushJob = null
+        }
+        if (snapshot.isNotEmpty()) {
+            uiState.update { state ->
+                var changed = false
+                val mutableTabs = state.tabs.toMutableList()
+                for (i in mutableTabs.indices) {
+                    val tab = mutableTabs[i]
+                    val delta = snapshot[tab.id] ?: continue
+                    if (UrlUtils.isStartPage(tab.url)) continue
+                    mutableTabs[i] = tab.copy(blockedTrackersCount = tab.blockedTrackersCount + delta)
+                    changed = true
+                }
+                if (!changed) state else state.copy(tabs = mutableTabs)
+            }
+        }
+        if (pendingBlockedByTab.isNotEmpty()) {
+            scheduleBlockedFlush()
+        }
+    }
 
     override fun onDirectImageDetected(tabId: String, imageInfo: DirectImageInfo?) =
         updateTab(tabId) { tab ->
@@ -427,5 +473,6 @@ internal class BrowserWebCallbackHandler(
         internal const val STALLED_LOAD_TIMEOUT_MS = 10_000L
         internal const val REPEATED_ZERO_PROGRESS_TIMEOUT_MS = 1_500L
         internal const val REPEATED_ZERO_PROGRESS_THRESHOLD = 2
+        internal const val TRACKER_BLOCK_FLUSH_DELAY_MS = 250L
     }
 }

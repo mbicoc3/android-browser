@@ -15,13 +15,19 @@ import com.example.core.ui.theme.OrbitBrowserTheme
 import androidx.compose.ui.graphics.Color
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.ContextTargetKind
+import com.example.feature.browser.model.MINI_BROWSER_MAX_TABS
+import com.example.feature.browser.model.MiniBrowserHeightMode
+import com.example.feature.browser.model.MiniBrowserTabItem
 import com.example.feature.browser.model.MiniBrowserUiState
 import com.example.feature.browser.model.SpeedDialShortcut
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.browser.ui.BrowserPageMenuCallbacks
 import com.example.feature.browser.ui.BrowserPageMoreMenu
+import com.example.feature.browser.ui.MiniBrowserResumePill
 import com.example.feature.browser.ui.MiniBrowserSheetContent
 import com.example.feature.browser.ui.WebContextMenuSheet
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithTag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -96,6 +102,10 @@ class MiniBrowserMultitaskTest {
         composeRule.onNodeWithTag("mini_browser_sheet").assertIsDisplayed()
         composeRule.onNodeWithTag("mini_running_tabs_strip").assertIsDisplayed()
         composeRule.onNodeWithTag("mini_browser_start_workspace").assertIsDisplayed()
+
+        // Flip single-row strip to Main Running Tabs
+        composeRule.onNodeWithTag("mini_strip_mode_toggle").performClick()
+        composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("mini_running_tab_tab-2").performClick()
         assertEquals("tab-2", selectedMainTab)
@@ -255,5 +265,359 @@ class MiniBrowserMultitaskTest {
 
         composeRule.onNodeWithTag("ctx_open_mini_browser").performClick()
         assertEquals("https://example.org/docs", openedUrlFromContext)
+    }
+
+    @Test
+    fun heightMode_cyclesThroughCompactTallAndFull() {
+        assertEquals(MiniBrowserHeightMode.TALL, MiniBrowserHeightMode.COMPACT.next())
+        assertEquals(MiniBrowserHeightMode.FULL, MiniBrowserHeightMode.TALL.next())
+        assertEquals(MiniBrowserHeightMode.COMPACT, MiniBrowserHeightMode.FULL.next())
+    }
+
+    @Test
+    fun miniBrowserMoreMenu_homeAndPasteActions_invokeCallbacks() {
+        var foundOpened = false
+        var desktopToggled = false
+        var bookmarkToggled = false
+        var linkCopied = false
+        var pageShared = false
+        var selectedHeight: MiniBrowserHeightMode? = null
+        var wentHome = false
+        var pastedUrl: String? = null
+
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.LIGHT) {
+                MiniBrowserSheetContent(
+                    miniState = MiniBrowserUiState(
+                        isSheetVisible = true,
+                        hasActiveSession = true,
+                        url = "https://kotlinlang.org/docs",
+                        title = "Kotlin Docs"
+                    ),
+                    tabs = listOf(BrowserTabModel(id = "tab-1", url = "https://example.org", title = "Example")),
+                    activeTabId = "tab-1",
+                    speedDialItems = emptyList(),
+                    clipboardPreview = "https://developer.android.com",
+                    onPasteAndGo = { pastedUrl = it },
+                    onSubmitOmnibox = {},
+                    onReloadOrStop = {},
+                    onToggleHeight = {},
+                    onSelectHeightMode = { selectedHeight = it },
+                    onToggleIncognito = {},
+                    onToggleDesktopMode = { desktopToggled = true },
+                    onToggleFind = { if (it) foundOpened = true },
+                    onToggleBookmark = { bookmarkToggled = true },
+                    onCopyLink = { linkCopied = true },
+                    onSharePage = { pageShared = true },
+                    onGoHome = { wentHome = true },
+                    onSelectMainTab = {},
+                    onNewMainTab = {},
+                    onLoadTabInMini = {},
+                    onPullActiveTabToMini = {},
+                    onLoadUrlInMini = {},
+                    onBack = {},
+                    onForward = {},
+                    onSwapWithMain = {},
+                    onPromoteToTab = {},
+                    onMinimize = {},
+                    onClose = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mini_browser_home_button").performClick()
+        assertTrue(wentHome)
+
+        composeRule.onNodeWithTag("mini_browser_more_button").performClick()
+        composeRule.onNodeWithTag("mini_menu_find").performClick()
+        assertTrue(foundOpened)
+
+        composeRule.onNodeWithTag("mini_browser_more_button").performClick()
+        composeRule.onNodeWithTag("mini_menu_desktop").performClick()
+        assertTrue(desktopToggled)
+
+        composeRule.onNodeWithTag("mini_browser_more_button").performClick()
+        composeRule.onNodeWithTag("mini_menu_bookmark").performClick()
+        assertTrue(bookmarkToggled)
+
+        composeRule.onNodeWithTag("mini_browser_more_button").performClick()
+        composeRule.onNodeWithTag("mini_menu_copy").performClick()
+        assertTrue(linkCopied)
+
+        composeRule.onNodeWithTag("mini_browser_more_button").performClick()
+        composeRule.onNodeWithTag("mini_menu_share").performClick()
+        assertTrue(pageShared)
+
+        composeRule.onNodeWithTag("mini_browser_more_button").performClick()
+        composeRule.onNodeWithTag("mini_menu_height_full").performScrollTo().performClick()
+        assertEquals(MiniBrowserHeightMode.FULL, selectedHeight)
+
+        composeRule.onNodeWithTag("mini_browser_omnibox_input").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mini_browser_paste_go").performClick()
+        assertEquals("https://developer.android.com", pastedUrl)
+    }
+
+    @Test
+    fun miniBrowserFindBar_andStartPasteChip_supportTypingAndNavigation() {
+        var findQuery: String? = null
+        var lastForward: Boolean? = null
+        var closedFind = false
+        var pastedStart: String? = null
+
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.DARK) {
+                MiniBrowserSheetContent(
+                    miniState = MiniBrowserUiState(
+                        isSheetVisible = true,
+                        hasActiveSession = true,
+                        url = "https://en.wikipedia.org/wiki/Kotlin",
+                        title = "Kotlin",
+                        findVisible = true,
+                        findQuery = "jet",
+                        findMatchIndex = 1,
+                        findTotalMatches = 4
+                    ),
+                    tabs = emptyList(),
+                    activeTabId = "",
+                    speedDialItems = emptyList(),
+                    clipboardPreview = "https://orbit.dev",
+                    onPasteAndGo = { pastedStart = it },
+                    onSubmitOmnibox = {},
+                    onReloadOrStop = {},
+                    onToggleHeight = {},
+                    onToggleIncognito = {},
+                    onToggleFind = { if (!it) closedFind = true },
+                    onFindQueryChange = { findQuery = it },
+                    onFindNext = { lastForward = it },
+                    onSelectMainTab = {},
+                    onNewMainTab = {},
+                    onLoadTabInMini = {},
+                    onPullActiveTabToMini = {},
+                    onLoadUrlInMini = {},
+                    onBack = {},
+                    onForward = {},
+                    onSwapWithMain = {},
+                    onPromoteToTab = {},
+                    onMinimize = {},
+                    onClose = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mini_browser_find_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("mini_browser_find_next").performClick()
+        assertEquals(true, lastForward)
+
+        composeRule.onNodeWithTag("mini_browser_find_prev").performClick()
+        assertEquals(false, lastForward)
+
+        composeRule.onNodeWithTag("mini_browser_find_input").performTextInput("brains")
+        composeRule.waitForIdle()
+        assertTrue(findQuery?.contains("brains") == true)
+
+        composeRule.onNodeWithTag("mini_browser_find_close").performClick()
+        assertTrue(closedFind)
+        assertEquals(null, pastedStart)
+    }
+
+    @Test
+    fun miniBrowserStartWorkspace_showsPasteAndGoCard() {
+        var pastedUrl: String? = null
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.LIGHT) {
+                MiniBrowserSheetContent(
+                    miniState = MiniBrowserUiState(isSheetVisible = true),
+                    tabs = emptyList(),
+                    activeTabId = "",
+                    speedDialItems = emptyList(),
+                    clipboardPreview = "https://example.org/article",
+                    onPasteAndGo = { pastedUrl = it },
+                    onSubmitOmnibox = {},
+                    onReloadOrStop = {},
+                    onToggleHeight = {},
+                    onToggleIncognito = {},
+                    onSelectMainTab = {},
+                    onNewMainTab = {},
+                    onLoadTabInMini = {},
+                    onPullActiveTabToMini = {},
+                    onLoadUrlInMini = {},
+                    onBack = {},
+                    onForward = {},
+                    onSwapWithMain = {},
+                    onPromoteToTab = {},
+                    onMinimize = {},
+                    onClose = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mini_start_paste_go").performScrollTo().performClick()
+        assertEquals("https://example.org/article", pastedUrl)
+    }
+
+    @Test
+    fun miniBrowserResumePill_visibleOnlyWhenMinimizedWithPage_andInvokesCallbacks() {
+        var resumed = false
+        var closed = false
+
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.LIGHT) {
+                MiniBrowserResumePill(
+                    miniState = MiniBrowserUiState(
+                        isSheetVisible = false,
+                        hasActiveSession = true,
+                        url = "https://mozilla.org",
+                        title = "Mozilla"
+                    ),
+                    onResume = { resumed = true },
+                    onClose = { closed = true }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mini_browser_resume_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("mini_browser_resume_pill_open").performClick()
+        assertTrue(resumed)
+        composeRule.onNodeWithTag("mini_browser_resume_pill_close").performClick()
+        assertTrue(closed)
+    }
+
+    @Test
+    fun miniBrowserResumePill_hiddenWhenSheetVisible() {
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.LIGHT) {
+                MiniBrowserResumePill(
+                    miniState = MiniBrowserUiState(
+                        isSheetVisible = true,
+                        hasActiveSession = true,
+                        url = "https://mozilla.org",
+                        title = "Mozilla"
+                    ),
+                    onResume = {},
+                    onClose = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("mini_browser_resume_pill").assertCountEquals(0)
+    }
+
+    @Test
+    fun miniBrowserPinMode_andLightweightMiniTabs_renderDockedAndHandleActions() {
+        val miniTabs = listOf(
+            MiniBrowserTabItem(id = "m1", url = "https://kotlinlang.org", title = "Kotlin"),
+            MiniBrowserTabItem(id = "m2", url = "https://mozilla.org", title = "Mozilla")
+        )
+        var pinToggled = 0
+        var createdMiniTab = false
+        var selectedMiniTab: String? = null
+        var closedMiniTab: String? = null
+
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.DARK) {
+                MiniBrowserSheetContent(
+                    miniState = MiniBrowserUiState(
+                        isSheetVisible = true,
+                        hasActiveSession = true,
+                        isPinned = true,
+                        url = "https://kotlinlang.org",
+                        title = "Kotlin",
+                        miniTabs = miniTabs,
+                        activeMiniTabId = "m1"
+                    ),
+                    tabs = emptyList(),
+                    activeTabId = "",
+                    speedDialItems = emptyList(),
+                    renderAsPinnedDock = true,
+                    onTogglePin = { pinToggled++ },
+                    onNewMiniTab = { createdMiniTab = true },
+                    onSelectMiniTab = { selectedMiniTab = it },
+                    onCloseMiniTab = { closedMiniTab = it },
+                    onSubmitOmnibox = {},
+                    onReloadOrStop = {},
+                    onToggleHeight = {},
+                    onToggleIncognito = {},
+                    onSelectMainTab = {},
+                    onNewMainTab = {},
+                    onLoadTabInMini = {},
+                    onPullActiveTabToMini = {},
+                    onLoadUrlInMini = {},
+                    onBack = {},
+                    onForward = {},
+                    onSwapWithMain = {},
+                    onPromoteToTab = {},
+                    onMinimize = {},
+                    onClose = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mini_browser_pinned_dock").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("mini_browser_sheet").assertCountEquals(0)
+
+        composeRule.onNodeWithTag("mini_browser_pin_button").performClick()
+        assertEquals(1, pinToggled)
+
+        composeRule.onNodeWithTag("mini_browser_new_mini_tab_button").performClick()
+        assertTrue(createdMiniTab)
+
+        composeRule.onNodeWithTag("mini_tab_m2").performClick()
+        assertEquals("m2", selectedMiniTab)
+
+        composeRule.onNodeWithTag("mini_tab_close_m2").performClick()
+        assertEquals("m2", closedMiniTab)
+    }
+
+    @Test
+    fun miniBrowserMaxTabsLimit_disablesNewMiniTabButton() {
+        val fullTabs = (1..MINI_BROWSER_MAX_TABS).map { i ->
+            MiniBrowserTabItem(id = "m$i", url = "https://site$i.example", title = "Site $i")
+        }
+        var created = false
+
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.LIGHT) {
+                MiniBrowserSheetContent(
+                    miniState = MiniBrowserUiState(
+                        isSheetVisible = true,
+                        hasActiveSession = true,
+                        url = "https://site1.example",
+                        title = "Site 1",
+                        miniTabs = fullTabs,
+                        activeMiniTabId = "m1"
+                    ),
+                    tabs = emptyList(),
+                    activeTabId = "",
+                    speedDialItems = emptyList(),
+                    onNewMiniTab = { created = true },
+                    onSubmitOmnibox = {},
+                    onReloadOrStop = {},
+                    onToggleHeight = {},
+                    onToggleIncognito = {},
+                    onSelectMainTab = {},
+                    onNewMainTab = {},
+                    onLoadTabInMini = {},
+                    onPullActiveTabToMini = {},
+                    onLoadUrlInMini = {},
+                    onBack = {},
+                    onForward = {},
+                    onSwapWithMain = {},
+                    onPromoteToTab = {},
+                    onMinimize = {},
+                    onClose = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mini_browser_new_mini_tab_button").performClick()
+        assertEquals(false, created)
     }
 }

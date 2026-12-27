@@ -14,10 +14,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.navigation.compose.rememberNavController
 import com.example.app.OrbitNavHost
 import com.example.core.common.UrlUtils
@@ -68,11 +71,11 @@ class MainActivity : FragmentActivity() {
             appContainer.browserViewModelFactory()
         )[BrowserViewModel::class.java]
 
-        removeTrackerListener = OrbitCompanionBridge.addTrackerBlockedListener { pageUrl ->
-            val targetTabId = sessionPool.findTabIdForUrl(pageUrl) ?: return@addTrackerBlockedListener
+        removeTrackerListener = OrbitCompanionBridge.addTrackerBlockedBatchListener { pageUrl, count ->
+            val targetTabId = sessionPool.findTabIdForUrl(pageUrl) ?: return@addTrackerBlockedBatchListener
             runOnUiThread {
                 if (::browserViewModel.isInitialized) {
-                    browserViewModel.onTrackerBlocked(targetTabId)
+                    browserViewModel.onTrackerBlockedBatch(targetTabId, count)
                 }
             }
         }
@@ -150,11 +153,81 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val navController = rememberNavController()
-            val uiState by browserViewModel.uiState.collectAsStateWithLifecycle()
+            val themeMode by remember(browserViewModel) {
+                browserViewModel.uiState
+                    .map { it.preferences.themeMode }
+                    .distinctUntilChanged()
+            }.collectAsStateWithLifecycle(initialValue = browserViewModel.uiState.value.preferences.themeMode)
+            val isIncognito by remember(browserViewModel) {
+                browserViewModel.uiState
+                    .map { it.activeTab?.isIncognito == true }
+                    .distinctUntilChanged()
+            }.collectAsStateWithLifecycle(initialValue = browserViewModel.uiState.value.activeTab?.isIncognito == true)
+            val tabPreviewEnabled by remember(browserViewModel) {
+                browserViewModel.uiState
+                    .map { it.preferences.tabPreviewEnabled }
+                    .distinctUntilChanged()
+            }.collectAsStateWithLifecycle(initialValue = browserViewModel.uiState.value.preferences.tabPreviewEnabled)
+            val runtimePrefsKey by remember(browserViewModel) {
+                browserViewModel.uiState
+                    .map { state ->
+                        val p = state.preferences
+                        listOf(
+                            p.blockTrackers,
+                            p.dohProvider,
+                            p.siteUnblockMode,
+                            p.javaScriptEnabled,
+                            p.forceDarkWeb,
+                            p.cosmeticFilteringEnabled,
+                            p.systemAutofillEnabled,
+                            p.systemAutofillInPrivateTabs,
+                            p.browserAutofillMode
+                        )
+                    }
+                    .distinctUntilChanged()
+            }.collectAsStateWithLifecycle(
+                initialValue = browserViewModel.uiState.value.preferences.let { p ->
+                    listOf(
+                        p.blockTrackers,
+                        p.dohProvider,
+                        p.siteUnblockMode,
+                        p.javaScriptEnabled,
+                        p.forceDarkWeb,
+                        p.cosmeticFilteringEnabled,
+                        p.systemAutofillEnabled,
+                        p.systemAutofillInPrivateTabs,
+                        p.browserAutofillMode
+                    )
+                }
+            )
+            val poolSyncKey by remember(browserViewModel) {
+                browserViewModel.uiState
+                    .map { state ->
+                        val active = state.activeTab
+                        Triple(
+                            active?.id to (active?.let { UrlUtils.isStartPage(it.url) } == true),
+                            state.tabs.size,
+                            state.preferences.ramSaverEnabled to state.preferences.ramSaverLevel
+                        )
+                    }
+                    .distinctUntilChanged()
+            }.collectAsStateWithLifecycle(
+                initialValue = browserViewModel.uiState.value.let { state ->
+                    val active = state.activeTab
+                    Triple(
+                        active?.id to (active?.let { UrlUtils.isStartPage(it.url) } == true),
+                        state.tabs.size,
+                        state.preferences.ramSaverEnabled to state.preferences.ramSaverLevel
+                    )
+                }
+            )
             val hasPrefsLoaded by browserViewModel.hasPreferencesLoaded.collectAsStateWithLifecycle()
-            val memoryStats by sessionPool.memoryStats.collectAsStateWithLifecycle()
+            val liveWebViewCount by remember(sessionPool) {
+                sessionPool.memoryStats
+                    .map { it.liveWebViewCount }
+                    .distinctUntilChanged()
+            }.collectAsStateWithLifecycle(initialValue = sessionPool.memoryStats.value.liveWebViewCount)
             val mediaPipState by OrbitMediaPipController.state.collectAsStateWithLifecycle()
-            val isIncognito = uiState.activeTab?.isIncognito == true
 
             LaunchedEffect(hasPrefsLoaded) {
                 if (hasPrefsLoaded && !Build.FINGERPRINT.equals("robolectric", ignoreCase = true) && !isDestroyed && !isFinishing) {
@@ -181,24 +254,14 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            LaunchedEffect(uiState.preferences.tabPreviewEnabled) {
-                if (!uiState.preferences.tabPreviewEnabled) {
+            LaunchedEffect(tabPreviewEnabled) {
+                if (!tabPreviewEnabled) {
                     sessionPool.clearPreviews()
                 }
             }
 
-            LaunchedEffect(
-                uiState.preferences.blockTrackers,
-                uiState.preferences.dohProvider,
-                uiState.preferences.siteUnblockMode,
-                uiState.preferences.javaScriptEnabled,
-                uiState.preferences.forceDarkWeb,
-                uiState.preferences.cosmeticFilteringEnabled,
-                uiState.preferences.systemAutofillEnabled,
-                uiState.preferences.systemAutofillInPrivateTabs,
-                uiState.preferences.browserAutofillMode
-            ) {
-                sessionPool.applyGlobalPreferences(uiState.preferences)
+            LaunchedEffect(runtimePrefsKey) {
+                sessionPool.applyGlobalPreferences(browserViewModel.uiState.value.preferences)
             }
 
             LaunchedEffect(browserViewModel) {
@@ -218,23 +281,17 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            LaunchedEffect(
-                uiState.activeTabId,
-                uiState.activeTab?.url,
-                uiState.tabs.size,
-                memoryStats.liveWebViewCount,
-                uiState.preferences.ramSaverEnabled,
-                uiState.preferences.ramSaverLevel
-            ) {
-                val isActiveStartPage = uiState.activeTab?.let { UrlUtils.isStartPage(it.url) } == true
+            LaunchedEffect(poolSyncKey, liveWebViewCount) {
+                val snapshot = browserViewModel.uiState.value
+                val isActiveStartPage = snapshot.activeTab?.let { UrlUtils.isStartPage(it.url) } == true
                 sessionPool.onActiveTabChanged(
-                    newActiveTabId = uiState.activeTabId,
+                    newActiveTabId = snapshot.activeTabId,
                     isActiveTabStartPage = isActiveStartPage
                 )
                 val evictedIds = sessionPool.enforcePoolLimit(
-                    activeTabId = uiState.activeTabId,
-                    tabs = uiState.tabs,
-                    preferences = uiState.preferences
+                    activeTabId = snapshot.activeTabId,
+                    tabs = snapshot.tabs,
+                    preferences = snapshot.preferences
                 )
                 if (evictedIds.isNotEmpty()) {
                     browserViewModel.markTabsSleeping(evictedIds)
@@ -242,14 +299,17 @@ class MainActivity : FragmentActivity() {
             }
 
             OrbitBrowserTheme(
-                themeMode = uiState.preferences.themeMode,
+                themeMode = themeMode,
                 isIncognito = isIncognito
             ) {
                 OrbitNavHost(
                     navController = navController,
                     container = appContainer,
                     browserViewModel = browserViewModel,
-                    tabsStateProvider = { uiState.tabs to uiState.activeTabId },
+                    tabsStateProvider = {
+                        val current = browserViewModel.uiState.value
+                        current.tabs to current.activeTabId
+                    },
                     sessionPool = sessionPool,
                     externalOpenRequestId = externalOpenRequestId,
                     pendingNavigateRoute = pendingNavigateRoute,

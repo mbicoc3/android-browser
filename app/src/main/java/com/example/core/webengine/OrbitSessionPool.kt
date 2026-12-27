@@ -69,6 +69,8 @@ class OrbitSessionPool(
     @Volatile
     private var miniIncognito: Boolean = false
     @Volatile
+    private var miniDesktopMode: Boolean = false
+    @Volatile
     private var miniSettingsSignature: String = ""
     private val miniPrefRef = AtomicReference<BrowserPreferences?>(null)
     private val miniContextRef = AtomicReference<((WebContextMenuTarget) -> Unit)?>(null)
@@ -256,9 +258,9 @@ class OrbitSessionPool(
         }
         miniPrefRef.set(preferences)
         (miniSession as? GeckoWebEngineSession)?.let { activeMini ->
-            val nextMiniSig = buildSettingsSignature(miniIncognito, false, preferences, "")
+            val nextMiniSig = buildSettingsSignature(miniIncognito, miniDesktopMode, preferences, "")
             if (miniSettingsSignature != nextMiniSig) {
-                activeMini.applyRuntimeSettings(false, preferences)
+                activeMini.applyRuntimeSettings(miniDesktopMode, preferences)
                 miniSettingsSignature = nextMiniSig
             }
         }
@@ -416,6 +418,8 @@ class OrbitSessionPool(
         expectedUrl: String? = null
     ) {
         if (runtimePreferences[tabId]?.get()?.tabPreviewEnabled != true) return
+        if (!isAppInForeground) return
+        if (!force && currentActiveTabId != null && tabId != currentActiveTabId) return
         cancelPendingCapture(tabId)
         val task = Runnable {
             pendingCaptureRunnables.remove(tabId)
@@ -513,6 +517,7 @@ class OrbitSessionPool(
         isIncognito: Boolean,
         preferences: BrowserPreferences,
         callbacks: EngineSessionCallbacks,
+        isDesktopMode: Boolean = miniDesktopMode,
         onContextMenuRequested: ((WebContextMenuTarget) -> Unit)? = null,
         chromeUiHandlers: EngineChromeUiHandlers? = null,
         onDownloadRequestDetailed: ((EngineDownloadRequest) -> Unit)? = null
@@ -526,10 +531,11 @@ class OrbitSessionPool(
             destroyMiniSession()
             existing = null
         }
-        val sig = buildSettingsSignature(isIncognito, false, preferences, "")
+        val sig = buildSettingsSignature(isIncognito, isDesktopMode, preferences, "")
         if (existing != null) {
             if (miniSettingsSignature != sig) {
-                (existing as? GeckoWebEngineSession)?.applyRuntimeSettings(false, preferences)
+                (existing as? GeckoWebEngineSession)?.applyRuntimeSettings(isDesktopMode, preferences)
+                miniDesktopMode = isDesktopMode
                 miniSettingsSignature = sig
             }
             return existing
@@ -546,10 +552,24 @@ class OrbitSessionPool(
             chromeHandlersProvider = { miniChromeRef.get() },
             downloadInterceptProvider = { miniDetailedDownloadRef.get() }
         )
+        if (isDesktopMode) {
+            (created as? GeckoWebEngineSession)?.applyRuntimeSettings(true, preferences)
+        }
         miniIncognito = isIncognito
+        miniDesktopMode = isDesktopMode
         miniSettingsSignature = sig
         miniSession = created
         return created
+    }
+
+    fun setMiniDesktopMode(enabled: Boolean, preferences: BrowserPreferences) {
+        miniDesktopMode = enabled
+        val activeMini = miniSession as? GeckoWebEngineSession ?: return
+        val nextSig = buildSettingsSignature(miniIncognito, enabled, preferences, "")
+        if (miniSettingsSignature != nextSig) {
+            activeMini.applyRuntimeSettings(enabled, preferences)
+            miniSettingsSignature = nextSig
+        }
     }
 
     fun getMiniSessionIfPresent(): WebEngineSession? = miniSession
@@ -561,6 +581,7 @@ class OrbitSessionPool(
     fun destroyMiniSession() {
         miniSession?.destroySession()
         miniSession = null
+        miniDesktopMode = false
         miniSettingsSignature = ""
         miniContextRef.set(null)
         miniChromeRef.set(null)
@@ -642,11 +663,12 @@ class OrbitSessionPool(
             callbacks = callbacks,
             previewStore = previewStore,
             cancelPendingCapture = ::cancelPendingCapture,
-            scheduleVisualPreviewCapture = { tabId, delayMs, force, expectedUrl ->
+            scheduleVisualPreviewCapture = { tabId, delayMs, force, minIntervalMs, expectedUrl ->
                 scheduleVisualPreviewCapture(
                     tabId = tabId,
                     delayMs = delayMs,
                     force = force,
+                    minIntervalMs = minIntervalMs,
                     expectedUrl = expectedUrl
                 )
             }

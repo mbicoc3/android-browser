@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -23,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
@@ -109,6 +112,7 @@ fun BrowserScreen(
     val omniboxFocusRequester = remember { FocusRequester() }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    var miniGeckoView by remember { mutableStateOf<com.example.core.webengine.OrbitGeckoView?>(null) }
     val imeLiveInsets = WindowInsets.ime
     val imeTargetInsets = WindowInsets.imeAnimationTarget
     val navInsets = WindowInsets.navigationBars
@@ -538,6 +542,37 @@ fun BrowserScreen(
                 }
             }
         }
+
+        if (!isImeVisible && !webChromeState.isFullscreenVideo && !mediaPipState.isInPipMode && !state.miniBrowser.isPinned) {
+            MiniBrowserResumePill(
+                miniState = state.miniBrowser,
+                onResume = { viewModel.openMiniBrowser(null) },
+                onClose = { viewModel.closeMiniBrowser() },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = if (activeGroup != null && activeGroupTabs.isNotEmpty()) 114.dp else 66.dp)
+            )
+        }
+
+        if (state.miniBrowser.isSheetVisible && state.miniBrowser.isPinned && !webChromeState.isFullscreenVideo && !mediaPipState.isInPipMode) {
+            MiniBrowserSheet(
+                context = context,
+                miniState = state.miniBrowser,
+                tabs = state.tabs,
+                activeTabId = activeTab?.id.orEmpty(),
+                speedDialItems = state.speedDialItems,
+                preferences = state.preferences,
+                viewModel = viewModel,
+                sessionPool = sessionPool,
+                onContextMenuRequested = { target -> contextMenuTarget = target },
+                onDownloadRequestDetailed = handleDetailedDownload,
+                onInstallExtensionFromUrl = onInstallExtensionFromUrl,
+                onGeckoViewChanged = { miniGeckoView = it },
+                renderAsPinnedDock = true,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
     }
 
     BrowserOverlaysHost(
@@ -577,7 +612,9 @@ fun BrowserScreen(
         onContextMenuRequested = { target -> contextMenuTarget = target },
         onDownloadRequestDetailed = handleDetailedDownload,
         onInstallExtensionFromUrl = onInstallExtensionFromUrl,
-        onTriggerSystemAutofill = triggerSystemAutofill
+        onTriggerSystemAutofill = triggerSystemAutofill,
+        miniGeckoView = miniGeckoView,
+        onMiniGeckoViewChanged = { miniGeckoView = it }
     )
 
     BrowserFullscreenSystemBarsEffect(

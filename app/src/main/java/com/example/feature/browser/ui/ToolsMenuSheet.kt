@@ -38,7 +38,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.BuildConfig
 import com.example.R
 import com.example.core.datastore.SiteUnblockMode
 import com.example.core.registry.BrowserFeatureModule
@@ -85,17 +84,6 @@ fun ToolsMenuSheet(
     }
     var showGesturesGuide by remember { mutableStateOf(false) }
 
-    val adBlockSubtitle = remember(isPageActive, blockTrackers, blockedTrackersCount) {
-        when {
-            !blockTrackers -> "Off"
-            isPageActive && blockedTrackersCount > 0 -> "$blockedTrackersCount blocked"
-            else -> "Active"
-        }
-    }
-    val unblockSubtitle = remember(siteUnblockMode) {
-        if (siteUnblockMode.isEnabled) siteUnblockMode.shortLabel else "Off"
-    }
-
     OrbitModalBottomSheet(
         onDismissRequest = onDismiss,
         scrollable = true,
@@ -103,7 +91,6 @@ fun ToolsMenuSheet(
     ) {
         OrbitSheetHeader(
             title = "Orbit",
-            subtitle = "v${BuildConfig.VERSION_NAME}",
             icon = Icons.Outlined.Tune,
             iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
             trailing = {
@@ -147,7 +134,6 @@ fun ToolsMenuSheet(
             ) {
                 OrbitCompactSwitchTile(
                     label = "Ad Block",
-                    subtitle = adBlockSubtitle,
                     icon = Icons.Outlined.Shield,
                     checked = blockTrackers,
                     enabled = true,
@@ -157,7 +143,6 @@ fun ToolsMenuSheet(
                 )
                 OrbitCompactSwitchTile(
                     label = "Cosmetic",
-                    subtitle = if (blockTrackers && cosmeticFilteringEnabled) "On" else "Off",
                     icon = Icons.Outlined.AutoFixHigh,
                     checked = cosmeticFilteringEnabled,
                     enabled = blockTrackers,
@@ -174,7 +159,6 @@ fun ToolsMenuSheet(
             ) {
                 OrbitCompactSwitchTile(
                     label = "Unblock",
-                    subtitle = unblockSubtitle,
                     icon = Icons.Outlined.Public,
                     checked = siteUnblockMode.isEnabled,
                     enabled = true,
@@ -206,24 +190,14 @@ fun ToolsMenuSheet(
                                 tint = OrbitTheme.colors.onSurfaceVariant,
                                 modifier = Modifier.size(OrbitSizes.IconMedium)
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.extensions_title),
-                                    style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = OrbitTheme.colors.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (activePopupExtensions.isNotEmpty()) {
-                                    Text(
-                                        text = "${activePopupExtensions.size} active",
-                                        style = OrbitTheme.typography.labelSmall,
-                                        color = OrbitTheme.colors.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
+                            Text(
+                                text = stringResource(R.string.extensions_title),
+                                style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                color = OrbitTheme.colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                                 contentDescription = null,
@@ -283,8 +257,13 @@ fun ToolsMenuSheet(
                     module.id == BrowserToolRegistry.ACTION_OPEN_MINI_BROWSER ||
                     isPageActive
 
+                val tileLabel = if (module.id == BrowserToolRegistry.ACTION_OPEN_MINI_BROWSER) {
+                    stringResource(R.string.mini_browser_quick_pill)
+                } else {
+                    module.title
+                }
                 OrbitSheetBentoTile(
-                    label = module.title,
+                    label = tileLabel,
                     icon = module.icon,
                     enabled = enabled,
                     selected = isHighlighted,

@@ -24,6 +24,7 @@ import com.example.R
 import com.example.core.datastore.BrowserPreferences
 import com.example.core.datastore.RamSaverLevel
 import com.example.core.ui.components.OrbitBadgeChip
+import com.example.core.ui.components.OrbitInfoIconButton
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSettingSwitchRow
@@ -46,10 +47,11 @@ fun MemorySaverSettingsSection(
     Column(verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)) {
         OrbitSettingSwitchRow(
             title = stringResource(R.string.settings_ram_saver_toggle),
-            subtitle = stringResource(R.string.settings_ram_saver_subtitle),
             icon = Icons.Outlined.Bedtime,
             checked = preferences.ramSaverEnabled,
             onCheckedChange = onRamSaverEnabledChange,
+            infoText = stringResource(R.string.settings_ram_saver_subtitle),
+            infoTestTag = "info_ram_saver_enabled",
             testTag = "setting_ram_saver_enabled"
         )
 
@@ -75,21 +77,23 @@ fun MemorySaverSettingsSection(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Column {
-                            Text(
-                                text = "Memory Aggressiveness",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = if (preferences.ramSaverEnabled) {
-                                    preferences.ramSaverLevel.summary
-                                } else {
-                                    "Manual sleep only · Up to 14 live pool cap"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Text(
+                            text = "Memory Aggressiveness",
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        val memoryInfoText = if (preferences.ramSaverEnabled) {
+                            preferences.ramSaverLevel.summary
+                        } else {
+                            "Manual sleep only · Up to 14 live pool cap"
                         }
+                        OrbitInfoIconButton(
+                            title = "Memory Aggressiveness",
+                            infoText = memoryInfoText,
+                            testTag = "info_memory_aggressiveness"
+                        )
                     }
                     OrbitBadgeChip(
                         text = stringResource(R.string.tabs_memory_status, liveTabsCount, sleepingTabsCount),

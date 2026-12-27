@@ -25,6 +25,65 @@ const MULTI_PART_TLDS = new Set([
   "github.io", "pages.dev", "workers.dev", "vercel.app", "netlify.app"
 ]);
 
+const BASE_DOMAIN_CACHE_MAX = 256;
+const BLOCKED_FLUSH_INTERVAL_MS = 250;
+const BLOCKED_FLUSH_MAX_URLS = 16;
+const BLOCKED_FLUSH_MAX_TOTAL = 25;
+
+const baseDomainCache = new Map();
+let lastDocUrl = "";
+let lastDocHost = null;
+let lastDocBase = "";
+
+const pendingBlockedByUrl = new Map();
+let blockedFlushTimer = null;
+let pendingBlockedTotal = 0;
+
+function clearBlockedQueue() {
+  if (blockedFlushTimer !== null) {
+    clearTimeout(blockedFlushTimer);
+    blockedFlushTimer = null;
+  }
+  pendingBlockedByUrl.clear();
+  pendingBlockedTotal = 0;
+}
+
+function flushBlockedCounts() {
+  if (blockedFlushTimer !== null) {
+    clearTimeout(blockedFlushTimer);
+    blockedFlushTimer = null;
+  }
+  if (!nativePort || pendingBlockedByUrl.size === 0) {
+    pendingBlockedByUrl.clear();
+    pendingBlockedTotal = 0;
+    return;
+  }
+  try {
+    for (const [docUrl, count] of pendingBlockedByUrl) {
+      nativePort.postMessage({
+        type: "tracker_blocked",
+        documentUrl: docUrl,
+        count: count
+      });
+    }
+  } catch (_e) {}
+  pendingBlockedByUrl.clear();
+  pendingBlockedTotal = 0;
+}
+
+function queueTrackerBlocked(docUrl) {
+  const key = docUrl || "";
+  pendingBlockedByUrl.set(key, (pendingBlockedByUrl.get(key) || 0) + 1);
+  pendingBlockedTotal += 1;
+  if (pendingBlockedByUrl.size >= BLOCKED_FLUSH_MAX_URLS || pendingBlockedTotal >= BLOCKED_FLUSH_MAX_TOTAL) {
+    flushBlockedCounts();
+    return;
+  }
+  if (blockedFlushTimer === null) {
+    blockedFlushTimer = setTimeout(flushBlockedCounts, BLOCKED_FLUSH_INTERVAL_MS);
+  }
+}
+
 function connectNativeBackground() {
   if (nativePort) return;
   try {
@@ -44,6 +103,7 @@ function connectNativeBackground() {
     });
     nativePort.onDisconnect.addListener(() => {
       nativePort = null;
+      clearBlockedQueue();
       setTimeout(connectNativeBackground, 1500);
     });
     nativePort.postMessage({ type: "background_ready" });
@@ -89,13 +149,27 @@ function extractHostLower(rawUrl) {
 
 function baseDomain(host) {
   if (!host) return "";
-  const parts = host.split(".");
-  if (parts.length <= 2) return host;
-  const lastTwo = parts.slice(-2).join(".");
-  if (MULTI_PART_TLDS.has(lastTwo) && parts.length >= 3) {
-    return parts.slice(-3).join(".");
+  const cached = baseDomainCache.get(host);
+  if (cached !== undefined) return cached;
+  const lastDot = host.lastIndexOf(".");
+  let result = host;
+  if (lastDot > 0) {
+    const prevDot = host.lastIndexOf(".", lastDot - 1);
+    if (prevDot >= 0) {
+      const lastTwo = host.slice(prevDot + 1);
+      if (MULTI_PART_TLDS.has(lastTwo)) {
+        const thirdDot = host.lastIndexOf(".", prevDot - 1);
+        result = thirdDot >= 0 ? host.slice(thirdDot + 1) : host;
+      } else {
+        result = lastTwo;
+      }
+    }
   }
-  return lastTwo;
+  if (baseDomainCache.size >= BASE_DOMAIN_CACHE_MAX) {
+    baseDomainCache.clear();
+  }
+  baseDomainCache.set(host, result);
+  return result;
 }
 
 function matchesDomainSet(host, domainSet) {
@@ -122,8 +196,13 @@ function shouldBlockSubresource(details) {
   if (matchesDomainSet(reqHost, shieldConfig.exceptionDomains)) {
     return false;
   }
-  const docHost = extractHostLower(details.documentUrl || details.originUrl || "");
-  const isThirdParty = !!docHost && baseDomain(reqHost) !== baseDomain(docHost);
+  const docUrl = details.documentUrl || details.originUrl || "";
+  if (docUrl !== lastDocUrl) {
+    lastDocUrl = docUrl;
+    lastDocHost = extractHostLower(docUrl);
+    lastDocBase = lastDocHost ? baseDomain(lastDocHost) : "";
+  }
+  const isThirdParty = !!lastDocBase && baseDomain(reqHost) !== lastDocBase;
   const isImage = details.type === "image" || details.type === "imageset";
 
   if (matchesDomainSet(reqHost, shieldConfig.blockDomains)) {
@@ -167,19 +246,14 @@ browser.webRequest.onBeforeRequest.addListener(
     try {
       if (shouldBlockSubresource(details)) {
         if (nativePort) {
-          nativePort.postMessage({
-            type: "tracker_blocked",
-            tabId: details.tabId,
-            url: details.url,
-            documentUrl: details.documentUrl || details.originUrl || ""
-          });
+          queueTrackerBlocked(details.documentUrl || details.originUrl || details.url || "");
         }
         return { cancel: true };
       }
     } catch (_e) {}
     return {};
   },
-  { urls: ["<all_urls>"] },
+  { urls: ["http://*/*", "https://*/*"] },
   ["blocking"]
 );
 

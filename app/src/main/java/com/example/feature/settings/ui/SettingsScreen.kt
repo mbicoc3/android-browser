@@ -209,16 +209,16 @@ fun SettingsScreen(
                         OrbitGroupDivider()
                         OrbitGroupedSwitchRow(
                             title = stringResource(R.string.settings_https_first_title),
-                            subtitle = stringResource(R.string.settings_https_first_subtitle),
                             icon = Icons.Outlined.Lock,
                             checked = prefs.httpsFirstMode,
                             onCheckedChange = viewModel::setHttpsFirstMode,
+                            infoText = stringResource(R.string.settings_https_first_subtitle),
+                            infoTestTag = "info_https_first_mode",
                             testTag = "setting_https_first_mode"
                         )
                         OrbitGroupDivider()
                         OrbitSettingNavRow(
                             title = "Manage Filter Lists",
-                            subtitle = "EasyPrivacy · AdGuard · Cosmetic CSS",
                             trailingText = "${prefs.shieldUpdateInterval.shortLabel} · ${if (prefs.shieldSyncWifiOnly) "Wi-Fi" else "Any"}",
                             icon = Icons.Outlined.Shield,
                             onClick = onOpenShield,
@@ -227,7 +227,6 @@ fun SettingsScreen(
                         OrbitGroupDivider()
                         OrbitSettingNavRow(
                             title = "Password Manager & Autofill Vault",
-                            subtitle = "Encrypted logins & Android autofill",
                             icon = Icons.Outlined.Key,
                             onClick = onOpenPasswords,
                             testTag = "settings_open_passwords_button"
@@ -317,10 +316,11 @@ fun SettingsScreen(
                         OrbitGroupDivider()
                         OrbitGroupedSwitchRow(
                             title = stringResource(R.string.settings_keep_mobile_in_browser),
-                            subtitle = stringResource(R.string.settings_keep_mobile_in_browser_subtitle),
                             icon = Icons.Outlined.PhoneAndroid,
                             checked = prefs.keepMobileSitesInBrowser,
                             onCheckedChange = viewModel::setKeepMobileSitesInBrowser,
+                            infoText = stringResource(R.string.settings_keep_mobile_in_browser_subtitle),
+                            infoTestTag = "info_keep_mobile_in_browser",
                             testTag = "setting_keep_mobile_in_browser"
                         )
                         OrbitGroupDivider()
@@ -393,9 +393,10 @@ fun SettingsScreen(
                         OrbitGroupDivider()
                         OrbitSettingNavRow(
                             title = stringResource(R.string.settings_site_permissions_title),
-                            subtitle = stringResource(R.string.settings_site_permissions_subtitle),
                             icon = Icons.Outlined.Storage,
                             onClick = onOpenSiteData,
+                            infoText = stringResource(R.string.settings_site_permissions_subtitle),
+                            infoTestTag = "info_site_permissions",
                             testTag = "settings_open_site_data_button"
                         )
                         OrbitGroupDivider(insetStart = false)
@@ -446,7 +447,6 @@ internal fun SettingsEngineCard(
             OrbitGroupDivider(insetStart = false)
             OrbitSettingNavRow(
                 title = stringResource(R.string.settings_manage_extensions),
-                subtitle = stringResource(R.string.extensions_subtitle),
                 icon = Icons.Outlined.Extension,
                 onClick = onOpenExtensions,
                 testTag = "settings_open_extensions_button"

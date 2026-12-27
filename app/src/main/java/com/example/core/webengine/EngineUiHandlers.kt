@@ -50,6 +50,9 @@ interface EngineSessionCallbacks {
     fun onProgressChanged(tabId: String, progress: Int)
     fun onTitleReceived(tabId: String, title: String)
     fun onTrackerBlocked(tabId: String)
+    fun onTrackerBlockedBatch(tabId: String, count: Int) {
+        if (count > 0) repeat(count) { onTrackerBlocked(tabId) }
+    }
     fun onDirectImageDetected(tabId: String, imageInfo: DirectImageInfo?)
     fun onDownloadRequested(url: String, contentDisposition: String?, mimeType: String?)
     fun onDownloadRequested(request: EngineDownloadRequest) =

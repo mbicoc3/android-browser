@@ -160,7 +160,9 @@ fun OrbitSettingSwitchRow(
     modifier: Modifier = Modifier,
     subtitle: String = "",
     enabled: Boolean = true,
-    activeTint: Color = OrbitTheme.colors.primary
+    activeTint: Color = OrbitTheme.colors.primary,
+    infoText: String? = null,
+    infoTestTag: String? = null
 ) {
     OrbitSurfaceCard(
         modifier = modifier,
@@ -178,7 +180,9 @@ fun OrbitSettingSwitchRow(
             testTag = testTag,
             subtitle = subtitle,
             enabled = enabled,
-            activeTint = activeTint
+            activeTint = activeTint,
+            infoText = infoText,
+            infoTestTag = infoTestTag
         )
     }
 }

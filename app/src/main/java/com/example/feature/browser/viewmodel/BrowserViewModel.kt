@@ -1699,6 +1699,17 @@ class BrowserViewModel(
     fun openMiniBrowser(initialUrl: String? = null, isIncognito: Boolean? = null) =
         miniBrowserHandler.openSheet(initialUrl, isIncognito)
 
+    fun openNewMiniTab(initialUrl: String? = null, isIncognito: Boolean? = null) =
+        miniBrowserHandler.openNewMiniTab(initialUrl, isIncognito)
+
+    fun selectMiniTab(tabId: String) = miniBrowserHandler.selectMiniTab(tabId)
+
+    fun closeMiniTab(tabId: String) = miniBrowserHandler.closeMiniTab(tabId)
+
+    fun toggleMiniBrowserPinned() = miniBrowserHandler.togglePinned()
+
+    fun setMiniBrowserPinned(pinned: Boolean) = miniBrowserHandler.setPinned(pinned)
+
     fun minimizeMiniBrowser() = miniBrowserHandler.minimizeSheet()
 
     fun closeMiniBrowser() = miniBrowserHandler.closeAndDestroy()
@@ -1707,7 +1718,20 @@ class BrowserViewModel(
 
     fun toggleMiniBrowserHeight() = miniBrowserHandler.toggleExpandedHeight()
 
+    fun setMiniBrowserHeightMode(mode: com.example.feature.browser.model.MiniBrowserHeightMode) =
+        miniBrowserHandler.setHeightMode(mode)
+
     fun setMiniBrowserIncognito(enabled: Boolean) = miniBrowserHandler.setIncognito(enabled)
+
+    fun toggleMiniBrowserDesktopMode() = miniBrowserHandler.toggleDesktopMode()
+
+    fun toggleMiniBrowserFind(visible: Boolean) = miniBrowserHandler.toggleFindInPage(visible)
+
+    fun updateMiniBrowserFindQuery(query: String) = miniBrowserHandler.updateFindQuery(query)
+
+    fun findNextMiniMatch(forward: Boolean) = miniBrowserHandler.findNextMatch(forward)
+
+    fun toggleMiniBrowserBookmark() = miniBrowserHandler.toggleBookmarkCurrentPage()
 
     fun submitMiniBrowserOmnibox(rawInput: String) = miniBrowserHandler.submitOmnibox(rawInput)
 
@@ -1763,6 +1787,9 @@ class BrowserViewModel(
 
     override fun onTrackerBlocked(tabId: String) =
         callbackHandler.onTrackerBlocked(tabId)
+
+    override fun onTrackerBlockedBatch(tabId: String, count: Int) =
+        callbackHandler.onTrackerBlockedBatch(tabId, count)
 
     override fun onDirectImageDetected(
         tabId: String,
