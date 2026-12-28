@@ -2,6 +2,7 @@ package com.example.feature.extensions.engine
 
 import android.content.Context
 import android.os.Handler
+import android.os.Looper
 import com.example.core.webengine.EngineDownloadRequest
 import com.example.core.webengine.GeckoRuntimeManager
 import com.example.core.webengine.GeckoSessionDelegates
@@ -52,19 +53,28 @@ internal object ExtensionBrowsingDataAndDownloadHelper {
                 result.completeExceptionally(IllegalStateException("Web engine unavailable"))
                 return result
             }
+            val mainHandler = Handler(Looper.getMainLooper())
             onEnqueueDownload(engineRequest).accept(
                 { downloadId ->
                     val safeId = (downloadId ?: 0L).coerceAtLeast(1L).toInt()
-                    val gvDownload = controller.createDownload(safeId)
-                    val startMs = System.currentTimeMillis()
-                    val info = object : WebExtension.Download.Info {
-                        override fun filename(): String = engineRequest.suggestedFileName.orEmpty()
-                        override fun mime(): String = engineRequest.mimeType ?: "application/octet-stream"
-                        override fun referrer(): String = engineRequest.refererUrl.orEmpty()
-                        override fun startTime(): Long = startMs
-                        override fun state(): Int = WebExtension.Download.STATE_IN_PROGRESS
+                    mainHandler.post {
+                        runCatching {
+                            val gvDownload = controller.createDownload(safeId)
+                            val startMs = System.currentTimeMillis()
+                            val info = object : WebExtension.Download.Info {
+                                override fun filename(): String = engineRequest.suggestedFileName.orEmpty()
+                                override fun mime(): String = engineRequest.mimeType ?: "application/octet-stream"
+                                override fun referrer(): String = engineRequest.refererUrl.orEmpty()
+                                override fun startTime(): Long = startMs
+                                override fun state(): Int = WebExtension.Download.STATE_IN_PROGRESS
+                            }
+                            WebExtension.DownloadInitData(gvDownload, info)
+                        }.onSuccess { initData ->
+                            result.complete(initData)
+                        }.onFailure { err ->
+                            result.completeExceptionally(err)
+                        }
                     }
-                    result.complete(WebExtension.DownloadInitData(gvDownload, info))
                 },
                 { err ->
                     result.completeExceptionally(err ?: RuntimeException("Download failed"))

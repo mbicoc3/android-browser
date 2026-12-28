@@ -1,6 +1,6 @@
 # Orbit Browser — Beta Version Roadmap & Phase Checklists
 
-**Current Active Phase:** `Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support` (`v0.6.39-beta`, Build `61`)
+**Current Active Phase:** `Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support` (`v0.6.40-beta`, Build `62`)
 **Promoted From:** `Alpha 0.1 – 0.4` (see `docs/ALPHA_PHASES.md`) & `Beta 0.5` (`v0.5.3-beta`, Build `21`)
 
 ---
@@ -20,7 +20,7 @@
 
 ---
 
-## Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support (Active — `0.6.39-beta`, Build 61)
+## Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support (Active — `0.6.40-beta`, Build 62)
 - [x] **Full Engine Migration (`minSdk = 26`):** Replaced Android System `WebView` (`android.webkit` / `androidx.webkit`) with Mozilla `GeckoView` (`153.0.20260810162159`), unified via `GeckoRuntimeManager`, `GeckoWebEngineSession`, `GeckoSessionDelegates`, `OrbitSessionPool`, and `OrbitGeckoContainer`
 - [x] **Built-in Companion WebExtension (`orbit_companion`):** Bundled native background/content scripts (`OrbitCompanionBridge`) for Shield `webRequest` ad/tracker blocking, cosmetic & mobile-compat CSS injection, direct-image/favicon probes, password autofill/save prompts, `GeckoSiteDataExecutor`, and chunked `blob:` download staging (`GeckoBlobStagingHelper`)
 - [x] **Firefox / AMO WebExtensions Support (`feature/extensions/`):** Enabled `extensionsWebAPIEnabled = true` (`mozAddonManager` installs from `addons.mozilla.org`), `AddonManagerDelegate`/`DebuggerDelegate`/`ExtensionProcessDelegate` live list & recovery sync, local `.xpi` installation via zero-permission `ActivityResultContracts.OpenDocument` + stale temp cleanup, Extensions Manager UI (`ExtensionsScreen` — enable/disable, private-browsing toggle, options/popup, uninstall), interactive `ExtensionPermissionDialog`, and browser/tools-menu `ExtensionPopupSheet` (`window.close()`, external tab routing, & `imePadding()`)
@@ -65,6 +65,7 @@
 - [x] **Background Tab Preview Scaling & Safe Bitmap Recycling (`0.6.37-beta`):** Offloaded `TabPreviewStore` `RGB_565` thumbnail scaling onto `Dispatchers.Default` (with `HARDWARE` bitmap copy handling), safely recycled temporary full-resolution source bitmaps, temporary software copies, and stale discarded preview bitmaps without ever recycling published UI cache bitmaps, and guarded async preview commits with monotonic per-tab tokens under `commitLock` so navigation, removal, or `clear()` can never be overwritten by an older capture
 - [x] **GeckoRuntime Cold-Start Preference Deduplication (`0.6.38-beta`):** Unified `GeckoRuntimeManager` build-time and runtime settings around `RuntimePrefSnapshot`, removed the redundant `applyPreferencesInternal(...)` call immediately after `GeckoRuntime.create(...)`, and skipped unchanged `applyPreferences(...)` engine IPC calls when only unrelated UI preferences change
 - [x] **Optimization Recheck & Edge-Case Hardening (`0.6.39-beta`):** Fixed `isEngineActive`/`isEngineFocused` tracking in `GeckoWebEngineSession` (`deferOpen` init, `reloadInternal` reactivation, and closed-session `pauseSession`), synchronized `OrbitCompanionBridge` Shield config cache check/update against torn concurrent writes, cleared `__orbit_mobile_compat_css` when `keepMobileSitesInBrowser` toggles off dynamically in `orbit_companion/content.js`, lowercased fallback patterns in `orbit_companion/background.js`, computed `tabUrlChanged` inside `uiState.update` in `BrowserWebCallbackHandler.onUrlHistoryUpdated`, and moved `TabPreviewStore.bumpRevision` inside `commitLock` so stale async commits can never resurrect removed/cleared `_tabVersions` entries
+- [x] **Android Lint `WrongThread` Fix (`0.6.40-beta`):** Dispatched `WebExtensionController.createDownload(safeId)` and download init completion onto `Handler(Looper.getMainLooper()).post` with `runCatching` error propagation inside `ExtensionBrowsingDataAndDownloadHelper.buildDownloadDelegate` to resolve the sole `:app:lintDebug` `[WrongThread]` error
 
 ---
 
