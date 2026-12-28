@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.Downloading
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Pause
@@ -46,6 +47,7 @@ import com.example.core.database.entity.DownloadStatus
 import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.theme.OrbitSpacing
+import com.example.feature.downloads.engine.DownloadOpenHelper
 
 @Composable
 fun DownloadItemCard(
@@ -225,20 +227,24 @@ private fun resolveDownloadIcon(status: DownloadStatus, fileName: String, mimeTy
     if (status == DownloadStatus.PAUSED) return Icons.Outlined.PauseCircleOutline
     if (status == DownloadStatus.QUEUED || status == DownloadStatus.DOWNLOADING) return Icons.Outlined.Downloading
 
-    val lower = fileName.lowercase()
-    val mime = mimeType.lowercase()
+    val effectiveMime = DownloadOpenHelper.resolveEffectiveMimeType(fileName = fileName, storedMime = mimeType)
+    val ext = DownloadOpenHelper.extractExtension(fileName)
     return when {
-        mime.startsWith("image/") || lower.endsWith(".jpg") || lower.endsWith(".png") || lower.endsWith(".webp") ->
-            Icons.Outlined.Image
-        mime.startsWith("video/") || lower.endsWith(".mp4") || lower.endsWith(".mkv") ->
-            Icons.Outlined.VideoFile
-        mime.startsWith("audio/") || lower.endsWith(".mp3") || lower.endsWith(".m4a") ->
-            Icons.Outlined.AudioFile
-        lower.endsWith(".apk") -> Icons.Outlined.Android
-        lower.endsWith(".zip") || lower.endsWith(".rar") || lower.endsWith(".7z") || lower.endsWith(".tar") ->
-            Icons.Outlined.FolderZip
-        mime.contains("pdf") || lower.endsWith(".pdf") || lower.endsWith(".doc") || lower.endsWith(".txt") ->
-            Icons.Outlined.Description
+        effectiveMime == DownloadOpenHelper.MIME_XPI || ext == "xpi" -> Icons.Outlined.Extension
+        effectiveMime == DownloadOpenHelper.MIME_APK || ext == "apk" -> Icons.Outlined.Android
+        effectiveMime.startsWith("image/") -> Icons.Outlined.Image
+        effectiveMime.startsWith("video/") -> Icons.Outlined.VideoFile
+        effectiveMime.startsWith("audio/") -> Icons.Outlined.AudioFile
+        effectiveMime.contains("zip") || effectiveMime.contains("rar") ||
+            effectiveMime.contains("7z") || effectiveMime.contains("gzip") ||
+            effectiveMime.contains("tar") || effectiveMime.contains("bzip") ||
+            effectiveMime.contains("xz") -> Icons.Outlined.FolderZip
+        effectiveMime.contains("pdf") || effectiveMime.contains("epub") ||
+            effectiveMime.startsWith("text/") || effectiveMime.contains("word") ||
+            effectiveMime.contains("excel") || effectiveMime.contains("spreadsheet") ||
+            effectiveMime.contains("powerpoint") || effectiveMime.contains("presentation") ||
+            effectiveMime.contains("opendocument") || effectiveMime.contains("json") ||
+            effectiveMime.contains("xml") || effectiveMime.contains("rtf") -> Icons.Outlined.Description
         else -> Icons.Outlined.DownloadDone
     }
 }

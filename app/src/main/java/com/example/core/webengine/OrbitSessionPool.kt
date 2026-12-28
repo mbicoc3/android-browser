@@ -42,7 +42,8 @@ typealias WebEngineSessionFactory = (
 class OrbitSessionPool(
     private val contentBlocker: ContentBlockerEngine,
     private val passwordCoordinator: BrowserPasswordCoordinator? = null,
-    private val sessionFactory: WebEngineSessionFactory = OrbitSessionPoolCallbacks::defaultGeckoSessionFactory
+    private val sessionFactory: WebEngineSessionFactory = OrbitSessionPoolCallbacks::defaultGeckoSessionFactory,
+    val previewStore: TabPreviewStore = TabPreviewStore()
 ) {
     private val sessions = ConcurrentHashMap<String, WebEngineSession>()
     private val lruLock = Any()
@@ -77,7 +78,6 @@ class OrbitSessionPool(
     private val miniChromeRef = AtomicReference<EngineChromeUiHandlers?>(null)
     private val miniDetailedDownloadRef = AtomicReference<((EngineDownloadRequest) -> Unit)?>(null)
 
-    val previewStore = TabPreviewStore()
     val hibernationStore = WebTabHibernationStore()
 
     private val _memoryStats = MutableStateFlow(PoolMemoryStats())

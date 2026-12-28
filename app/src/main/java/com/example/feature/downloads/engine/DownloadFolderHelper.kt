@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
-import androidx.core.content.FileProvider
 import com.example.core.database.entity.DownloadEntity
 import com.example.feature.downloads.model.DownloadProbeResult
 import okhttp3.OkHttpClient
@@ -261,28 +260,23 @@ object DownloadFolderHelper {
     }
 
     fun openDownloadedItem(context: Context, entity: DownloadEntity): Boolean {
-        val uri = resolvePlayableUri(context, entity) ?: return false
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, entity.mimeType.substringBefore(';').ifBlank { "*/*" })
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        val prepared = DownloadOpenHelper.prepareDownloadForOpen(context, entity).getOrNull() ?: return false
+        return when (val result = DownloadOpenHelper.openPreparedFile(context, prepared)) {
+            DownloadOpenResult.Opened -> true
+            is DownloadOpenResult.ChooseApp -> {
+                val intent = DownloadOpenHelper.buildViewIntent(context, result.file)
+                runCatching {
+                    context.startActivity(intent)
+                    true
+                }.getOrDefault(false)
+            }
+            else -> false
         }
-        return runCatching {
-            context.startActivity(Intent.createChooser(intent, entity.fileName))
-            true
-        }.getOrDefault(false)
     }
 
     fun shareDownloadedItem(context: Context, entity: DownloadEntity): Boolean {
-        val uri = resolvePlayableUri(context, entity) ?: return false
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = entity.mimeType.substringBefore(';').ifBlank { "*/*" }
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        return runCatching {
-            context.startActivity(Intent.createChooser(intent, entity.fileName))
-            true
-        }.getOrDefault(false)
+        val prepared = DownloadOpenHelper.prepareDownloadForOpen(context, entity).getOrNull() ?: return false
+        return DownloadOpenHelper.sharePreparedFile(context, prepared)
     }
 
     fun deleteDownloadedFiles(context: Context, entity: DownloadEntity) {
@@ -302,18 +296,6 @@ object DownloadFolderHelper {
         if (stagingPath.isBlank()) return
         runCatching { File(stagingPath).delete() }
         runCatching { File("$stagingPath.meta.json").delete() }
-    }
-
-    private fun resolvePlayableUri(context: Context, entity: DownloadEntity): Uri? {
-        if (entity.localPath.isBlank()) return null
-        if (entity.localPath.startsWith("content://")) {
-            return Uri.parse(entity.localPath)
-        }
-        val file = File(entity.localPath)
-        if (!file.exists()) return null
-        return runCatching {
-            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        }.getOrNull()
     }
 
     private fun resolveUniqueFile(dir: File, name: String): File {

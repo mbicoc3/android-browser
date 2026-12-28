@@ -182,7 +182,7 @@ class TabPreviewAndCollectionsTest {
 
     @Test
     fun tabPreviewStore_updatesSameTabOnForceCapture_andInvalidatesOnUrlChange() {
-        val store = TabPreviewStore()
+        val store = TabPreviewStore(processingDispatcher = kotlinx.coroutines.Dispatchers.Unconfined)
         val session = FakePreviewSession(
             currentUrl = "https://example.com/page-1",
             width = 720,
@@ -221,7 +221,7 @@ class TabPreviewAndCollectionsTest {
 
     @Test
     fun tabPreviewStore_expectedUrlRejectsMismatchedUrl_andTabVersionsIncrementsPerTab() {
-        val store = TabPreviewStore()
+        val store = TabPreviewStore(processingDispatcher = kotlinx.coroutines.Dispatchers.Unconfined)
         val session = FakePreviewSession(
             currentUrl = "https://example.com/alpha",
             width = 480,
@@ -263,6 +263,95 @@ class TabPreviewAndCollectionsTest {
         assertTrue(verAfterBeta > verAfterAlpha)
         assertNotNull(store.getPreview("tab-x", "https://example.com/beta"))
         assertNull(store.getPreview("tab-x", "https://example.com/alpha"))
+    }
+
+    @Test
+    fun tabPreviewStore_scalesOffMainThreadAndRecyclesTemporarySourceBitmap() {
+        val store = TabPreviewStore()
+        val callerThread = Thread.currentThread()
+        val capturedSource = Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888).apply {
+            Canvas(this).drawColor(Color.MAGENTA)
+        }
+        val completed = java.util.concurrent.CountDownLatch(1)
+        val callbackThread = java.util.concurrent.atomic.AtomicReference<Thread?>()
+        val session = object : WebEngineSession {
+            override var currentUrl: String? = "https://example.com/async"
+            override val backend: WebEngineBackend = WebEngineBackend.MOZILLA_GECKOVIEW
+            override val currentTitle: String? = "Async"
+            override fun loadUrl(url: String) { currentUrl = url }
+            override fun reload() = Unit
+            override fun stopLoading() = Unit
+            override fun goBack() = Unit
+            override fun goForward() = Unit
+            override fun findAllAsync(query: String) = Unit
+            override fun findNext(forward: Boolean) = Unit
+            override fun clearMatches() = Unit
+            override fun evaluateScript(script: String, onResult: ((String?) -> Unit)?) { onResult?.invoke(null) }
+            override fun clearHttpCache() = Unit
+            override fun pauseSession() = Unit
+            override fun resumeSession() = Unit
+            override fun saveSessionState(outState: Bundle): Boolean = false
+            override fun restoreSessionState(inState: Bundle): Boolean = false
+            override fun destroySession() = Unit
+            override fun captureVisualPreview(onResult: (Bitmap?) -> Unit) {
+                onResult(capturedSource)
+            }
+        }
+
+        store.captureFromSession(
+            tabId = "async-tab",
+            session = session,
+            force = true,
+            onCompleted = {
+                callbackThread.set(Thread.currentThread())
+                completed.countDown()
+            }
+        )
+
+        assertTrue(completed.await(3, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue(callbackThread.get() !== callerThread)
+        assertTrue("Temporary full-size source bitmap should be recycled", capturedSource.isRecycled)
+        val preview = store.getPreview("async-tab", "https://example.com/async")
+        assertNotNull(preview)
+        assertEquals(Bitmap.Config.RGB_565, preview!!.config)
+        assertTrue(!preview.isRecycled)
+
+        // Ensure stale async capture does not repopulate cache if URL changes mid-scale.
+        val staleSource = Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888)
+        val staleDone = java.util.concurrent.CountDownLatch(1)
+        val staleSession = object : WebEngineSession {
+            override var currentUrl: String? = "https://example.com/old"
+            override val backend: WebEngineBackend = WebEngineBackend.MOZILLA_GECKOVIEW
+            override val currentTitle: String? = "Old"
+            override fun loadUrl(url: String) { currentUrl = url }
+            override fun reload() = Unit
+            override fun stopLoading() = Unit
+            override fun goBack() = Unit
+            override fun goForward() = Unit
+            override fun findAllAsync(query: String) = Unit
+            override fun findNext(forward: Boolean) = Unit
+            override fun clearMatches() = Unit
+            override fun evaluateScript(script: String, onResult: ((String?) -> Unit)?) { onResult?.invoke(null) }
+            override fun clearHttpCache() = Unit
+            override fun pauseSession() = Unit
+            override fun resumeSession() = Unit
+            override fun saveSessionState(outState: Bundle): Boolean = false
+            override fun restoreSessionState(inState: Bundle): Boolean = false
+            override fun destroySession() = Unit
+            override fun captureVisualPreview(onResult: (Bitmap?) -> Unit) {
+                onResult(staleSource)
+            }
+        }
+        store.captureFromSession(
+            tabId = "stale-tab",
+            session = staleSession,
+            force = true,
+            onCompleted = { staleDone.countDown() }
+        )
+        store.clear()
+        assertTrue(staleDone.await(3, java.util.concurrent.TimeUnit.SECONDS))
+        assertNull(store.getPreview("stale-tab"))
+        assertTrue(staleSource.isRecycled)
     }
 
     @Test

@@ -261,6 +261,11 @@ internal object BrowserFileChooserHelper {
             if (extraIntents.isNotEmpty()) {
                 putExtra(Intent.EXTRA_INITIAL_INTENTS, extraIntents.toTypedArray())
             }
+            val captureClip = extraIntents.firstNotNullOfOrNull { it.clipData } ?: primary.clipData
+            if (captureClip != null) {
+                clipData = captureClip
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
         }
     }
 

@@ -1,7 +1,6 @@
 package com.example.feature.browser.ui
 
 import android.content.Context
-import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
@@ -179,8 +178,8 @@ internal fun MiniBrowserSheet(
     val clipboardPreview = remember(miniState.isSheetVisible, miniState.hasActiveSession, miniState.activeMiniTabId) {
         if (OrbitClipboardHelper.hasClipboardText(context, clipboardManager)) {
             OrbitClipboardHelper.readClipboardText(context, clipboardManager)
-                ?.trim()
-                ?.takeIf { it.isNotBlank() && it != miniState.url }
+                .trim()
+                .takeIf { it.isNotBlank() && it != miniState.url }
         } else null
     }
 
@@ -214,14 +213,11 @@ internal fun MiniBrowserSheet(
         },
         onSharePage = {
             if (miniState.url.isNotBlank()) {
-                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, miniState.title)
-                    putExtra(Intent.EXTRA_TEXT, miniState.url)
-                }
-                runCatching {
-                    context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.mini_browser_share)))
-                }
+                com.example.core.common.OrbitShareHelper.shareWithChooser(
+                    context = context,
+                    title = miniState.title,
+                    text = miniState.url
+                )
             }
         },
         onGoHome = viewModel::resetMiniBrowserToStart,
@@ -511,6 +507,7 @@ internal fun MiniBrowserSheetContent(
         OrbitModalBottomSheet(
             onDismissRequest = onMinimize,
             scrollable = false,
+            applyImePadding = false,
             horizontalPadding = 0.dp,
             bottomPadding = 0.dp,
             verticalSpacing = 6.dp,

@@ -200,7 +200,11 @@ class AppContainer(context: Context) {
         get() = NetworkClientFactory.siteUnblockManager
 
     val extensionManager: GeckoExtensionManager by lazy {
-        GeckoExtensionManager(appContext)
+        GeckoExtensionManager(
+            context = appContext,
+            historyRepositoryProvider = { historyRepository },
+            downloadRepositoryProvider = { downloadRepository }
+        )
     }
 
     fun browserViewModelFactory(): ViewModelProvider.Factory = factory {

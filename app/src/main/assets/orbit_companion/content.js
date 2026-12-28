@@ -40,6 +40,29 @@
     }
   }
 
+  const APP_NAG_HOSTS = [
+    "x.com", "twitter.com", "reddit.com", "instagram.com",
+    "threads.net", "quora.com", "pinterest.com", "tiktok.com",
+    "medium.com", "facebook.com"
+  ];
+  const BLOCKED_APP_SCHEME_REGEX = /^(intent|market|twitter|x|reddit|instagram|fb|fbapi|threads|quora|pinterest|tiktok|musically|snssdk\d*|medium):/i;
+  const AUTH_CONSENT_PATH_REGEX = /\/(dialog|oauth|login|signin|signup|consent|checkpoint|two_step_verification|privacy\/consent|cookie)/;
+  const MODAL_SELECTOR = 'dialog[open],[role="dialog"],[aria-modal="true"],[data-radix-portal],[data-headlessui-portal]';
+  const SEARCH_NAME_REGEX = /\b(search|query|filter|q)\b/;
+  const PWD_EXCLUDE_REGEX = /captcha|otp|totp|cvv/;
+  const USERNAME_HINT_REGEX = /user|email|mail|login|signin|account|handle|identifier|member|phone|mobile/;
+  const USERNAME_STRICT_HINT_REGEX = /user|email|mail|login|signin|account|handle|identifier/;
+  const PWD_CURRENT_REGEX = /old|current/;
+  const PWD_NEW_REGEX = /new|confirm|repeat/;
+  const CODE_PIN_SEARCH_REGEX = /code|pin|search/;
+  const CODE_PIN_REGEX = /code|pin/;
+  const BLOB_SCHEME_REGEX = /^blob:/i;
+  const DATA_SCHEME_REGEX = /^data:/i;
+  const FAVICON_SIZE_REGEX = /(\d+)/;
+  const FAVICON_COMBINED_SELECTOR =
+    'link[rel="apple-touch-icon"],link[rel="apple-touch-icon-precomposed"],link[rel~="icon"],link[rel="shortcut icon"],link[rel="fluid-icon"],meta[name="msapplication-TileImage"]';
+  const NEGATIVE_PWD_CACHE_TTL_MS = 1500;
+
   function applyStyleTag(id, cssText) {
     try {
       if (!cssText) {
@@ -53,74 +76,82 @@
         el.id = id;
         (document.head || document.documentElement).appendChild(el);
       }
-      el.textContent = cssText;
+      if (el.textContent !== cssText) {
+        el.textContent = cssText;
+      }
     } catch (_e) {}
   }
 
   function isAppNagHost(hostname) {
     if (!hostname) return false;
     const h = hostname.toLowerCase();
-    const bases = [
-      "x.com", "twitter.com", "reddit.com", "instagram.com",
-      "threads.net", "quora.com", "pinterest.com", "tiktok.com",
-      "medium.com", "facebook.com"
-    ];
-    for (let i = 0; i < bases.length; i++) {
-      if (h === bases[i] || h.endsWith("." + bases[i])) return true;
+    for (let i = 0; i < APP_NAG_HOSTS.length; i++) {
+      const base = APP_NAG_HOSTS[i];
+      if (h === base || h.endsWith("." + base)) return true;
     }
     return false;
   }
 
   let lastCompatSig = "";
   let lastCompatOverflowCheckedHost = "";
+  let overflowFixScheduled = false;
+
+  function unlockScrollOverflowIfNeeded(el) {
+    if (!el) return;
+    const inlineOverflow = el.style && el.style.overflow ? el.style.overflow : "";
+    if (inlineOverflow === "auto") return;
+    if (inlineOverflow === "hidden" || getComputedStyle(el).overflow === "hidden") {
+      el.style.setProperty("overflow", "auto", "important");
+    }
+  }
+
+  function scheduleAppNagOverflowCheck(host) {
+    if (overflowFixScheduled || !isAppNagHost(host) || host === lastCompatOverflowCheckedHost) return;
+    const path = (window.location ? window.location.pathname : "").toLowerCase();
+    if (AUTH_CONSENT_PATH_REGEX.test(path)) return;
+    overflowFixScheduled = true;
+    const run = () => {
+      overflowFixScheduled = false;
+      try {
+        if (!sessionConfig.keepMobileSitesInBrowser) return;
+        const currentHost = window.location ? window.location.hostname : "";
+        if (!isAppNagHost(currentHost) || currentHost === lastCompatOverflowCheckedHost) return;
+        lastCompatOverflowCheckedHost = currentHost;
+        let hasModal = !!document.querySelector(MODAL_SELECTOR);
+        if (!hasModal) {
+          try {
+            hasModal = !!document.querySelector("[popover]:popover-open");
+          } catch (_p) {}
+        }
+        if (!hasModal) {
+          unlockScrollOverflowIfNeeded(document.documentElement);
+          unlockScrollOverflowIfNeeded(document.body);
+        }
+      } catch (_e) {}
+    };
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(run);
+    } else {
+      setTimeout(run, 16);
+    }
+  }
 
   function applyMobileCompatGuards() {
-    if (!sessionConfig.keepMobileSitesInBrowser) return;
+    if (!sessionConfig.keepMobileSitesInBrowser) {
+      if (lastCompatSig !== "0") {
+        lastCompatSig = "0";
+        applyStyleTag("__orbit_mobile_compat_css", "");
+      }
+      return;
+    }
     const compatCss = sessionConfig.mobileCompatCss || "";
     const sig = "1|" + compatCss;
     if (sig !== lastCompatSig) {
       lastCompatSig = sig;
       applyStyleTag("__orbit_mobile_compat_css", compatCss);
     }
-    if (!window.__orbitMobileCompatInstalled) {
-      window.__orbitMobileCompatInstalled = true;
-      const blocked = /^(intent|market|twitter|x|reddit|instagram|fb|fbapi|threads|quora|pinterest|tiktok|musically|snssdk\d*|medium):/i;
-      document.addEventListener(
-        "click",
-        (e) => {
-          const el = e.target && e.target.closest ? e.target.closest("a[href]") : null;
-          if (!el) return;
-          const href = (el.getAttribute("href") || "").trim();
-          if (blocked.test(href)) {
-            e.preventDefault();
-            e.stopPropagation();
-          }
-        },
-        true
-      );
-    }
-    try {
-      const host = window.location ? window.location.hostname : "";
-      if (!isAppNagHost(host) || host === lastCompatOverflowCheckedHost) return;
-      lastCompatOverflowCheckedHost = host;
-      const path = (window.location ? window.location.pathname : "").toLowerCase();
-      const isAuthOrConsentPath = /\/(dialog|oauth|login|signin|signup|consent|checkpoint|two_step_verification|privacy\/consent|cookie)/.test(path);
-      if (isAuthOrConsentPath) return;
-      let hasModal = !!document.querySelector('dialog[open],[role="dialog"],[aria-modal="true"],[data-radix-portal],[data-headlessui-portal]');
-      if (!hasModal) {
-        try {
-          hasModal = !!document.querySelector('[popover]:popover-open');
-        } catch (_p) {}
-      }
-      if (!hasModal) {
-        if (document.documentElement && getComputedStyle(document.documentElement).overflow === "hidden") {
-          document.documentElement.style.setProperty("overflow", "auto", "important");
-        }
-        if (document.body && getComputedStyle(document.body).overflow === "hidden") {
-          document.body.style.setProperty("overflow", "auto", "important");
-        }
-      }
-    } catch (_e) {}
+    const host = window.location ? window.location.hostname : "";
+    scheduleAppNagOverflowCheck(host);
   }
 
   // ---- Password Form Detection & Autofill ----
@@ -133,6 +164,28 @@
   let pendingUserTimer = null;
   let lastReportedDirectImage = false;
   let mediaInspectScheduled = false;
+  let lastNoPassUrl = "";
+  let lastNoPassAt = 0;
+
+  function pageHasPasswordInput(scope) {
+    if (hasSeenPasswordInput) return true;
+    if (scope && scope !== document && scope.querySelector('input[type="password"]') !== null) {
+      hasSeenPasswordInput = true;
+      return true;
+    }
+    const href = window.location ? window.location.href : "";
+    const now = Date.now();
+    if (href === lastNoPassUrl && now - lastNoPassAt < NEGATIVE_PWD_CACHE_TTL_MS) {
+      return false;
+    }
+    if (document.querySelector('input[type="password"]') !== null) {
+      hasSeenPasswordInput = true;
+      return true;
+    }
+    lastNoPassUrl = href;
+    lastNoPassAt = now;
+    return false;
+  }
 
   function storageKeyForOrigin() {
     return "__orbit_pending_user_" + (window.location ? window.location.origin : "");
@@ -157,8 +210,8 @@
     passes.forEach((p) => {
       const ac = (p.getAttribute("autocomplete") || "").toLowerCase();
       const nm = (p.name || p.id || p.placeholder || "").toLowerCase();
-      if (ac === "current-password" || /old|current/.test(nm)) hasCurrent = true;
-      if (ac === "new-password" || /new|confirm|repeat/.test(nm)) hasNew = true;
+      if (ac === "current-password" || PWD_CURRENT_REGEX.test(nm)) hasCurrent = true;
+      if (ac === "new-password" || PWD_NEW_REGEX.test(nm)) hasNew = true;
     });
     if (hasCurrent && hasNew) return "password_change";
     if (hasNew || passes.length >= 2) return "registration";
@@ -170,39 +223,38 @@
     const t = (el.type || "").toLowerCase();
     const role = (el.getAttribute("role") || "").toLowerCase();
     const nm = (el.name || el.id || el.placeholder || el.getAttribute("aria-label") || "").toLowerCase();
-    return t === "search" || role === "searchbox" || /\b(search|query|filter|q)\b/.test(nm);
+    return t === "search" || role === "searchbox" || SEARCH_NAME_REGEX.test(nm);
   }
 
-  function isUsernameLikeInput(el) {
+  function isUsernameLikeInput(el, precomputedScope) {
     if (!el || el.tagName !== "INPUT" || el.disabled || el.readOnly) return false;
-    if (isSearchLike(el)) return false;
     const t = (el.type || "text").toLowerCase();
+    if (t !== "email" && t !== "text" && t !== "tel") return false;
+    if (isSearchLike(el)) return false;
     if (t === "email") return true;
-    if (t === "text" || t === "tel") {
-      const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
-      const im = (el.getAttribute("inputmode") || "").toLowerCase();
-      const nm = (el.name || el.id || el.placeholder || el.getAttribute("aria-label") || "").toLowerCase();
-      if (/captcha|otp|totp|cvv/.test(nm)) return false;
-      if (
-        im === "email" ||
-        ac === "username" ||
-        ac === "email" ||
-        /user|email|mail|login|signin|account|handle|identifier|member|phone|mobile/.test(nm)
-      ) {
-        return true;
-      }
-      const sc = resolveScope(el);
-      if (sc && sc.querySelector('input[type="password"]') !== null && !/code|pin|search/.test(nm)) {
-        return true;
-      }
+    const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
+    const im = (el.getAttribute("inputmode") || "").toLowerCase();
+    const nm = (el.name || el.id || el.placeholder || el.getAttribute("aria-label") || "").toLowerCase();
+    if (PWD_EXCLUDE_REGEX.test(nm)) return false;
+    if (
+      im === "email" ||
+      ac === "username" ||
+      ac === "email" ||
+      USERNAME_HINT_REGEX.test(nm)
+    ) {
+      return true;
+    }
+    const sc = precomputedScope || resolveScope(el);
+    if (sc && !CODE_PIN_SEARCH_REGEX.test(nm) && pageHasPasswordInput(sc)) {
+      return true;
     }
     return false;
   }
 
-  function isLoginLikeInput(el) {
+  function isLoginLikeInput(el, precomputedScope) {
     if (!el || el.tagName !== "INPUT" || el.disabled || el.readOnly) return false;
     if ((el.type || "text").toLowerCase() === "password") return true;
-    return isUsernameLikeInput(el);
+    return isUsernameLikeInput(el, precomputedScope);
   }
 
   function findUsernameValue(scope) {
@@ -219,17 +271,17 @@
         const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
         const im = (el.getAttribute("inputmode") || "").toLowerCase();
         const nm = (el.name || el.id || el.placeholder || el.getAttribute("aria-label") || "").toLowerCase();
-        if (isSearchLike(el) || /captcha|otp|totp|cvv/.test(nm)) continue;
+        if (isSearchLike(el) || PWD_EXCLUDE_REGEX.test(nm)) continue;
         if (
           el.type === "email" ||
           im === "email" ||
           ac === "username" ||
           ac === "email" ||
-          /user|email|mail|login|signin|account|handle|identifier/.test(nm)
+          USERNAME_STRICT_HINT_REGEX.test(nm)
         ) {
           return v;
         }
-        if (!fallbackVal && el.type !== "hidden" && !/code|pin/.test(nm)) {
+        if (!fallbackVal && el.type !== "hidden" && !CODE_PIN_REGEX.test(nm)) {
           fallbackVal = v;
         }
       }
@@ -305,15 +357,11 @@
     if ((target.type || "").toLowerCase() === "password") {
       hasSeenPasswordInput = true;
     }
-    if (!isLoginLikeInput(target)) return;
+    const scope = resolveScope(target);
+    if (!isLoginLikeInput(target, scope)) return;
     window.__orbitLastFocusedInput = target;
     if (Date.now() < (window.__orbitAutofillSuppressUntil || 0)) return;
-    const scope = resolveScope(target);
-    const hasPass =
-      hasSeenPasswordInput ||
-      scope.querySelector('input[type="password"]') !== null ||
-      document.querySelector('input[type="password"]') !== null;
-    if (hasPass) hasSeenPasswordInput = true;
+    const hasPass = pageHasPasswordInput(scope);
     const hasUser =
       target.type !== "password" ||
       scope.querySelector('input[type="email"],input[autocomplete="username"],input[type="text"]') !== null;
@@ -326,29 +374,37 @@
     });
   }
 
+  function handleDocumentClickCapture(e) {
+    const target = e.target;
+    if (sessionConfig.keepMobileSitesInBrowser && target && target.nodeType === 1 && target.closest) {
+      const link = target.closest("a[href]");
+      if (link) {
+        const href = (link.getAttribute("href") || "").trim();
+        if (href.indexOf(":") > 0 && BLOCKED_APP_SCHEME_REGEX.test(href)) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+      }
+    }
+    if (target && target.tagName === "INPUT" && document.activeElement === target) {
+      reportFocus(target);
+    }
+    if (!hasSeenPasswordInput && !lastTyped && !pendingUserValue) return;
+    const btn =
+      target && target.closest ? target.closest('button,input[type="submit"],input[type="button"],[role="button"]') : null;
+    if (!btn) return;
+    flushPendingUser();
+    const scope = btn.form || (btn.closest ? btn.closest("form") : null) || resolveScope(btn);
+    captureScope(scope);
+  }
+
   function attachPasswordListeners() {
     if (pwdAttached) return;
     pwdAttached = true;
 
     document.addEventListener("focusin", (e) => reportFocus(e.target), true);
-
-    document.addEventListener(
-      "click",
-      (e) => {
-        const target = e.target;
-        if (target && target.tagName === "INPUT" && isLoginLikeInput(target) && document.activeElement === target) {
-          reportFocus(target);
-        }
-        if (!hasSeenPasswordInput && !lastTyped && !pendingUserValue) return;
-        const btn =
-          target && target.closest ? target.closest('button,input[type="submit"],input[type="button"],[role="button"]') : null;
-        if (!btn) return;
-        flushPendingUser();
-        const scope = btn.form || (btn.closest ? btn.closest("form") : null) || resolveScope(btn);
-        captureScope(scope);
-      },
-      true
-    );
+    document.addEventListener("click", handleDocumentClickCapture, true);
 
     document.addEventListener(
       "input",
@@ -560,42 +616,49 @@
 
     try {
       const out = [];
-      const pushUnique = (u) => {
-        if (u && typeof u === "string" && out.indexOf(u) === -1) out.push(u);
-      };
-      const selectors = [
-        'link[rel="apple-touch-icon"]',
-        'link[rel="apple-touch-icon-precomposed"]',
-        'link[rel~="icon"]',
-        'link[rel="shortcut icon"]',
-        'link[rel="fluid-icon"]',
-        'meta[name="msapplication-TileImage"]'
-      ];
+      const seen = new Set();
+      const iconRoot = document.head || document;
+      let nodes = iconRoot.querySelectorAll(FAVICON_COMBINED_SELECTOR);
+      if ((!nodes || nodes.length === 0) && iconRoot !== document) {
+        nodes = document.querySelectorAll(FAVICON_COMBINED_SELECTOR);
+      }
       const items = [];
-      selectors.forEach((sel, idx) => {
-        const nodes = document.querySelectorAll(sel);
-        for (let i = 0; i < nodes.length; i++) {
-          const el = nodes[i];
-          const u = el.href || el.content || el.getAttribute("href") || el.getAttribute("content") || "";
-          if (!u) continue;
-          const szAttr = (el.getAttribute("sizes") || "").toLowerCase();
-          let w = 0;
-          if (szAttr === "any") w = 256;
-          else {
-            const m = szAttr.match(/(\d+)/);
-            if (m) w = parseInt(m[1], 10) || 0;
-          }
-          const isSvg = u.toLowerCase().indexOf(".svg") !== -1 || (el.type || "").toLowerCase().indexOf("svg") !== -1;
-          items.push({ u: u, score: 100 - idx * 10 + Math.min(w, 256) / 8 - (isSvg ? 40 : 0) });
+      for (let i = 0; i < nodes.length; i++) {
+        const el = nodes[i];
+        const u = el.href || el.content || el.getAttribute("href") || el.getAttribute("content") || "";
+        if (!u) continue;
+        let idx = 5;
+        if (el.tagName === "LINK") {
+          const rel = (el.getAttribute("rel") || "").toLowerCase();
+          if (rel === "apple-touch-icon") idx = 0;
+          else if (rel === "apple-touch-icon-precomposed") idx = 1;
+          else if (rel === "shortcut icon") idx = 3;
+          else if (rel === "fluid-icon") idx = 4;
+          else idx = 2;
         }
-      });
+        const szAttr = (el.getAttribute("sizes") || "").toLowerCase();
+        let w = 0;
+        if (szAttr === "any") w = 256;
+        else {
+          const m = szAttr.match(FAVICON_SIZE_REGEX);
+          if (m) w = parseInt(m[1], 10) || 0;
+        }
+        const isSvg = u.toLowerCase().indexOf(".svg") !== -1 || (el.type || "").toLowerCase().indexOf("svg") !== -1;
+        items.push({ u: u, score: 100 - idx * 10 + Math.min(w, 256) / 8 - (isSvg ? 40 : 0) });
+      }
       items.sort((a, b) => b.score - a.score);
-      items.forEach((it) => pushUnique(it.u));
+      for (let i = 0; i < items.length && out.length < 8; i++) {
+        const u = items[i].u;
+        if (u && typeof u === "string" && !seen.has(u)) {
+          seen.add(u);
+          out.push(u);
+        }
+      }
       if (out.length > 0) {
         postToNative({
           type: "favicons",
           pageUrl: location.href,
-          urls: out.slice(0, 8)
+          urls: out
         });
       }
     } catch (_e) {}
@@ -872,16 +935,16 @@
     "click",
     (e) => {
       try {
-        if (e.defaultPrevented) return;
-        const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+        if (e.defaultPrevented || !e.target || !e.target.closest) return;
+        const a = e.target.closest("a[href]");
         if (!a) return;
         const rawHref = (a.getAttribute("href") || "").trim();
         const resolvedHref = (a.href || rawHref).trim();
         if (!resolvedHref) return;
         const hasDownload = a.hasAttribute("download");
-        const isBlob = /^blob:/i.test(resolvedHref);
-        const isData = /^data:/i.test(resolvedHref);
+        const isBlob = BLOB_SCHEME_REGEX.test(resolvedHref);
         if (!hasDownload && !isBlob) return;
+        const isData = DATA_SCHEME_REGEX.test(resolvedHref);
         const nameAttr = (a.getAttribute("download") || a.download || "").trim();
         const typeAttr = (a.getAttribute("type") || a.type || "").trim();
         if (isBlob) {

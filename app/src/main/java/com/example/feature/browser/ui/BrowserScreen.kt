@@ -46,6 +46,7 @@ import com.example.core.webengine.OrbitSessionPool
 import com.example.core.webengine.OrbitViewportMetrics
 import com.example.core.webengine.WebEngineSession
 import com.example.R
+import com.example.feature.browser.model.TabGroupModel
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.browser.viewmodel.BrowserViewModel
 import com.example.feature.browser.webview.PullRefreshCallbacks
@@ -416,19 +417,77 @@ fun BrowserScreen(
         }
     }
 
-    val handleModuleAction: (BrowserFeatureModule) -> Unit = { module ->
-        dispatchBrowserModuleAction(
-            context = context, module = module, activeTab = activeTab, viewModel = viewModel,
-            onBeforeTabChange = captureActiveTabPreviewNow, onNavigateToRoute = onNavigateToRoute
-        )
+    val latestActiveTab = rememberUpdatedState(activeTab)
+    val handleModuleAction: (BrowserFeatureModule) -> Unit = remember(
+        context, viewModel, captureActiveTabPreviewNow, onNavigateToRoute
+    ) {
+        { module ->
+            dispatchBrowserModuleAction(
+                context = context,
+                module = module,
+                activeTab = latestActiveTab.value,
+                viewModel = viewModel,
+                onBeforeTabChange = captureActiveTabPreviewNow,
+                onNavigateToRoute = onNavigateToRoute
+            )
+        }
     }
 
     val isDarkTheme = isOrbitDarkTheme(state.preferences.themeMode)
     val isLightSolidStart = state.preferences.startBackgroundMode == StartBackgroundMode.SOLID && !isDarkTheme
-    val activeGroup = activeTab?.groupId?.let { gid -> state.tabGroups.firstOrNull { it.id == gid } }
-    val activeGroupTabs = remember(activeGroup?.id, state.tabs) {
-        if (activeGroup != null) state.tabs.filter { it.groupId == activeGroup.id } else emptyList()
+    val activeGroupId = activeTab?.groupId
+    val activeGroup = remember(activeGroupId, state.tabGroups) {
+        activeGroupId?.let { gid -> state.tabGroups.firstOrNull { it.id == gid } }
     }
+    val groupTabsDisplayKey = remember(activeGroup?.id, state.tabs) {
+        val gid = activeGroup?.id ?: return@remember emptyList()
+        buildList {
+            for (tab in state.tabs) {
+                if (tab.groupId == gid) {
+                    add(Triple(tab.id, tab.title, tab.url))
+                }
+            }
+        }
+    }
+    val activeGroupTabs = remember(activeGroup?.id, groupTabsDisplayKey) {
+        val gid = activeGroup?.id ?: return@remember emptyList()
+        state.tabs.filter { it.groupId == gid }
+    }
+
+    val onSelectGroupTab = remember(viewModel, captureActiveTabPreviewNow) {
+        { targetTabId: String ->
+            if (latestActiveTabId.value != null && targetTabId != latestActiveTabId.value) {
+                captureActiveTabPreviewNow()
+                viewModel.selectTab(targetTabId)
+            }
+        }
+    }
+    val onNewTabInGroup = remember(viewModel, captureActiveTabPreviewNow) {
+        { group: TabGroupModel ->
+            captureActiveTabPreviewNow()
+            viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito = group.isIncognito, groupId = group.id)
+        }
+    }
+    val onBottomBack: () -> Unit = remember(viewModel) { { viewModel.goBack() } }
+    val onBottomNewTab = remember(viewModel, captureActiveTabPreviewNow) {
+        { captureActiveTabPreviewNow(); viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL) }
+    }
+    val onBottomGoHome = remember(viewModel, captureActiveTabPreviewNow) {
+        { if (!latestIsStartPage.value) { captureActiveTabPreviewNow(); viewModel.goHome() } }
+    }
+    val onBottomOpenTabs = remember(captureActiveTabPreviewNow, onOpenTabs) {
+        { captureActiveTabPreviewNow(); onOpenTabs() }
+    }
+    val onBottomNewIncognitoTab = remember(viewModel, captureActiveTabPreviewNow) {
+        {
+            captureActiveTabPreviewNow()
+            viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito = true)
+        }
+    }
+    val onBottomSwitchTab = remember(viewModel, captureActiveTabPreviewNow) {
+        { offset: Int -> captureActiveTabPreviewNow(); viewModel.switchTabByOffset(offset) }
+    }
+    val onBottomOpenTools = remember { { showToolsSheet = true } }
 
     val bottomChromeContent: @Composable () -> Unit = {
         BrowserBottomChromeSection(
@@ -438,27 +497,16 @@ fun BrowserScreen(
             tabsCount = state.tabs.size,
             isStartPage = isStartPage,
             isLightSolidStart = isLightSolidStart,
-            onSelectGroupTab = { targetTabId ->
-                if (activeTab != null && targetTabId != activeTab.id) {
-                    captureActiveTabPreviewNow()
-                    viewModel.selectTab(targetTabId)
-                }
-            },
-            onNewTabInGroup = { group ->
-                captureActiveTabPreviewNow()
-                viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito = group.isIncognito, groupId = group.id)
-            },
-            onBack = { viewModel.goBack() },
+            onSelectGroupTab = onSelectGroupTab,
+            onNewTabInGroup = onNewTabInGroup,
+            onBack = onBottomBack,
             onForward = viewModel::goForward,
-            onNewTab = { captureActiveTabPreviewNow(); viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL) },
-            onGoHome = { if (!isStartPage) { captureActiveTabPreviewNow(); viewModel.goHome() } },
-            onOpenTabs = { captureActiveTabPreviewNow(); onOpenTabs() },
-            onNewIncognitoTab = {
-                captureActiveTabPreviewNow()
-                viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito = true)
-            },
-            onSwitchTab = { offset -> captureActiveTabPreviewNow(); viewModel.switchTabByOffset(offset) },
-            onOpenTools = { showToolsSheet = true }
+            onNewTab = onBottomNewTab,
+            onGoHome = onBottomGoHome,
+            onOpenTabs = onBottomOpenTabs,
+            onNewIncognitoTab = onBottomNewIncognitoTab,
+            onSwitchTab = onBottomSwitchTab,
+            onOpenTools = onBottomOpenTools
         )
     }
 

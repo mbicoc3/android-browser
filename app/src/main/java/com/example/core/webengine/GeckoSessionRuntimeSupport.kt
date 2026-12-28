@@ -205,6 +205,16 @@ internal object GeckoSessionRuntimeSupport {
         needsDisplayRebind: Boolean
     ): Boolean = isAppForeground && isViewAttached && (!hasCompositedSinceAttach || needsDisplayRebind)
 
+    /**
+     * Returns true only when a session still holds active or focused engine state that must be
+     * flushed and paused, preventing redundant `flushSessionState()` and IPC churn on already-paused tabs.
+     */
+    fun shouldPauseEngineSession(
+        isSessionActive: Boolean,
+        isEngineActive: Boolean,
+        isEngineFocused: Boolean
+    ): Boolean = isSessionActive || isEngineActive || isEngineFocused
+
     fun mapGeckoContentPermission(permission: Int): SitePermissionType? = when (permission) {
         GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> SitePermissionType.LOCATION
         GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> SitePermissionType.NOTIFICATIONS

@@ -64,7 +64,9 @@ object OrbitShareHelper {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
-        context.startActivity(chooser)
+        runCatching {
+            context.startActivity(chooser)
+        }
     }
 
     fun quickShareToLastApp(

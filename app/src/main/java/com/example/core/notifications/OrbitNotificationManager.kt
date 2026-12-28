@@ -84,7 +84,11 @@ object OrbitNotificationManager {
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                 data = Uri.fromParts("package", context.packageName, null)
             }
-        }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }.apply {
+            if (context !is android.app.Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
 
         return runCatching {
             context.startActivity(intent)
@@ -92,7 +96,9 @@ object OrbitNotificationManager {
         }.getOrElse {
             val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                 data = Uri.fromParts("package", context.packageName, null)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             }
             runCatching {
                 context.startActivity(fallback)

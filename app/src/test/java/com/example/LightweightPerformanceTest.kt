@@ -69,4 +69,59 @@ class LightweightPerformanceTest {
             assertTrue("Preview capture cooldown must be >= 2000ms", minIntervalMs >= 2_000L)
         }
     }
+
+    @Test
+    fun shouldPauseEngineSession_skipsAlreadyPausedSessions() {
+        assertFalse(
+            com.example.core.webengine.GeckoSessionRuntimeSupport.shouldPauseEngineSession(
+                isSessionActive = false,
+                isEngineActive = false,
+                isEngineFocused = false
+            )
+        )
+        assertTrue(
+            com.example.core.webengine.GeckoSessionRuntimeSupport.shouldPauseEngineSession(
+                isSessionActive = true,
+                isEngineActive = false,
+                isEngineFocused = false
+            )
+        )
+        assertTrue(
+            com.example.core.webengine.GeckoSessionRuntimeSupport.shouldPauseEngineSession(
+                isSessionActive = false,
+                isEngineActive = true,
+                isEngineFocused = false
+            )
+        )
+        assertTrue(
+            com.example.core.webengine.GeckoSessionRuntimeSupport.shouldPauseEngineSession(
+                isSessionActive = false,
+                isEngineActive = false,
+                isEngineFocused = true
+            )
+        )
+    }
+
+    @Test
+    fun geckoRuntimePrefSnapshot_ignoresUnrelatedPrefsAndDetectsEngineChanges() {
+        val base = com.example.core.datastore.BrowserPreferences()
+        val baseSnap = com.example.core.webengine.GeckoRuntimeManager.buildRuntimePrefSnapshot(base)
+        val unrelatedSnap = com.example.core.webengine.GeckoRuntimeManager.buildRuntimePrefSnapshot(
+            base.copy(
+                ramSaverEnabled = !base.ramSaverEnabled,
+                tabPreviewEnabled = !base.tabPreviewEnabled,
+                startWallpaperUri = "content://example/wallpaper.jpg"
+            )
+        )
+        assertEquals(baseSnap, unrelatedSnap)
+
+        val jsChangedSnap = com.example.core.webengine.GeckoRuntimeManager.buildRuntimePrefSnapshot(
+            base.copy(javaScriptEnabled = !base.javaScriptEnabled)
+        )
+        val trackerChangedSnap = com.example.core.webengine.GeckoRuntimeManager.buildRuntimePrefSnapshot(
+            base.copy(blockTrackers = !base.blockTrackers)
+        )
+        assertTrue(baseSnap != jsChangedSnap)
+        assertTrue(baseSnap != trackerChangedSnap)
+    }
 }

@@ -2,15 +2,22 @@ package com.example.feature.tabs.preview
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Build
 import android.util.LruCache
 import com.example.core.common.UrlUtils
 import com.example.core.webengine.WebEngineSession
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
 private data class TabPreviewEntry(
@@ -20,11 +27,19 @@ private data class TabPreviewEntry(
 
 /**
  * Memory-bounded, URL-verified thumbnail cache for Tab Card View previews.
- * Uses downscaled RGB_565 bitmaps inside a capped LruCache (max 12 MB) and pairs
- * each bitmap with the exact URL it was captured from so URL changes never show
- * stale screenshots from a previous page.
+ * Downscales captured frames off the main thread into RGB_565 bitmaps inside a capped
+ * LruCache (max 12 MB), recycles temporary full-resolution source bitmaps safely, and pairs
+ * each cached preview with its exact URL so navigation never shows stale screenshots.
  */
-class TabPreviewStore {
+class TabPreviewStore(
+    processingDispatcher: CoroutineDispatcher = Dispatchers.Default
+) {
+
+    private val processingScope = CoroutineScope(SupervisorJob() + processingDispatcher)
+    private val commitLock = Any()
+    private val nextToken = AtomicLong(0L)
+    private val minValidToken = AtomicLong(0L)
+    private val latestTokenByTab = ConcurrentHashMap<String, Long>()
 
     private val maxCacheKb = minOf(
         12 * 1024,
@@ -62,9 +77,12 @@ class TabPreviewStore {
         }
         val cachedUrl = cache.get(tabId)?.url ?: lastCapturedUrl[tabId] ?: return
         if (!urlsMatch(cachedUrl, newUrl)) {
-            cache.remove(tabId)
-            lastCapturedMs.remove(tabId)
-            lastCapturedUrl.remove(tabId)
+            synchronized(commitLock) {
+                latestTokenByTab[tabId] = nextToken.incrementAndGet()
+                cache.remove(tabId)
+                lastCapturedMs.remove(tabId)
+                lastCapturedUrl.remove(tabId)
+            }
             bumpRevision(tabId)
         }
     }
@@ -92,22 +110,43 @@ class TabPreviewStore {
         if (!force && !urlChanged && (now - prev) < minIntervalMs) return
 
         session.captureVisualPreview { rawBitmap ->
-            if (rawBitmap == null || rawBitmap.width <= 0 || rawBitmap.height <= 0) {
+            if (rawBitmap == null || rawBitmap.isRecycled || rawBitmap.width <= 0 || rawBitmap.height <= 0) {
+                recycleSafely(rawBitmap)
                 onCompleted?.invoke()
                 return@captureVisualPreview
             }
             val latestUrl = session.currentUrl?.trim().orEmpty()
             if (latestUrl.isNotBlank() && !urlsMatch(latestUrl, currentUrl)) {
+                recycleSafely(rawBitmap)
                 onCompleted?.invoke()
                 return@captureVisualPreview
             }
-            storeScaledBitmap(
-                tabId = tabId,
-                pageUrl = currentUrl,
-                sourceBitmap = rawBitmap,
-                capturedAtMs = now
-            )
-            onCompleted?.invoke()
+            val captureToken = synchronized(commitLock) {
+                nextToken.incrementAndGet().also { latestTokenByTab[tabId] = it }
+            }
+            processingScope.launch {
+                val previewBitmap = try {
+                    scaleToPreviewBitmap(rawBitmap)
+                } finally {
+                    recycleSafely(rawBitmap)
+                }
+                if (previewBitmap == null) {
+                    onCompleted?.invoke()
+                    return@launch
+                }
+                val committed = commitPreviewIfCurrent(
+                    tabId = tabId,
+                    pageUrl = currentUrl,
+                    previewBitmap = previewBitmap,
+                    capturedAtMs = now,
+                    captureToken = captureToken,
+                    sessionUrlCheck = { session.currentUrl?.trim().orEmpty() }
+                )
+                if (!committed) {
+                    recycleSafely(previewBitmap)
+                }
+                onCompleted?.invoke()
+            }
         }
     }
 
@@ -115,8 +154,56 @@ class TabPreviewStore {
         tabId: String,
         pageUrl: String,
         sourceBitmap: Bitmap,
-        capturedAtMs: Long = System.currentTimeMillis()
+        capturedAtMs: Long = System.currentTimeMillis(),
+        recycleSource: Boolean = false
     ) {
+        val previewBitmap = try {
+            scaleToPreviewBitmap(sourceBitmap)
+        } finally {
+            if (recycleSource) recycleSafely(sourceBitmap)
+        } ?: return
+
+        val captureToken = synchronized(commitLock) {
+            nextToken.incrementAndGet().also { latestTokenByTab[tabId] = it }
+        }
+        val committed = commitPreviewIfCurrent(
+            tabId = tabId,
+            pageUrl = pageUrl,
+            previewBitmap = previewBitmap,
+            capturedAtMs = capturedAtMs,
+            captureToken = captureToken
+        )
+        if (!committed) {
+            recycleSafely(previewBitmap)
+        }
+    }
+
+    private fun commitPreviewIfCurrent(
+        tabId: String,
+        pageUrl: String,
+        previewBitmap: Bitmap,
+        capturedAtMs: Long,
+        captureToken: Long,
+        sessionUrlCheck: (() -> String)? = null
+    ): Boolean {
+        val latestUrl = sessionUrlCheck?.invoke()
+        if (!latestUrl.isNullOrBlank() && !urlsMatch(latestUrl, pageUrl)) {
+            return false
+        }
+        return synchronized(commitLock) {
+            if (captureToken <= minValidToken.get() || latestTokenByTab[tabId] != captureToken) {
+                return@synchronized false
+            }
+            cache.put(tabId, TabPreviewEntry(bitmap = previewBitmap, url = pageUrl))
+            lastCapturedMs[tabId] = capturedAtMs
+            lastCapturedUrl[tabId] = pageUrl
+            bumpRevision(tabId)
+            true
+        }
+    }
+
+    private fun scaleToPreviewBitmap(sourceBitmap: Bitmap): Bitmap? {
+        if (sourceBitmap.isRecycled || sourceBitmap.width <= 0 || sourceBitmap.height <= 0) return null
         val targetWidth = minOf(MAX_PREVIEW_WIDTH_PX, sourceBitmap.width).coerceAtLeast(1)
         val scale = targetWidth.toFloat() / sourceBitmap.width.toFloat()
         val scaledHeightFromSource = (sourceBitmap.height * scale).roundToInt()
@@ -124,24 +211,38 @@ class TabPreviewStore {
         val targetHeight = minOf(scaledHeightFromSource.coerceAtLeast(140), aspectHeight)
             .coerceIn(140, MAX_PREVIEW_HEIGHT_PX)
 
-        val previewBitmap = runCatching {
+        var softwareCopy: Bitmap? = null
+        return try {
+            val drawSource = if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                sourceBitmap.config == Bitmap.Config.HARDWARE
+            ) {
+                sourceBitmap.copy(Bitmap.Config.ARGB_8888, false).also { softwareCopy = it }
+            } else {
+                sourceBitmap
+            }
+            if (drawSource == null || drawSource.isRecycled) return null
             val bmp = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.RGB_565)
             val canvas = Canvas(bmp)
             canvas.scale(scale, scale)
-            canvas.drawBitmap(sourceBitmap, 0f, 0f, null)
+            canvas.drawBitmap(drawSource, 0f, 0f, null)
             bmp
-        }.getOrNull() ?: return
-
-        cache.put(tabId, TabPreviewEntry(bitmap = previewBitmap, url = pageUrl))
-        lastCapturedMs[tabId] = capturedAtMs
-        lastCapturedUrl[tabId] = pageUrl
-        bumpRevision(tabId)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            if (softwareCopy != null && softwareCopy !== sourceBitmap) {
+                recycleSafely(softwareCopy)
+            }
+        }
     }
 
     fun remove(tabId: String) {
-        val hadEntry = cache.remove(tabId) != null ||
-            lastCapturedMs.remove(tabId) != null ||
-            lastCapturedUrl.remove(tabId) != null
+        val hadEntry = synchronized(commitLock) {
+            latestTokenByTab.remove(tabId)
+            cache.remove(tabId) != null ||
+                lastCapturedMs.remove(tabId) != null ||
+                lastCapturedUrl.remove(tabId) != null
+        }
         if (hadEntry) {
             bumpRevision(tabId, removed = true)
         }
@@ -159,9 +260,13 @@ class TabPreviewStore {
     fun approximateSizeKb(): Int = cache.size()
 
     fun clear() {
-        cache.evictAll()
-        lastCapturedMs.clear()
-        lastCapturedUrl.clear()
+        synchronized(commitLock) {
+            minValidToken.set(nextToken.incrementAndGet())
+            latestTokenByTab.clear()
+            cache.evictAll()
+            lastCapturedMs.clear()
+            lastCapturedUrl.clear()
+        }
         _tabVersions.value = emptyMap()
         _revision.update { it + 1L }
     }
@@ -180,6 +285,13 @@ class TabPreviewStore {
     private fun urlsMatch(first: String?, second: String?): Boolean {
         if (first.isNullOrBlank() || second.isNullOrBlank()) return false
         return first.trim() == second.trim()
+    }
+
+    private fun recycleSafely(bitmap: Bitmap?) {
+        if (bitmap == null) return
+        runCatching {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
     }
 
     companion object {

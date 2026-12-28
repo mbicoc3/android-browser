@@ -7,9 +7,14 @@ import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
+import java.util.ArrayDeque
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
+/**
+ * Coordinates GeckoView WebExtension permission prompts using a FIFO queue so concurrent
+ * install/update/optional permission requests are never silently auto-denied.
+ */
 internal class ExtensionPermissionPromptCoordinator(
     private val onShowPrompt: (ExtensionPermissionPromptUi) -> Unit,
     private val onDismissPrompt: (String) -> Unit
@@ -17,6 +22,8 @@ internal class ExtensionPermissionPromptCoordinator(
     private val pendingInstallPrompts = ConcurrentHashMap<String, GeckoResult<WebExtension.PermissionPromptResponse>>()
     private val pendingUpdatePrompts = ConcurrentHashMap<String, GeckoResult<AllowOrDeny>>()
     private val pendingOptionalPrompts = ConcurrentHashMap<String, GeckoResult<AllowOrDeny>>()
+    private val promptQueue = ArrayDeque<ExtensionPermissionPromptUi>()
+    private val queueLock = Any()
     @Volatile
     private var activeRequestId: String? = null
 
@@ -31,14 +38,15 @@ internal class ExtensionPermissionPromptCoordinator(
                 val requestId = UUID.randomUUID().toString()
                 val result = GeckoResult<WebExtension.PermissionPromptResponse>()
                 pendingInstallPrompts[requestId] = result
-                emitPrompt(
-                    requestId,
-                    extension,
-                    permissions,
-                    origins,
-                    dataCollectionPermissions,
+                enqueuePrompt(
+                    requestId = requestId,
+                    extension = extension,
+                    permissions = permissions,
+                    origins = origins,
+                    dataCollectionPermissions = dataCollectionPermissions,
                     isUpdate = false,
-                    isInstallPrompt = true
+                    isInstallPrompt = true,
+                    isOptionalPrompt = false
                 )
                 return result
             }
@@ -52,7 +60,16 @@ internal class ExtensionPermissionPromptCoordinator(
                 val requestId = UUID.randomUUID().toString()
                 val result = GeckoResult<AllowOrDeny>()
                 pendingUpdatePrompts[requestId] = result
-                emitPrompt(requestId, extension, permissions, origins, dataCollectionPermissions, isUpdate = true)
+                enqueuePrompt(
+                    requestId = requestId,
+                    extension = extension,
+                    permissions = permissions,
+                    origins = origins,
+                    dataCollectionPermissions = dataCollectionPermissions,
+                    isUpdate = true,
+                    isInstallPrompt = false,
+                    isOptionalPrompt = false
+                )
                 return result
             }
 
@@ -65,46 +82,97 @@ internal class ExtensionPermissionPromptCoordinator(
                 val requestId = UUID.randomUUID().toString()
                 val result = GeckoResult<AllowOrDeny>()
                 pendingOptionalPrompts[requestId] = result
-                emitPrompt(requestId, extension, permissions, origins, dataCollectionPermissions, isUpdate = false)
+                enqueuePrompt(
+                    requestId = requestId,
+                    extension = extension,
+                    permissions = permissions,
+                    origins = origins,
+                    dataCollectionPermissions = dataCollectionPermissions,
+                    isUpdate = false,
+                    isInstallPrompt = false,
+                    isOptionalPrompt = true
+                )
                 return result
             }
         }
 
-    fun resolve(requestId: String, allow: Boolean, allowInPrivateBrowsing: Boolean = false) {
-        if (activeRequestId == requestId) {
-            activeRequestId = null
+    fun resolve(
+        requestId: String,
+        allow: Boolean,
+        allowInPrivateBrowsing: Boolean = false,
+        allowTechnicalData: Boolean = false
+    ) {
+        val nextPrompt: ExtensionPermissionPromptUi?
+        val wasActive: Boolean
+        synchronized(queueLock) {
+            wasActive = (activeRequestId == requestId)
+            if (wasActive) {
+                activeRequestId = null
+                nextPrompt = promptQueue.pollFirst()?.also { activeRequestId = it.requestId }
+            } else {
+                promptQueue.removeAll { it.requestId == requestId }
+                nextPrompt = null
+            }
         }
-        onDismissPrompt(requestId)
+        if (wasActive) {
+            onDismissPrompt(requestId)
+        }
         pendingInstallPrompts.remove(requestId)?.complete(
-            WebExtension.PermissionPromptResponse(allow, allow && allowInPrivateBrowsing, false)
+            WebExtension.PermissionPromptResponse(
+                allow,
+                allow && allowInPrivateBrowsing,
+                allow && allowTechnicalData
+            )
         )
         val allowOrDeny = if (allow) AllowOrDeny.ALLOW else AllowOrDeny.DENY
         pendingUpdatePrompts.remove(requestId)?.complete(allowOrDeny)
         pendingOptionalPrompts.remove(requestId)?.complete(allowOrDeny)
+        if (nextPrompt != null) {
+            onShowPrompt(nextPrompt)
+        }
     }
 
-    private fun emitPrompt(
+    fun cancelAllForExtension(extensionId: String) {
+        val idsToCancel: List<String>
+        synchronized(queueLock) {
+            idsToCancel = promptQueue.filter { it.extensionId == extensionId }.map { it.requestId }
+        }
+        idsToCancel.forEach { resolve(it, allow = false) }
+    }
+
+    private fun enqueuePrompt(
         requestId: String,
         extension: WebExtension,
         permissions: Array<String>,
         origins: Array<String>,
         dataCollectionPermissions: Array<String>,
         isUpdate: Boolean,
-        isInstallPrompt: Boolean = false
+        isInstallPrompt: Boolean,
+        isOptionalPrompt: Boolean
     ) {
-        activeRequestId?.takeIf { it != requestId }?.let { prev -> resolve(prev, allow = false) }
-        activeRequestId = requestId
-        onShowPrompt(
-            ExtensionUiMapper.buildPermissionPromptUi(
-                requestId = requestId,
-                extension = extension,
-                permissions = permissions,
-                origins = origins,
-                dataCollectionPermissions = dataCollectionPermissions,
-                isUpdate = isUpdate,
-                isInstallPrompt = isInstallPrompt
-            )
+        val prompt = ExtensionUiMapper.buildPermissionPromptUi(
+            requestId = requestId,
+            extension = extension,
+            permissions = permissions,
+            origins = origins,
+            dataCollectionPermissions = dataCollectionPermissions,
+            isUpdate = isUpdate,
+            isInstallPrompt = isInstallPrompt,
+            isOptionalPrompt = isOptionalPrompt
         )
+        val showImmediately: Boolean
+        synchronized(queueLock) {
+            if (activeRequestId == null) {
+                activeRequestId = requestId
+                showImmediately = true
+            } else {
+                promptQueue.addLast(prompt)
+                showImmediately = false
+            }
+        }
+        if (showImmediately) {
+            onShowPrompt(prompt)
+        }
     }
 }
 
@@ -153,11 +221,27 @@ internal object ExtensionRuntimeDelegateBinder {
                 if (extension.id != OrbitCompanionBridge.EXTENSION_ID) onRefreshExtensions()
             }
 
+            override fun onEnabling(extension: WebExtension) {
+                if (extension.id != OrbitCompanionBridge.EXTENSION_ID) onRefreshExtensions()
+            }
+
             override fun onEnabled(extension: WebExtension) {
                 if (extension.id != OrbitCompanionBridge.EXTENSION_ID) onRefreshExtensions()
             }
 
+            override fun onDisabling(extension: WebExtension) {
+                if (extension.id != OrbitCompanionBridge.EXTENSION_ID) onRefreshExtensions()
+            }
+
             override fun onDisabled(extension: WebExtension) {
+                if (extension.id != OrbitCompanionBridge.EXTENSION_ID) onRefreshExtensions()
+            }
+
+            override fun onOptionalPermissionsChanged(extension: WebExtension) {
+                if (extension.id != OrbitCompanionBridge.EXTENSION_ID) onRefreshExtensions()
+            }
+
+            override fun onUninstalling(extension: WebExtension) {
                 if (extension.id != OrbitCompanionBridge.EXTENSION_ID) onRefreshExtensions()
             }
 

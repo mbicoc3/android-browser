@@ -340,7 +340,11 @@ fun OrbitNavHost(
             val vm: DownloadsViewModel = viewModel(factory = container.downloadsViewModelFactory())
             DownloadsScreen(
                 viewModel = vm,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onInstallExtensionUri = { uri ->
+                    container.extensionManager.installFromContentUri(uri)
+                    navigateSingleTop(BrowserRoutes.EXTENSIONS)
+                }
             )
         }
 
@@ -507,6 +511,14 @@ fun OrbitNavHost(
                     requestId = prompt.requestId,
                     allow = true,
                     allowInPrivateBrowsing = allowPrivate
+                )
+            },
+            onAllowWithOptions = { allowPrivate, allowTechnicalData ->
+                container.extensionManager.resolvePermissionPrompt(
+                    requestId = prompt.requestId,
+                    allow = true,
+                    allowInPrivateBrowsing = allowPrivate,
+                    allowTechnicalData = allowTechnicalData
                 )
             },
             onDeny = { container.extensionManager.resolvePermissionPrompt(prompt.requestId, allow = false) }

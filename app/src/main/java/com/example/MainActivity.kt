@@ -5,9 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
@@ -62,7 +64,14 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
         registerPipReceiverIfNeeded()
 
         val appContainer = (application as OrbitApplication).container
@@ -151,23 +160,50 @@ class MainActivity : FragmentActivity() {
             handleIncomingIntent(intent, popToBrowser = false)
         }
 
+        val initialUi = browserViewModel.uiState.value
+        val initialRuntimePrefsKey = initialUi.preferences.let { p ->
+            listOf(
+                p.blockTrackers,
+                p.dohProvider,
+                p.siteUnblockMode,
+                p.javaScriptEnabled,
+                p.forceDarkWeb,
+                p.cosmeticFilteringEnabled,
+                p.systemAutofillEnabled,
+                p.systemAutofillInPrivateTabs,
+                p.browserAutofillMode
+            )
+        }
+        val initialPoolSyncKey = initialUi.let { state ->
+            val active = state.activeTab
+            Triple(
+                active?.id to (active?.let { UrlUtils.isStartPage(it.url) } == true),
+                state.tabs.size,
+                state.preferences.ramSaverEnabled to state.preferences.ramSaverLevel
+            )
+        }
+        val initialThemeMode = initialUi.preferences.themeMode
+        val initialIsIncognito = initialUi.activeTab?.isIncognito == true
+        val initialTabPreviewEnabled = initialUi.preferences.tabPreviewEnabled
+        val initialLiveWebViewCount = sessionPool.memoryStats.value.liveWebViewCount
+
         setContent {
             val navController = rememberNavController()
             val themeMode by remember(browserViewModel) {
                 browserViewModel.uiState
                     .map { it.preferences.themeMode }
                     .distinctUntilChanged()
-            }.collectAsStateWithLifecycle(initialValue = browserViewModel.uiState.value.preferences.themeMode)
+            }.collectAsStateWithLifecycle(initialValue = initialThemeMode)
             val isIncognito by remember(browserViewModel) {
                 browserViewModel.uiState
                     .map { it.activeTab?.isIncognito == true }
                     .distinctUntilChanged()
-            }.collectAsStateWithLifecycle(initialValue = browserViewModel.uiState.value.activeTab?.isIncognito == true)
+            }.collectAsStateWithLifecycle(initialValue = initialIsIncognito)
             val tabPreviewEnabled by remember(browserViewModel) {
                 browserViewModel.uiState
                     .map { it.preferences.tabPreviewEnabled }
                     .distinctUntilChanged()
-            }.collectAsStateWithLifecycle(initialValue = browserViewModel.uiState.value.preferences.tabPreviewEnabled)
+            }.collectAsStateWithLifecycle(initialValue = initialTabPreviewEnabled)
             val runtimePrefsKey by remember(browserViewModel) {
                 browserViewModel.uiState
                     .map { state ->
@@ -185,21 +221,7 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                     .distinctUntilChanged()
-            }.collectAsStateWithLifecycle(
-                initialValue = browserViewModel.uiState.value.preferences.let { p ->
-                    listOf(
-                        p.blockTrackers,
-                        p.dohProvider,
-                        p.siteUnblockMode,
-                        p.javaScriptEnabled,
-                        p.forceDarkWeb,
-                        p.cosmeticFilteringEnabled,
-                        p.systemAutofillEnabled,
-                        p.systemAutofillInPrivateTabs,
-                        p.browserAutofillMode
-                    )
-                }
-            )
+            }.collectAsStateWithLifecycle(initialValue = initialRuntimePrefsKey)
             val poolSyncKey by remember(browserViewModel) {
                 browserViewModel.uiState
                     .map { state ->
@@ -211,22 +233,13 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                     .distinctUntilChanged()
-            }.collectAsStateWithLifecycle(
-                initialValue = browserViewModel.uiState.value.let { state ->
-                    val active = state.activeTab
-                    Triple(
-                        active?.id to (active?.let { UrlUtils.isStartPage(it.url) } == true),
-                        state.tabs.size,
-                        state.preferences.ramSaverEnabled to state.preferences.ramSaverLevel
-                    )
-                }
-            )
+            }.collectAsStateWithLifecycle(initialValue = initialPoolSyncKey)
             val hasPrefsLoaded by browserViewModel.hasPreferencesLoaded.collectAsStateWithLifecycle()
             val liveWebViewCount by remember(sessionPool) {
                 sessionPool.memoryStats
                     .map { it.liveWebViewCount }
                     .distinctUntilChanged()
-            }.collectAsStateWithLifecycle(initialValue = sessionPool.memoryStats.value.liveWebViewCount)
+            }.collectAsStateWithLifecycle(initialValue = initialLiveWebViewCount)
             val mediaPipState by OrbitMediaPipController.state.collectAsStateWithLifecycle()
 
             LaunchedEffect(hasPrefsLoaded) {
@@ -243,9 +256,11 @@ class MainActivity : FragmentActivity() {
                 mediaPipState.canEnterPip,
                 mediaPipState.isPlaying,
                 mediaPipState.aspectWidth,
-                mediaPipState.aspectHeight
+                mediaPipState.aspectHeight,
+                mediaPipState.title,
+                mediaPipState.artist
             ) {
-                if (OrbitMediaPipController.isPipSupported(this@MainActivity)) {
+                if (OrbitMediaPipController.isPipSupported(this@MainActivity) && !isDestroyed && !isFinishing) {
                     runCatching {
                         setPictureInPictureParams(
                             OrbitMediaPipController.buildPipParams(this@MainActivity, mediaPipState)
@@ -344,7 +359,23 @@ class MainActivity : FragmentActivity() {
             return
         }
         if (intent?.action == Intent.ACTION_VIEW) {
+            val dataUri = intent.data
             val dataUrl = intent.dataString
+            val isXpiMime = intent.type.equals("application/x-xpinstall", ignoreCase = true)
+            val isXpiPath = dataUrl?.substringBefore('?')?.endsWith(".xpi", ignoreCase = true) == true
+            if (dataUri != null && (isXpiMime || isXpiPath)) {
+                val scheme = dataUri.scheme?.lowercase().orEmpty()
+                val extManager = (application as OrbitApplication).container.extensionManager
+                if (scheme == "content" || scheme == "file") {
+                    extManager.installFromContentUri(dataUri)
+                    pendingNavigateRoute = com.example.core.navigation.BrowserRoutes.EXTENSIONS
+                    return
+                } else if (!dataUrl.isNullOrBlank()) {
+                    extManager.installFromUrl(dataUrl)
+                    pendingNavigateRoute = com.example.core.navigation.BrowserRoutes.EXTENSIONS
+                    return
+                }
+            }
             if (!dataUrl.isNullOrBlank()) {
                 browserViewModel.openUrlInNewTab(dataUrl)
                 if (popToBrowser) {

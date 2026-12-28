@@ -55,6 +55,9 @@ internal object GeckoSessionDelegates {
         val scheme = uri.scheme?.lowercase().orEmpty()
         if (scheme == "intent") {
             val parsed = parseExternalIntent(rawUrl) ?: return
+            if (context is android.app.Activity) {
+                parsed.flags = parsed.flags and Intent.FLAG_ACTIVITY_NEW_TASK.inv()
+            }
             val launched = runCatching {
                 context.startActivity(parsed)
                 true
@@ -70,8 +73,12 @@ internal object GeckoSessionDelegates {
             }
             return
         }
+        val viewIntent = sanitizeExternalIntent(Intent(Intent.ACTION_VIEW, uri))
+        if (context is android.app.Activity) {
+            viewIntent.flags = viewIntent.flags and Intent.FLAG_ACTIVITY_NEW_TASK.inv()
+        }
         runCatching {
-            context.startActivity(sanitizeExternalIntent(Intent(Intent.ACTION_VIEW, uri)))
+            context.startActivity(viewIntent)
         }
     }
 

@@ -108,7 +108,9 @@ object OrbitPrivateDnsHelper {
             Intent(Settings.ACTION_SETTINGS)
         )
         for (intent in candidates) {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (context !is android.app.Activity) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
             val started = runCatching {
                 context.startActivity(intent)
                 true

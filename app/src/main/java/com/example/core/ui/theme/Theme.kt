@@ -120,6 +120,8 @@ fun OrbitBrowserTheme(
         buildOrbitSurfacePalette(isDark = darkTheme, primary = colorScheme.primary)
     }
 
+    OrbitSystemBarsEffect(darkTheme = darkTheme)
+
     CompositionLocalProvider(LocalOrbitSurfacePalette provides surfacePalette) {
         MaterialTheme(
             colorScheme = colorScheme,

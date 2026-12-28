@@ -128,6 +128,75 @@ class RamSaverAndManyTabsTest {
     }
 
     @Test
+    fun hibernationStore_preservesLruOrderCachesSizesAndIsolatesOversizedBundles() {
+        val store = WebTabHibernationStore(maxBundleKb = 512)
+        val chunk200Kb = ByteArray(200 * 1024) { 1 }
+        val chunk260Kb = ByteArray(260 * 1024) { 2 }
+        val oversized600Kb = ByteArray(600 * 1024) { 3 }
+
+        val b1 = Bundle().apply { putByteArray("data", chunk200Kb) }
+        val b2 = Bundle().apply { putByteArray("data", chunk200Kb) }
+        val b3 = Bundle().apply { putByteArray("data", chunk200Kb) }
+        val expectedB1Kb = WebTabHibernationStore.measureBundleKb(b1)
+
+        store.saveBundle("oldest", b1)
+        store.saveBundle("newer", b2)
+        assertEquals(2, store.savedCount())
+        assertTrue(store.hasSavedBundle("oldest"))
+        assertEquals(expectedB1Kb * 2, store.approximateSizeKb())
+
+        // Oversized bundle must not wipe healthy cached bundles, and must clear stale data for its own tabId.
+        store.saveBundle("huge", Bundle().apply { putByteArray("data", oversized600Kb) })
+        assertFalse(store.hasSavedBundle("huge"))
+        assertTrue(store.hasSavedBundle("oldest"))
+        assertTrue(store.hasSavedBundle("newer"))
+
+        // Updating an existing tab must replace its cached size rather than double-counting.
+        val b2Updated = Bundle().apply { putByteArray("data", chunk260Kb) }
+        val expectedB2UpdatedKb = WebTabHibernationStore.measureBundleKb(b2Updated)
+        store.saveBundle("newer", b2Updated)
+        assertEquals(expectedB1Kb + expectedB2UpdatedKb, store.approximateSizeKb())
+
+        // Re-check count/existence before eviction; "oldest" must still be evicted first.
+        assertEquals(2, store.savedCount())
+        assertTrue(store.hasSavedBundle("oldest"))
+        store.saveBundle("newest", b3)
+        assertFalse(store.hasSavedBundle("oldest"))
+        assertTrue(store.hasSavedBundle("newer"))
+        assertTrue(store.hasSavedBundle("newest"))
+
+        // Updating "newer" with an oversized bundle drops stale "newer" while keeping "newest".
+        store.saveBundle("newer", Bundle().apply { putByteArray("data", oversized600Kb) })
+        assertFalse(store.hasSavedBundle("newer"))
+        assertTrue(store.hasSavedBundle("newest"))
+        assertEquals(WebTabHibernationStore.measureBundleKb(b3), store.approximateSizeKb())
+
+        store.clear()
+        assertEquals(0, store.savedCount())
+        assertEquals(0, store.approximateSizeKb())
+    }
+
+    @Test
+    fun selectPoolEvictionCandidates_enforcesSoftCapWhenRamSaverDisabled() {
+        val now = 1_000_000L
+        val ids = (1..12).map { "tab_$it" }
+        val tabs = ids.associateWith { id ->
+            BrowserTabModel(id = id, url = "https://$id.example", lastActiveAt = now)
+        }
+        val candidates = WebTabHibernationStore.selectPoolEvictionCandidates(
+            liveOrderOldestFirst = ids,
+            tabsById = tabs,
+            activeTabId = "tab_12",
+            preferences = BrowserPreferences(ramSaverEnabled = false),
+            nowMs = now,
+            protectedTabIds = setOf("tab_1")
+        )
+
+        assertEquals(10, WebTabHibernationStore.UNSAVED_POOL_SOFT_CAP)
+        assertEquals(listOf("tab_2", "tab_3"), candidates)
+    }
+
+    @Test
     fun tabsScreen_rendersManyTabControlsSleepingBadgesAndBatchSleep() {
         val tabs = listOf(
             BrowserTabModel(id = "t2", title = "GitHub", url = "https://github.com", isSleeping = true),

@@ -43,6 +43,7 @@ object OrbitCompanionBridge {
     private val trackerBlockedListeners = CopyOnWriteArrayList<(pageUrl: String, count: Int) -> Unit>()
     private val pendingSiteDataCallbacks = ConcurrentHashMap<String, (String?) -> Unit>()
     private val lock = Any()
+    private val shieldConfigLock = Any()
 
     data class CompanionShieldConfig(
         val enabled: Boolean = true,
@@ -150,17 +151,24 @@ object OrbitCompanionBridge {
     }
 
     fun updateShieldConfig(config: CompanionShieldConfig) {
-        val encoded = encodeShieldConfig(config)
-        latestShieldConfig = config
-        cachedShieldConfigJson = encoded
+        val encoded = synchronized(shieldConfigLock) {
+            if (cachedShieldConfigJson != null && latestShieldConfig == config) {
+                return
+            }
+            val json = encodeShieldConfig(config)
+            latestShieldConfig = config
+            cachedShieldConfigJson = json
+            json
+        }
         val port = backgroundPort ?: return
         runCatching { port.postMessage(encoded) }
     }
 
-    private fun getOrEncodeLatestShieldConfig(): JSONObject =
+    private fun getOrEncodeLatestShieldConfig(): JSONObject = synchronized(shieldConfigLock) {
         cachedShieldConfigJson ?: encodeShieldConfig(latestShieldConfig).also {
             cachedShieldConfigJson = it
         }
+    }
 
     fun registerSiteDataCallback(onResult: (String?) -> Unit): String {
         val requestId = UUID.randomUUID().toString()

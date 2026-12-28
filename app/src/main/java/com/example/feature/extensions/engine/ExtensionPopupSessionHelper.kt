@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import com.example.core.common.UrlUtils
 import com.example.core.webengine.EngineChromeUiHandlers
+import com.example.core.webengine.EngineDownloadRequest
 import com.example.core.webengine.GeckoSessionDelegates
 import com.example.feature.extensions.model.ExtensionPermissionPromptUi
 import com.example.feature.extensions.model.InstalledExtensionUi
@@ -91,15 +92,20 @@ internal object ExtensionPopupNavigationHelper {
 internal object ExtensionPopupSessionHelper {
 
     fun createConfiguredPopupSession(
+        appContext: Context,
         runtime: GeckoRuntime,
+        extensionId: String,
         mainHandler: Handler,
         onCloseRequested: (GeckoSession) -> Unit,
         onOpenExternalUrl: (GeckoSession, String) -> Unit,
+        onInstallExtensionUrl: (String) -> Unit = {},
+        onDownloadRequest: (EngineDownloadRequest) -> Unit = {},
+        executeIo: (() -> Unit) -> Unit = { task -> Thread(task).start() },
         onTitleChanged: (GeckoSession, String) -> Unit = { _, _ -> },
         onProgressChanged: (GeckoSession, Boolean, Int) -> Unit = { _, _, _ -> },
         chromeHandlersProvider: () -> EngineChromeUiHandlers? = { null }
     ): GeckoSession {
-        val currentUrlRef = AtomicReference("moz-extension://popup")
+        val currentUrlRef = AtomicReference("moz-extension://$extensionId/popup")
         val settings = GeckoSessionSettings.Builder()
             .allowJavascript(true)
             .build()
@@ -121,6 +127,20 @@ internal object ExtensionPopupSessionHelper {
             override fun onKill(session: GeckoSession) {
                 mainHandler.post { onCloseRequested(session) }
             }
+
+            override fun onExternalResponse(
+                session: GeckoSession,
+                response: org.mozilla.geckoview.WebResponse
+            ) {
+                ExtensionBrowsingDataAndDownloadHelper.handlePopupExternalResponse(
+                    appContext = appContext,
+                    response = response,
+                    refererUrl = currentUrlRef.get(),
+                    executeIo = executeIo,
+                    onInstallExtension = { url -> mainHandler.post { onInstallExtensionUrl(url) } },
+                    onDownloadRequest = { req -> mainHandler.post { onDownloadRequest(req) } }
+                )
+            }
         }
         popupSession.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
@@ -137,7 +157,14 @@ internal object ExtensionPopupSessionHelper {
             }
         }
         popupSession.promptDelegate = GeckoSessionDelegates.buildPromptDelegate(
-            tabId = "ext_popup",
+            tabId = "ext_popup_$extensionId",
+            urlProvider = { currentUrlRef.get() },
+            chromeHandlersProvider = chromeHandlersProvider
+        )
+        ExtensionBrowsingDataAndDownloadHelper.attachPopupPermissionDelegate(
+            popupSession = popupSession,
+            appContext = appContext,
+            extensionId = extensionId,
             urlProvider = { currentUrlRef.get() },
             chromeHandlersProvider = chromeHandlersProvider
         )
@@ -262,20 +289,31 @@ internal object ExtensionUiMapper {
         origins: Array<String>,
         dataCollectionPermissions: Array<String>,
         isUpdate: Boolean,
-        isInstallPrompt: Boolean = false
+        isInstallPrompt: Boolean = false,
+        isOptionalPrompt: Boolean = false
     ): ExtensionPermissionPromptUi {
-        val allPerms = (permissions.toList() + dataCollectionPermissions.toList())
-            .filter { it.isNotBlank() }
-            .distinct()
+        val cleanPermissions = permissions.filter { it.isNotBlank() }.distinct()
+        val cleanOrigins = origins.filter { it.isNotBlank() }.distinct()
+        val cleanDataPerms = dataCollectionPermissions.filter { it.isNotBlank() }.distinct()
+        val meta = extension.metaData
+        val verifiedSigned = meta.signedState == WebExtension.SignedStateFlags.SIGNED ||
+            meta.signedState == WebExtension.SignedStateFlags.SYSTEM ||
+            meta.signedState == WebExtension.SignedStateFlags.PRIVILEGED
         return ExtensionPermissionPromptUi(
             requestId = requestId,
             extensionId = extension.id,
-            name = extension.metaData.name ?: extension.id,
-            version = extension.metaData.version.orEmpty(),
-            permissions = allPerms,
-            origins = origins.toList().filter { it.isNotBlank() },
+            name = meta.name?.takeIf { it.isNotBlank() } ?: extension.id,
+            version = meta.version.orEmpty(),
+            permissions = cleanPermissions,
+            origins = cleanOrigins,
+            dataCollectionPermissions = cleanDataPerms,
             isUpdate = isUpdate,
-            isInstallPrompt = isInstallPrompt
+            isInstallPrompt = isInstallPrompt,
+            isOptionalPrompt = isOptionalPrompt,
+            requestsTechnicalDataConsent = ExtensionPermissionCatalog.shouldShowTechnicalDataConsent(cleanDataPerms),
+            creatorName = meta.creatorName?.takeIf { it.isNotBlank() },
+            isRecommended = meta.isRecommended,
+            isVerifiedSigned = verifiedSigned
         )
     }
 
@@ -295,13 +333,28 @@ internal object ExtensionUiMapper {
             description = meta.description.orEmpty(),
             creatorName = meta.creatorName?.takeIf { it.isNotBlank() },
             homepageUrl = meta.homepageUrl?.takeIf { it.isNotBlank() },
+            amoListingUrl = meta.amoListingUrl?.takeIf { it.isNotBlank() },
             enabled = meta.enabled,
             allowedInPrivateBrowsing = meta.allowedInPrivateBrowsing,
+            incognitoMode = meta.incognito?.takeIf { it.isNotBlank() },
             optionsPageUrl = optionsUrl,
             hasActionPopup = hasActionPopup,
             hasToolbarAction = hasToolbarAction,
             badgeText = badgeText,
-            iconBitmap = iconBitmap
+            iconBitmap = iconBitmap,
+            isRecommended = meta.isRecommended,
+            signedState = meta.signedState,
+            blocklistState = meta.blocklistState,
+            disabledFlags = meta.disabledFlags,
+            requiredPermissions = meta.requiredPermissions.filter { it.isNotBlank() }.distinct(),
+            requiredOrigins = meta.requiredOrigins.filter { it.isNotBlank() }.distinct(),
+            requiredDataCollectionPermissions = meta.requiredDataCollectionPermissions.filter { it.isNotBlank() }.distinct(),
+            optionalPermissions = meta.optionalPermissions.filter { it.isNotBlank() }.distinct(),
+            grantedOptionalPermissions = meta.grantedOptionalPermissions.filter { it.isNotBlank() }.distinct(),
+            optionalOrigins = meta.optionalOrigins.filter { it.isNotBlank() }.distinct(),
+            grantedOptionalOrigins = meta.grantedOptionalOrigins.filter { it.isNotBlank() }.distinct(),
+            optionalDataCollectionPermissions = meta.optionalDataCollectionPermissions.filter { it.isNotBlank() }.distinct(),
+            grantedOptionalDataCollectionPermissions = meta.grantedOptionalDataCollectionPermissions.filter { it.isNotBlank() }.distinct()
         )
     }
 
@@ -313,7 +366,9 @@ internal object ExtensionUiMapper {
         onTogglePopup: (WebExtension, WebExtension.Action) -> GeckoResult<GeckoSession>?,
         onClosePopup: () -> Unit,
         onOpenTabUrl: (String) -> Unit,
-        onCreateTab: ((WebExtension.CreateTabDetails) -> GeckoResult<GeckoSession>?)? = null
+        onCreateTab: ((WebExtension.CreateTabDetails) -> GeckoResult<GeckoSession>?)? = null,
+        downloadDelegate: WebExtension.DownloadDelegate? = null,
+        browsingDataDelegate: WebExtension.BrowsingDataDelegate? = null
     ) {
         extension.setActionDelegate(object : WebExtension.ActionDelegate {
             override fun onBrowserAction(ext: WebExtension, session: GeckoSession?, action: WebExtension.Action) {
@@ -330,6 +385,13 @@ internal object ExtensionUiMapper {
             override fun onTogglePopup(ext: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession>? =
                 onTogglePopup(ext, action)
         })
+
+        if (downloadDelegate != null) {
+            runCatching { extension.setDownloadDelegate(downloadDelegate) }
+        }
+        if (browsingDataDelegate != null) {
+            runCatching { extension.browsingDataDelegate = browsingDataDelegate }
+        }
 
         extension.tabDelegate = object : WebExtension.TabDelegate {
             override fun onNewTab(

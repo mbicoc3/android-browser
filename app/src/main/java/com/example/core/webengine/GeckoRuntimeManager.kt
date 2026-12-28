@@ -33,8 +33,18 @@ interface GeckoSessionExtensionHost {
  */
 object GeckoRuntimeManager {
 
+    internal data class RuntimePrefSnapshot(
+        val javaScriptEnabled: Boolean,
+        val preferredColorScheme: Int,
+        val trrMode: Int,
+        val trrUri: String,
+        val blockTrackers: Boolean
+    )
+
     @Volatile
     private var runtime: GeckoRuntime? = null
+    @Volatile
+    private var lastAppliedPrefSnapshot: RuntimePrefSnapshot? = null
     @Volatile
     private var sessionExtensionHost: GeckoSessionExtensionHost? = null
     private val lock = Any()
@@ -69,9 +79,10 @@ object GeckoRuntimeManager {
             }
             NetworkClientFactory.siteUnblockManager.applyModeIfUnset(initialPreferences.siteUnblockMode)
             val appContext = context.applicationContext
-            val settings = buildSettings(initialPreferences)
+            val initialSnapshot = buildRuntimePrefSnapshot(initialPreferences)
+            val settings = buildSettings(initialSnapshot)
             val newRuntime = GeckoRuntime.create(appContext, settings)
-            applyPreferencesInternal(newRuntime.settings, initialPreferences)
+            lastAppliedPrefSnapshot = initialSnapshot
             OrbitCompanionBridge.ensureInstalled(newRuntime)
             runtime = newRuntime
             ensureUnblockProxyListenerRegistered()
@@ -92,7 +103,11 @@ object GeckoRuntimeManager {
     fun applyPreferences(preferences: BrowserPreferences) {
         val applyTask = {
             runtime?.let { currentRuntime ->
-                applyPreferencesInternal(currentRuntime.settings, preferences)
+                val snapshot = buildRuntimePrefSnapshot(preferences)
+                if (snapshot != lastAppliedPrefSnapshot) {
+                    applyPreferencesInternal(currentRuntime.settings, snapshot)
+                    lastAppliedPrefSnapshot = snapshot
+                }
                 GeckoProxyConfigurator.syncFromStatus(NetworkClientFactory.siteUnblockManager.status.value)
             }
         }
@@ -117,18 +132,28 @@ object GeckoRuntimeManager {
     fun storageControllerOrNull(): StorageController? =
         runtime?.storageController
 
-    private fun buildSettings(preferences: BrowserPreferences): GeckoRuntimeSettings {
-        val cbSettings = buildContentBlockingSettings(preferences.blockTrackers)
+    internal fun buildRuntimePrefSnapshot(preferences: BrowserPreferences): RuntimePrefSnapshot {
         val trrConfig = resolveTrrConfig(preferences)
+        return RuntimePrefSnapshot(
+            javaScriptEnabled = preferences.javaScriptEnabled,
+            preferredColorScheme = resolvePreferredColorScheme(preferences),
+            trrMode = trrConfig.first,
+            trrUri = trrConfig.second,
+            blockTrackers = preferences.blockTrackers
+        )
+    }
+
+    private fun buildSettings(snapshot: RuntimePrefSnapshot): GeckoRuntimeSettings {
+        val cbSettings = buildContentBlockingSettings(snapshot.blockTrackers)
         return GeckoRuntimeSettings.Builder()
-            .javaScriptEnabled(preferences.javaScriptEnabled)
-            .preferredColorScheme(resolvePreferredColorScheme(preferences))
+            .javaScriptEnabled(snapshot.javaScriptEnabled)
+            .preferredColorScheme(snapshot.preferredColorScheme)
             .extensionsWebAPIEnabled(true)
             .extensionsProcessEnabled(true)
-            .trustedRecursiveResolverMode(trrConfig.first)
+            .trustedRecursiveResolverMode(snapshot.trrMode)
             .apply {
-                if (trrConfig.second.isNotBlank()) {
-                    trustedRecursiveResolverUri(trrConfig.second)
+                if (snapshot.trrUri.isNotBlank()) {
+                    trustedRecursiveResolverUri(snapshot.trrUri)
                 }
             }
             .contentBlocking(cbSettings)
@@ -139,17 +164,16 @@ object GeckoRuntimeManager {
 
     private fun applyPreferencesInternal(
         settings: GeckoRuntimeSettings,
-        preferences: BrowserPreferences
+        snapshot: RuntimePrefSnapshot
     ) {
-        settings.javaScriptEnabled = preferences.javaScriptEnabled
-        settings.preferredColorScheme = resolvePreferredColorScheme(preferences)
+        settings.javaScriptEnabled = snapshot.javaScriptEnabled
+        settings.preferredColorScheme = snapshot.preferredColorScheme
         settings.extensionsWebAPIEnabled = true
-        val trrConfig = resolveTrrConfig(preferences)
-        settings.setTrustedRecursiveResolverMode(trrConfig.first)
-        if (trrConfig.second.isNotBlank()) {
-            settings.setTrustedRecursiveResolverUri(trrConfig.second)
+        settings.setTrustedRecursiveResolverMode(snapshot.trrMode)
+        if (snapshot.trrUri.isNotBlank()) {
+            settings.setTrustedRecursiveResolverUri(snapshot.trrUri)
         }
-        applyContentBlocking(settings.contentBlocking, preferences.blockTrackers)
+        applyContentBlocking(settings.contentBlocking, snapshot.blockTrackers)
     }
 
     private fun buildContentBlockingSettings(blockTrackers: Boolean): ContentBlocking.Settings {

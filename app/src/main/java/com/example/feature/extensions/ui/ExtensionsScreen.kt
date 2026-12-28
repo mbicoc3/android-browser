@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -119,8 +120,13 @@ fun ExtensionsScreen(
         onRefresh = viewModel::refresh,
         onToggleEnabled = viewModel::setEnabled,
         onTogglePrivateBrowsing = viewModel::setAllowedInPrivateBrowsing,
+        onToggleOptionalPermission = viewModel::setOptionalPermission,
+        onToggleOptionalOrigin = viewModel::setOptionalOrigin,
+        onToggleOptionalDataCollection = viewModel::setOptionalDataCollectionPermission,
+        onUpdateExtension = viewModel::updateExtension,
         onOpenExtensionAction = viewModel::openExtensionAction,
         onOpenExtensionOptions = viewModel::openExtensionOptions,
+        onOpenStoreListing = onBrowseAmo,
         onUninstall = viewModel::uninstall,
         onClearStatusMessage = viewModel::clearStatusMessage,
         onBack = onBack
@@ -137,14 +143,20 @@ fun ExtensionsScreenContent(
     onRefresh: () -> Unit,
     onToggleEnabled: (String, Boolean) -> Unit,
     onTogglePrivateBrowsing: (String, Boolean) -> Unit,
+    onToggleOptionalPermission: (String, String, Boolean) -> Unit = { _, _, _ -> },
+    onToggleOptionalOrigin: (String, String, Boolean) -> Unit = { _, _, _ -> },
+    onToggleOptionalDataCollection: (String, String, Boolean) -> Unit = { _, _, _ -> },
+    onUpdateExtension: (String) -> Unit = {},
     onOpenExtensionAction: (String) -> Unit,
     onOpenExtensionOptions: (String) -> Unit = {},
+    onOpenStoreListing: ((String) -> Unit)? = null,
     onUninstall: (String) -> Unit,
     onClearStatusMessage: () -> Unit,
     onBack: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingUninstall by remember { mutableStateOf<InstalledExtensionUi?>(null) }
+    var permissionsTargetId by remember { mutableStateOf<String?>(null) }
     var showInstallUrlDialog by remember { mutableStateOf(false) }
     var installUrlInput by remember { mutableStateOf("") }
     val isBusy = uiState.isLoading || uiState.isInstalling
@@ -296,6 +308,7 @@ fun ExtensionsScreenContent(
                                 extension = extension,
                                 onToggleEnabled = { enabled -> onToggleEnabled(extension.id, enabled) },
                                 onTogglePrivate = { allowed -> onTogglePrivateBrowsing(extension.id, allowed) },
+                                onOpenPermissions = { permissionsTargetId = extension.id },
                                 onOpenAction = { onOpenExtensionAction(extension.id) },
                                 onOpenOptions = { onOpenExtensionOptions(extension.id) },
                                 onRequestUninstall = { pendingUninstall = extension }
@@ -308,6 +321,34 @@ fun ExtensionsScreenContent(
                     Spacer(modifier = Modifier.height(OrbitSpacing.md))
                 }
             }
+        }
+    }
+
+    permissionsTargetId?.let { targetId ->
+        val liveTarget = uiState.extensions.firstOrNull { it.id == targetId }
+        if (liveTarget != null) {
+            ExtensionPermissionsSheet(
+                extension = liveTarget,
+                onToggleOptionalPermission = { perm, grant ->
+                    onToggleOptionalPermission(liveTarget.id, perm, grant)
+                },
+                onToggleOptionalOrigin = { origin, grant ->
+                    onToggleOptionalOrigin(liveTarget.id, origin, grant)
+                },
+                onToggleOptionalDataCollection = { dataPerm, grant ->
+                    onToggleOptionalDataCollection(liveTarget.id, dataPerm, grant)
+                },
+                onCheckForUpdates = { onUpdateExtension(liveTarget.id) },
+                onOpenStoreListing = onOpenStoreListing?.let { opener ->
+                    { listingUrl ->
+                        permissionsTargetId = null
+                        opener(listingUrl)
+                    }
+                },
+                onDismiss = { permissionsTargetId = null }
+            )
+        } else {
+            permissionsTargetId = null
         }
     }
 
@@ -475,6 +516,7 @@ private fun InstalledExtensionCard(
     extension: InstalledExtensionUi,
     onToggleEnabled: (Boolean) -> Unit,
     onTogglePrivate: (Boolean) -> Unit,
+    onOpenPermissions: () -> Unit,
     onOpenAction: () -> Unit,
     onOpenOptions: () -> Unit,
     onRequestUninstall: () -> Unit
@@ -577,8 +619,12 @@ private fun InstalledExtensionCard(
 
             OrbitSheetSwitchRow(
                 title = stringResource(R.string.extensions_private_toggle),
+                subtitle = if (!extension.allowsPrivateBrowsingToggle) {
+                    stringResource(R.string.extensions_badge_no_private)
+                } else null,
                 icon = Icons.Outlined.Lock,
-                checked = extension.allowedInPrivateBrowsing,
+                checked = extension.allowedInPrivateBrowsing && extension.allowsPrivateBrowsingToggle,
+                enabled = extension.allowsPrivateBrowsingToggle,
                 onCheckedChange = onTogglePrivate,
                 testTag = "extension_private_toggle_${extension.id}",
                 modifier = Modifier.padding(horizontal = OrbitSpacing.xs, vertical = OrbitSpacing.xxs)
@@ -592,6 +638,14 @@ private fun InstalledExtensionCard(
                     .padding(horizontal = OrbitSpacing.xs, vertical = OrbitSpacing.xxs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                OrbitGhostButton(
+                    text = stringResource(R.string.extensions_permissions_action),
+                    icon = Icons.Outlined.Security,
+                    onClick = onOpenPermissions,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
+                        .testTag("extension_permissions_${extension.id}")
+                )
                 if (hasOptions) {
                     OrbitGhostButton(
                         text = stringResource(R.string.extensions_open_options),

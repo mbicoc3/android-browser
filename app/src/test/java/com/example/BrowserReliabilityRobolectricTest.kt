@@ -370,7 +370,10 @@ class BrowserReliabilityRobolectricTest {
             },
             sessionFactory = { _, tab, _, _, _, _, _, _, _, _ ->
                 createFakeEngineSession(tab.url, previewBitmap = bmp)
-            }
+            },
+            previewStore = com.example.feature.tabs.preview.TabPreviewStore(
+                processingDispatcher = kotlinx.coroutines.Dispatchers.Unconfined
+            )
         )
         val forwardingCallbacks = emptyEngineCallbacks()
         val tab = BrowserTabModel(id = "pool-tab-1", url = "https://example.com/one")

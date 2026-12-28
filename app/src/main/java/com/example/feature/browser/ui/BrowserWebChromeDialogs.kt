@@ -330,12 +330,20 @@ internal fun BrowserFullscreenSystemBarsEffect(
     DisposableEffect(isFullscreen, hostView) {
         val window = hostView.context.findActivity()?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, hostView) }
+        val prevBehavior = controller?.systemBarsBehavior
+        val prevLightStatus = controller?.isAppearanceLightStatusBars
+        val prevLightNav = controller?.isAppearanceLightNavigationBars
         controller?.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller?.hide(WindowInsetsCompat.Type.systemBars())
 
         onDispose {
-            controller?.show(WindowInsetsCompat.Type.systemBars())
+            if (controller != null) {
+                prevBehavior?.let { controller.systemBarsBehavior = it }
+                prevLightStatus?.let { controller.isAppearanceLightStatusBars = it }
+                prevLightNav?.let { controller.isAppearanceLightNavigationBars = it }
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
         }
     }
 }

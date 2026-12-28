@@ -26,18 +26,112 @@ const MULTI_PART_TLDS = new Set([
 ]);
 
 const BASE_DOMAIN_CACHE_MAX = 256;
+const HOST_RULE_CACHE_MAX = 1024;
 const BLOCKED_FLUSH_INTERVAL_MS = 250;
 const BLOCKED_FLUSH_MAX_URLS = 16;
 const BLOCKED_FLUSH_MAX_TOTAL = 25;
 
+const SUBRESOURCE_TYPES_NO_IMAGES = [
+  "sub_frame", "stylesheet", "script", "font", "object",
+  "xmlhttprequest", "ping", "csp_report", "media", "websocket", "beacon", "other"
+];
+const SUBRESOURCE_TYPES_WITH_IMAGES = [
+  "sub_frame", "stylesheet", "script", "image", "imageset", "font", "object",
+  "xmlhttprequest", "ping", "csp_report", "media", "websocket", "beacon", "other"
+];
+
+const MASK_BLOCK = 1;
+const MASK_THIRD_PARTY_BLOCK = 2;
+const MASK_NON_IMAGE_BLOCK = 4;
+const MASK_THIRD_PARTY_NON_IMAGE_BLOCK = 8;
+const MASK_EXCEPTION = 16;
+
 const baseDomainCache = new Map();
+const hostRuleCache = new Map();
 let lastDocUrl = "";
 let lastDocHost = null;
 let lastDocBase = "";
 
+let listenerRegistered = false;
+let listenerIncludesImages = false;
+let pathRegex = null;
+let nonImagePathRegex = null;
+
 const pendingBlockedByUrl = new Map();
 let blockedFlushTimer = null;
 let pendingBlockedTotal = 0;
+
+function escapeRegExpLiteral(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function compilePatternRegex(patterns) {
+  if (!Array.isArray(patterns) || patterns.length === 0) return null;
+  const cleaned = [];
+  for (let i = 0; i < patterns.length; i++) {
+    const p = patterns[i];
+    if (p && typeof p === "string") cleaned.push(escapeRegExpLiteral(p));
+  }
+  if (cleaned.length === 0) return null;
+  try {
+    return new RegExp(cleaned.join("|"), "i");
+  } catch (_e) {
+    return null;
+  }
+}
+
+function syncWebRequestListener() {
+  const hasImageBlocking =
+    shieldConfig.blockDomains.size > 0 ||
+    shieldConfig.thirdPartyBlockDomains.size > 0 ||
+    shieldConfig.pathPatterns.length > 0;
+  const hasNonImageBlocking =
+    shieldConfig.nonImageBlockDomains.size > 0 ||
+    shieldConfig.thirdPartyNonImageBlockDomains.size > 0 ||
+    shieldConfig.nonImagePathPatterns.length > 0;
+  const shouldListen = shieldConfig.enabled && (hasImageBlocking || hasNonImageBlocking);
+
+  if (!shouldListen) {
+    if (listenerRegistered) {
+      try {
+        browser.webRequest.onBeforeRequest.removeListener(onBeforeRequestHandler);
+      } catch (_e) {}
+      listenerRegistered = false;
+      listenerIncludesImages = false;
+    }
+    return;
+  }
+
+  if (listenerRegistered && listenerIncludesImages === hasImageBlocking) {
+    return;
+  }
+  if (listenerRegistered) {
+    try {
+      browser.webRequest.onBeforeRequest.removeListener(onBeforeRequestHandler);
+    } catch (_e) {}
+    listenerRegistered = false;
+  }
+  const types = hasImageBlocking ? SUBRESOURCE_TYPES_WITH_IMAGES : SUBRESOURCE_TYPES_NO_IMAGES;
+  try {
+    browser.webRequest.onBeforeRequest.addListener(
+      onBeforeRequestHandler,
+      { urls: ["http://*/*", "https://*/*"], types: types },
+      ["blocking"]
+    );
+    listenerRegistered = true;
+    listenerIncludesImages = hasImageBlocking;
+  } catch (_e) {
+    try {
+      browser.webRequest.onBeforeRequest.addListener(
+        onBeforeRequestHandler,
+        { urls: ["http://*/*", "https://*/*"] },
+        ["blocking"]
+      );
+      listenerRegistered = true;
+      listenerIncludesImages = true;
+    } catch (_e2) {}
+  }
+}
 
 function clearBlockedQueue() {
   if (blockedFlushTimer !== null) {
@@ -84,6 +178,21 @@ function queueTrackerBlocked(docUrl) {
   }
 }
 
+function applyShieldConfig(msg) {
+  shieldConfig.enabled = msg.enabled !== false;
+  shieldConfig.blockDomains = new Set(Array.isArray(msg.blockDomains) ? msg.blockDomains : []);
+  shieldConfig.exceptionDomains = new Set(Array.isArray(msg.exceptionDomains) ? msg.exceptionDomains : []);
+  shieldConfig.pathPatterns = Array.isArray(msg.pathPatterns) ? msg.pathPatterns : [];
+  shieldConfig.thirdPartyBlockDomains = new Set(Array.isArray(msg.thirdPartyBlockDomains) ? msg.thirdPartyBlockDomains : []);
+  shieldConfig.nonImageBlockDomains = new Set(Array.isArray(msg.nonImageBlockDomains) ? msg.nonImageBlockDomains : []);
+  shieldConfig.thirdPartyNonImageBlockDomains = new Set(Array.isArray(msg.thirdPartyNonImageBlockDomains) ? msg.thirdPartyNonImageBlockDomains : []);
+  shieldConfig.nonImagePathPatterns = Array.isArray(msg.nonImagePathPatterns) ? msg.nonImagePathPatterns : [];
+  pathRegex = compilePatternRegex(shieldConfig.pathPatterns);
+  nonImagePathRegex = compilePatternRegex(shieldConfig.nonImagePathPatterns);
+  hostRuleCache.clear();
+  syncWebRequestListener();
+}
+
 function connectNativeBackground() {
   if (nativePort) return;
   try {
@@ -91,14 +200,7 @@ function connectNativeBackground() {
     nativePort.onMessage.addListener((msg) => {
       if (!msg || typeof msg !== "object") return;
       if (msg.type === "shield_config") {
-        shieldConfig.enabled = msg.enabled !== false;
-        shieldConfig.blockDomains = new Set(Array.isArray(msg.blockDomains) ? msg.blockDomains : []);
-        shieldConfig.exceptionDomains = new Set(Array.isArray(msg.exceptionDomains) ? msg.exceptionDomains : []);
-        shieldConfig.pathPatterns = Array.isArray(msg.pathPatterns) ? msg.pathPatterns : [];
-        shieldConfig.thirdPartyBlockDomains = new Set(Array.isArray(msg.thirdPartyBlockDomains) ? msg.thirdPartyBlockDomains : []);
-        shieldConfig.nonImageBlockDomains = new Set(Array.isArray(msg.nonImageBlockDomains) ? msg.nonImageBlockDomains : []);
-        shieldConfig.thirdPartyNonImageBlockDomains = new Set(Array.isArray(msg.thirdPartyNonImageBlockDomains) ? msg.thirdPartyNonImageBlockDomains : []);
-        shieldConfig.nonImagePathPatterns = Array.isArray(msg.nonImagePathPatterns) ? msg.nonImagePathPatterns : [];
+        applyShieldConfig(msg);
       }
     });
     nativePort.onDisconnect.addListener(() => {
@@ -172,16 +274,63 @@ function baseDomain(host) {
   return result;
 }
 
-function matchesDomainSet(host, domainSet) {
-  if (!host || !domainSet || domainSet.size === 0) return false;
-  if (domainSet.has(host)) return true;
-  let idx = host.indexOf(".");
-  while (idx >= 0) {
-    const parent = host.slice(idx + 1);
-    if (domainSet.has(parent)) return true;
-    idx = host.indexOf(".", idx + 1);
+function resolveHostRuleMask(host) {
+  const cached = hostRuleCache.get(host);
+  if (cached !== undefined) return cached;
+
+  let mask = 0;
+  let candidate = host;
+  while (true) {
+    if (shieldConfig.exceptionDomains.has(candidate)) {
+      mask = MASK_EXCEPTION;
+      break;
+    }
+    if ((mask & MASK_BLOCK) === 0 && shieldConfig.blockDomains.has(candidate)) {
+      mask |= MASK_BLOCK;
+      if (shieldConfig.exceptionDomains.size === 0) break;
+    }
+    if ((mask & MASK_THIRD_PARTY_BLOCK) === 0 && shieldConfig.thirdPartyBlockDomains.has(candidate)) {
+      mask |= MASK_THIRD_PARTY_BLOCK;
+    }
+    if ((mask & MASK_NON_IMAGE_BLOCK) === 0 && shieldConfig.nonImageBlockDomains.has(candidate)) {
+      mask |= MASK_NON_IMAGE_BLOCK;
+    }
+    if ((mask & MASK_THIRD_PARTY_NON_IMAGE_BLOCK) === 0 && shieldConfig.thirdPartyNonImageBlockDomains.has(candidate)) {
+      mask |= MASK_THIRD_PARTY_NON_IMAGE_BLOCK;
+    }
+    const dotIdx = candidate.indexOf(".");
+    if (dotIdx < 0) break;
+    candidate = candidate.slice(dotIdx + 1);
+  }
+
+  if (hostRuleCache.size >= HOST_RULE_CACHE_MAX) {
+    hostRuleCache.clear();
+  }
+  hostRuleCache.set(host, mask);
+  return mask;
+}
+
+function matchesPathList(reqUrl, regex, patterns) {
+  if (regex !== null) return regex.test(reqUrl);
+  if (patterns.length === 0) return false;
+  const lowerUrl = reqUrl.toLowerCase();
+  for (let i = 0; i < patterns.length; i++) {
+    const pattern = patterns[i];
+    if (pattern && lowerUrl.includes(pattern.toLowerCase())) {
+      return true;
+    }
   }
   return false;
+}
+
+function isRequestThirdParty(reqHost, docUrl) {
+  if (!docUrl) return false;
+  if (docUrl !== lastDocUrl) {
+    lastDocUrl = docUrl;
+    lastDocHost = extractHostLower(docUrl);
+    lastDocBase = lastDocHost ? baseDomain(lastDocHost) : "";
+  }
+  return !!lastDocBase && baseDomain(reqHost) !== lastDocBase;
 }
 
 function shouldBlockSubresource(details) {
@@ -193,68 +342,45 @@ function shouldBlockSubresource(details) {
   const reqHost = extractHostLower(reqUrl);
   if (!reqHost) return false;
 
-  if (matchesDomainSet(reqHost, shieldConfig.exceptionDomains)) {
+  const mask = resolveHostRuleMask(reqHost);
+  if ((mask & MASK_EXCEPTION) !== 0) {
     return false;
   }
-  const docUrl = details.documentUrl || details.originUrl || "";
-  if (docUrl !== lastDocUrl) {
-    lastDocUrl = docUrl;
-    lastDocHost = extractHostLower(docUrl);
-    lastDocBase = lastDocHost ? baseDomain(lastDocHost) : "";
+  if ((mask & MASK_BLOCK) !== 0) {
+    return true;
   }
-  const isThirdParty = !!lastDocBase && baseDomain(reqHost) !== lastDocBase;
-  const isImage = details.type === "image" || details.type === "imageset";
 
-  if (matchesDomainSet(reqHost, shieldConfig.blockDomains)) {
+  const isImage = details.type === "image" || details.type === "imageset";
+  if (!isImage && (mask & MASK_NON_IMAGE_BLOCK) !== 0) {
     return true;
   }
-  if (isThirdParty && matchesDomainSet(reqHost, shieldConfig.thirdPartyBlockDomains)) {
+
+  const needsThirdPartyCheck =
+    (mask & MASK_THIRD_PARTY_BLOCK) !== 0 ||
+    (!isImage && (mask & MASK_THIRD_PARTY_NON_IMAGE_BLOCK) !== 0);
+  if (needsThirdPartyCheck && isRequestThirdParty(reqHost, details.documentUrl || details.originUrl || "")) {
     return true;
   }
-  if (!isImage) {
-    if (matchesDomainSet(reqHost, shieldConfig.nonImageBlockDomains)) {
-      return true;
-    }
-    if (isThirdParty && matchesDomainSet(reqHost, shieldConfig.thirdPartyNonImageBlockDomains)) {
-      return true;
-    }
+
+  if (matchesPathList(reqUrl, pathRegex, shieldConfig.pathPatterns)) {
+    return true;
   }
-  let lowerUrl = null;
-  if (shieldConfig.pathPatterns.length > 0) {
-    lowerUrl = reqUrl.toLowerCase();
-    for (let i = 0; i < shieldConfig.pathPatterns.length; i++) {
-      const pattern = shieldConfig.pathPatterns[i];
-      if (pattern && lowerUrl.includes(pattern)) {
-        return true;
-      }
-    }
-  }
-  if (!isImage && shieldConfig.nonImagePathPatterns.length > 0) {
-    if (lowerUrl === null) lowerUrl = reqUrl.toLowerCase();
-    for (let i = 0; i < shieldConfig.nonImagePathPatterns.length; i++) {
-      const pattern = shieldConfig.nonImagePathPatterns[i];
-      if (pattern && lowerUrl.includes(pattern)) {
-        return true;
-      }
-    }
+  if (!isImage && matchesPathList(reqUrl, nonImagePathRegex, shieldConfig.nonImagePathPatterns)) {
+    return true;
   }
   return false;
 }
 
-browser.webRequest.onBeforeRequest.addListener(
-  (details) => {
-    try {
-      if (shouldBlockSubresource(details)) {
-        if (nativePort) {
-          queueTrackerBlocked(details.documentUrl || details.originUrl || details.url || "");
-        }
-        return { cancel: true };
+function onBeforeRequestHandler(details) {
+  try {
+    if (shouldBlockSubresource(details)) {
+      if (nativePort) {
+        queueTrackerBlocked(details.documentUrl || details.originUrl || details.url || "");
       }
-    } catch (_e) {}
-    return {};
-  },
-  { urls: ["http://*/*", "https://*/*"] },
-  ["blocking"]
-);
+      return { cancel: true };
+    }
+  } catch (_e) {}
+  return {};
+}
 
 connectNativeBackground();

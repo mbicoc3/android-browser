@@ -263,6 +263,10 @@ object OrbitMediaPipController {
             builder.setAutoEnterEnabled(state.canEnterPip)
             builder.setSeamlessResizeEnabled(true)
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (state.title.isNotBlank()) builder.setTitle(state.title)
+            if (state.artist.isNotBlank()) builder.setSubtitle(state.artist)
+        }
         return builder.build()
     }
 }

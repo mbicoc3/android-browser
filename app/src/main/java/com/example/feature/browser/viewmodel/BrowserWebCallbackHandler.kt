@@ -43,7 +43,7 @@ internal class BrowserWebCallbackHandler(
             if (idx < 0) return@update state
             val current = state.tabs[idx]
             val updated = transform(current)
-            if (updated == current) return@update state
+            if (updated === current || updated == current) return@update state
             val mutableTabs = state.tabs.toMutableList()
             mutableTabs[idx] = updated
             state.copy(tabs = mutableTabs)
@@ -220,7 +220,11 @@ internal class BrowserWebCallbackHandler(
                         incomingProgress = progress
                     )
                 isNowLoading = nextLoading
-                tab.copy(progress = nextProgress, isLoading = nextLoading)
+                if (nextLoading == tab.isLoading && nextProgress == tab.progress) {
+                    tab
+                } else {
+                    tab.copy(progress = nextProgress, isLoading = nextLoading)
+                }
             }
         }
         if (isStart) return
@@ -248,7 +252,9 @@ internal class BrowserWebCallbackHandler(
     override fun onTitleReceived(tabId: String, title: String) {
         val existing = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
         if (UrlUtils.isStartPage(existing.url) || existing.title == title) return
-        updateTab(tabId) { if (UrlUtils.isStartPage(it.url)) it else it.copy(title = title) }
+        updateTab(tabId) {
+            if (UrlUtils.isStartPage(it.url) || it.title == title) it else it.copy(title = title)
+        }
         persistTabById(tabId)
     }
 
@@ -301,7 +307,7 @@ internal class BrowserWebCallbackHandler(
 
     override fun onDirectImageDetected(tabId: String, imageInfo: DirectImageInfo?) =
         updateTab(tabId) { tab ->
-            if (UrlUtils.isStartPage(tab.url)) tab
+            if (UrlUtils.isStartPage(tab.url) || tab.directImage == imageInfo) tab
             else tab.copy(directImage = imageInfo)
         }
 
@@ -354,11 +360,16 @@ internal class BrowserWebCallbackHandler(
 
     override fun onFindMatchesUpdated(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int) {
         if (tabId == uiState.value.activeTabId) {
-            uiState.update {
-                it.copy(
-                    findMatchIndex = if (numberOfMatches > 0) activeMatchOrdinal + 1 else 0,
-                    findTotalMatches = numberOfMatches
-                )
+            val nextIndex = if (numberOfMatches > 0) activeMatchOrdinal + 1 else 0
+            uiState.update { state ->
+                if (state.findMatchIndex == nextIndex && state.findTotalMatches == numberOfMatches) {
+                    state
+                } else {
+                    state.copy(
+                        findMatchIndex = nextIndex,
+                        findTotalMatches = numberOfMatches
+                    )
+                }
             }
         }
     }
@@ -388,42 +399,69 @@ internal class BrowserWebCallbackHandler(
         if (UrlUtils.isStartPage(url)) return
         val matchedTab = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
         if (UrlUtils.isStartPage(matchedTab.url)) return
-        val urlChanged = matchedTab.url != url
         val nextTitle = pageTitle?.takeIf { it.isNotBlank() }
+        var didUrlChange = false
+        var isIncognitoTab = matchedTab.isIncognito
         uiState.update { state ->
-            state.copy(
-                omniboxText = if (state.activeTabId == tabId && !state.isOmniboxFocused) {
-                    url
-                } else state.omniboxText,
-                tabs = state.tabs.map { tab ->
-                    if (tab.id == tabId && !UrlUtils.isStartPage(tab.url)) {
-                        tab.copy(
-                            url = url,
-                            title = if (urlChanged) {
-                                nextTitle ?: UrlUtils.extractHost(url)
-                            } else {
-                                nextTitle ?: tab.title
-                            },
-                            canGoBack = canGoBack,
-                            canGoForward = canGoForward || (tab.forwardToStartPage && tab.url == url),
-                            directImage = if (urlChanged) null else tab.directImage,
-                            backToWebUrl = if (urlChanged) null else tab.backToWebUrl,
-                            backToWebTitle = if (urlChanged) null else tab.backToWebTitle,
-                            forwardToWebUrl = if (urlChanged) null else tab.forwardToWebUrl,
-                            forwardToStartPage = if (urlChanged) false else tab.forwardToStartPage,
-                            isSleeping = false,
-                            lastActiveAt = System.currentTimeMillis()
-                        )
-                    } else tab
+            val idx = state.tabs.indexOfFirst { it.id == tabId }
+            if (idx < 0) return@update state
+            val tab = state.tabs[idx]
+            if (UrlUtils.isStartPage(tab.url)) return@update state
+            val tabUrlChanged = tab.url != url
+            didUrlChange = tabUrlChanged
+            isIncognitoTab = tab.isIncognito
+            val nextOmnibox = if (state.activeTabId == tabId && !state.isOmniboxFocused) {
+                url
+            } else state.omniboxText
+            val resolvedTitle = if (tabUrlChanged) {
+                nextTitle ?: UrlUtils.extractHost(url)
+            } else {
+                nextTitle ?: tab.title
+            }
+            val resolvedForward = canGoForward || (tab.forwardToStartPage && tab.url == url)
+            val resolvedDirectImage = if (tabUrlChanged) null else tab.directImage
+            val resolvedBackToWebUrl = if (tabUrlChanged) null else tab.backToWebUrl
+            val resolvedBackToWebTitle = if (tabUrlChanged) null else tab.backToWebTitle
+            val resolvedForwardToWebUrl = if (tabUrlChanged) null else tab.forwardToWebUrl
+            val resolvedForwardToStartPage = if (tabUrlChanged) false else tab.forwardToStartPage
+            val tabChanged = tabUrlChanged ||
+                tab.title != resolvedTitle ||
+                tab.canGoBack != canGoBack ||
+                tab.canGoForward != resolvedForward ||
+                tab.directImage != resolvedDirectImage ||
+                tab.backToWebUrl != resolvedBackToWebUrl ||
+                tab.backToWebTitle != resolvedBackToWebTitle ||
+                tab.forwardToWebUrl != resolvedForwardToWebUrl ||
+                tab.forwardToStartPage != resolvedForwardToStartPage ||
+                tab.isSleeping
+            if (!tabChanged && nextOmnibox == state.omniboxText) {
+                return@update state
+            }
+            val nextTabs = if (tabChanged) {
+                state.tabs.toMutableList().apply {
+                    this[idx] = tab.copy(
+                        url = url,
+                        title = resolvedTitle,
+                        canGoBack = canGoBack,
+                        canGoForward = resolvedForward,
+                        directImage = resolvedDirectImage,
+                        backToWebUrl = resolvedBackToWebUrl,
+                        backToWebTitle = resolvedBackToWebTitle,
+                        forwardToWebUrl = resolvedForwardToWebUrl,
+                        forwardToStartPage = resolvedForwardToStartPage,
+                        isSleeping = false,
+                        lastActiveAt = System.currentTimeMillis()
+                    )
                 }
-            )
+            } else state.tabs
+            state.copy(omniboxText = nextOmnibox, tabs = nextTabs)
         }
-        if (urlChanged) {
+        if (didUrlChange) {
             persistTabById(tabId)
             if (!isReload) {
                 recordVisitIfNew(
                     tabId = tabId,
-                    isIncognito = matchedTab.isIncognito,
+                    isIncognito = isIncognitoTab,
                     title = nextTitle ?: UrlUtils.extractHost(url),
                     url = url
                 )
@@ -443,15 +481,14 @@ internal class BrowserWebCallbackHandler(
         val matchedTab = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
         if (UrlUtils.isStartPage(matchedTab.url)) return
 
+        val nextHint = BlockedSiteHint(
+            tabId = tabId,
+            url = url,
+            errorCode = errorCode,
+            description = description
+        )
         uiState.update { state ->
-            state.copy(
-                blockedSiteHint = BlockedSiteHint(
-                    tabId = tabId,
-                    url = url,
-                    errorCode = errorCode,
-                    description = description
-                )
-            )
+            if (state.blockedSiteHint == nextHint) state else state.copy(blockedSiteHint = nextHint)
         }
     }
 

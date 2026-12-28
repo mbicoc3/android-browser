@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.example.core.datastore.AppThemeMode
 import com.example.core.ui.theme.OrbitBrowserTheme
 import com.example.feature.extensions.model.ExtensionPermissionPromptUi
@@ -48,6 +49,7 @@ class ExtensionPromptPrivateTest {
         }
 
         composeRule.onNodeWithTag("extension_prompt_private_switch")
+            .performScrollTo()
             .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()

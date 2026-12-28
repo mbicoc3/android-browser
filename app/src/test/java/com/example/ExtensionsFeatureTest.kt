@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.example.core.datastore.AppThemeMode
 import com.example.core.navigation.BrowserRoutes
 import com.example.core.registry.BrowserToolRegistry
@@ -180,8 +181,8 @@ class ExtensionsFeatureTest {
 
         composeRule.onNodeWithTag("extension_permission_dialog").assertIsDisplayed()
         composeRule.onNodeWithText("Privacy Add-on · v2.1.0").assertIsDisplayed()
-        composeRule.onNodeWithText("storage").assertIsDisplayed()
-        composeRule.onNodeWithText("*://*.example.com/*").assertIsDisplayed()
+        composeRule.onNodeWithText("storage").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("*://*.example.com/*").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("extension_prompt_allow").performClick()
         assertTrue(allowed)

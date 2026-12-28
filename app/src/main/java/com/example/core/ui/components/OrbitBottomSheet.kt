@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,6 +43,8 @@ import com.example.core.ui.theme.OrbitAlphas
 import com.example.core.ui.theme.OrbitBorders
 import com.example.core.ui.theme.OrbitElevations
 import com.example.core.ui.theme.OrbitMotion
+import androidx.compose.ui.graphics.luminance
+import com.example.core.ui.theme.OrbitOverlayWindowBarsEffect
 import com.example.core.ui.theme.OrbitShapeTokens
 import com.example.core.ui.theme.OrbitSizes
 import com.example.core.ui.theme.OrbitSpacing
@@ -59,6 +63,7 @@ fun OrbitModalBottomSheet(
     modifier: Modifier = Modifier,
     skipPartiallyExpanded: Boolean = true,
     scrollable: Boolean = true,
+    applyImePadding: Boolean = true,
     horizontalPadding: Dp = OrbitSpacing.md,
     bottomPadding: Dp = OrbitSpacing.md,
     verticalSpacing: Dp = OrbitSpacing.ten,
@@ -66,6 +71,7 @@ fun OrbitModalBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded)
     val palette = OrbitTheme.palette
+    val isDark = OrbitTheme.colors.surface.luminance() < 0.5f
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -76,6 +82,7 @@ fun OrbitModalBottomSheet(
         contentColor = OrbitTheme.colors.onSurface,
         scrimColor = palette.scrim,
         tonalElevation = OrbitElevations.None,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -92,14 +99,17 @@ fun OrbitModalBottomSheet(
             }
         }
     ) {
+        OrbitOverlayWindowBarsEffect(darkTheme = isDark)
         val scrollModifier = if (scrollable) {
             Modifier.verticalScroll(rememberScrollState())
         } else {
             Modifier
         }
+        val imeModifier = if (applyImePadding) Modifier.imePadding() else Modifier
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(imeModifier)
                 .then(scrollModifier)
                 .navigationBarsPadding()
                 .padding(horizontal = horizontalPadding)

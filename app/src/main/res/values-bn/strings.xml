@@ -475,6 +475,21 @@
     <string name="more_menu_installed_extensions">অ্যাড-অন</string>
     <string name="settings_manage_extensions">এক্সটেনশন পরিচালনা (AMO ও .xpi)</string>
     <string name="extensions_prompt_allow">এক্সটেনশন যোগ করুন</string>
+    <string name="extensions_prompt_update_action">আপডেট</string>
+    <string name="extensions_prompt_optional_title">অতিরিক্ত অনুমতির অনুরোধ</string>
+    <string name="extensions_prompt_data_collection">ডাটা সংগ্রহ</string>
+    <string name="extensions_technical_data_toggle">টেকনিক্যাল ও ইন্টারঅ্যাকশন ডাটা শেয়ার করুন</string>
+    <string name="extensions_permissions_action">অনুমতি</string>
+    <string name="extensions_permissions_sheet_title">অনুমতি ও বিস্তারিত</string>
+    <string name="extensions_optional_permissions_title">ঐচ্ছিক অনুমতিসমূহ</string>
+    <string name="extensions_required_permissions_title">প্রয়োজনীয় অনুমতিসমূহ</string>
+    <string name="extensions_check_updates">আপডেট যাচাই</string>
+    <string name="extensions_store_page">স্টোর পেজ</string>
+    <string name="extensions_badge_recommended">প্রস্তাবিত</string>
+    <string name="extensions_badge_verified">যাচাইকৃত</string>
+    <string name="extensions_badge_blocked">ব্লককৃত</string>
+    <string name="extensions_badge_no_private">প্রাইভেট মোড নয়</string>
+    <string name="extensions_private_not_allowed_note">এই এক্সটেনশনটি প্রাইভেট ট্যাবে চালানোর অনুমতি দেয় না।</string>
     <string name="autofill_inline_label">অটোফিল সাজেশন</string>
     <string name="autofill_inline_unlock">আনলক</string>
     <string name="autofill_inline_suggest_pw">নতুন পাসওয়ার্ড</string>
@@ -617,4 +632,14 @@
     <!-- Picture-in-Picture Media Controls -->
     <string name="pip_action_play">চালান</string>
     <string name="pip_action_pause">বিরতি</string>
+
+    <!-- Download Open Picker & Errors -->
+    <string name="downloads_open_with_title">কোন অ্যাপে খুলবেন</string>
+    <string name="downloads_open_error_missing">ফাইলটি পাওয়া যায়নি বা মুছে ফেলা হয়েছে</string>
+    <string name="downloads_open_error_no_app">এই ফাইল টাইপ খোলার মতো কোনো অ্যাপ নেই</string>
+    <string name="downloads_open_error_generic">ফাইলটি খোলা যায়নি</string>
+    <string name="downloads_open_apk_hint">এখান থেকে APK ইনস্টল ব্লক হলে আপনার Files অ্যাপ দিয়ে খুলুন।</string>
+    <string name="downloads_open_installing_extension">এক্সটেনশন ইনস্টলার খোলা হচ্ছে…</string>
+    <string name="downloads_open_share_error">ফাইলটি শেয়ার করা যায়নি</string>
+    <string name="downloads_open_default_badge">ডিফল্ট</string>
 </resources>

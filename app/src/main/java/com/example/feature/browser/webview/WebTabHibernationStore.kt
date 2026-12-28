@@ -3,7 +3,6 @@ package com.example.feature.browser.webview
 import android.content.ComponentCallbacks2
 import android.os.Bundle
 import android.os.Parcel
-import android.util.LruCache
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.BrowserPreferences
 import com.example.feature.browser.model.BrowserTabModel
@@ -26,24 +25,41 @@ data class PoolMemoryStats(
 class WebTabHibernationStore(
     maxBundleKb: Int = DEFAULT_MAX_BUNDLE_CACHE_KB
 ) {
-    private val bundleCache = object : LruCache<String, Bundle>(maxBundleKb.coerceAtLeast(512)) {
-        override fun sizeOf(key: String, value: Bundle): Int = measureBundleKb(value)
-    }
-    private val bundleKeys: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
+    private data class CachedBundle(
+        val bundle: Bundle,
+        val sizeKb: Int
+    )
+
+    private val maxCacheKb = maxBundleKb.coerceAtLeast(512)
+    private val cacheLock = Any()
+    private val bundleEntries = LinkedHashMap<String, CachedBundle>(16, 0.75f, true)
+    private var totalSizeKb = 0
     private val justRestoredTabIds: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
 
     fun saveBundle(tabId: String, bundle: Bundle) {
         if (bundle.isEmpty) return
-        bundleCache.put(tabId, bundle)
-        bundleKeys.add(tabId)
+        val sizeKb = measureBundleKb(bundle)
+        synchronized(cacheLock) {
+            val previous = bundleEntries.remove(tabId)
+            if (previous != null) {
+                totalSizeKb = (totalSizeKb - previous.sizeKb).coerceAtLeast(0)
+            }
+            if (sizeKb > maxCacheKb) return
+            bundleEntries[tabId] = CachedBundle(bundle = bundle, sizeKb = sizeKb)
+            totalSizeKb += sizeKb
+            trimToSizeLocked(maxCacheKb)
+        }
     }
 
-    fun consumeBundle(tabId: String): Bundle? {
-        bundleKeys.remove(tabId)
-        return bundleCache.remove(tabId)
+    fun consumeBundle(tabId: String): Bundle? = synchronized(cacheLock) {
+        val removed = bundleEntries.remove(tabId) ?: return@synchronized null
+        totalSizeKb = (totalSizeKb - removed.sizeKb).coerceAtLeast(0)
+        removed.bundle
     }
 
-    fun hasSavedBundle(tabId: String): Boolean = bundleCache.get(tabId) != null
+    fun hasSavedBundle(tabId: String): Boolean = synchronized(cacheLock) {
+        bundleEntries.containsKey(tabId)
+    }
 
     fun markJustRestored(tabId: String) {
         justRestoredTabIds.add(tabId)
@@ -52,42 +68,45 @@ class WebTabHibernationStore(
     fun consumeJustRestored(tabId: String): Boolean = justRestoredTabIds.remove(tabId)
 
     fun remove(tabId: String) {
-        bundleCache.remove(tabId)
-        bundleKeys.remove(tabId)
+        synchronized(cacheLock) {
+            val removed = bundleEntries.remove(tabId)
+            if (removed != null) {
+                totalSizeKb = (totalSizeKb - removed.sizeKb).coerceAtLeast(0)
+            }
+        }
         justRestoredTabIds.remove(tabId)
     }
 
     fun trimHalf() {
-        bundleCache.trimToSize(bundleCache.maxSize() / 2)
-        pruneMissingKeys()
+        synchronized(cacheLock) {
+            trimToSizeLocked(maxCacheKb / 2)
+        }
     }
 
     fun clear() {
-        bundleCache.evictAll()
-        bundleKeys.clear()
+        synchronized(cacheLock) {
+            bundleEntries.clear()
+            totalSizeKb = 0
+        }
         justRestoredTabIds.clear()
     }
 
-    fun savedCount(): Int {
-        pruneMissingKeys()
-        return bundleKeys.size
-    }
+    fun savedCount(): Int = synchronized(cacheLock) { bundleEntries.size }
 
-    fun approximateSizeKb(): Int = bundleCache.size()
+    fun approximateSizeKb(): Int = synchronized(cacheLock) { totalSizeKb }
 
-    private fun pruneMissingKeys() {
-        val iterator = bundleKeys.iterator()
-        while (iterator.hasNext()) {
-            val key = iterator.next()
-            if (bundleCache.get(key) == null) {
-                iterator.remove()
-            }
+    private fun trimToSizeLocked(targetKb: Int) {
+        val iterator = bundleEntries.entries.iterator()
+        while (totalSizeKb > targetKb && iterator.hasNext()) {
+            val oldest = iterator.next()
+            totalSizeKb = (totalSizeKb - oldest.value.sizeKb).coerceAtLeast(0)
+            iterator.remove()
         }
     }
 
     companion object {
         const val DEFAULT_MAX_BUNDLE_CACHE_KB = 8 * 1024
-        const val UNSAVED_POOL_SOFT_CAP = 14
+        const val UNSAVED_POOL_SOFT_CAP = 10
 
         fun measureBundleKb(bundle: Bundle): Int {
             if (bundle.isEmpty) return 1

@@ -93,6 +93,8 @@ class GeckoWebEngineSession(
     @Volatile private var needsDisplayRebind = false
     @Volatile private var deferredExternalOpenPending = deferOpen
     @Volatile private var isSessionActive = false
+    @Volatile private var isEngineActive = !deferOpen
+    @Volatile private var isEngineFocused = !deferOpen
     @Volatile private var isAppInForeground = true
     @Volatile private var isDestroyed = false
     internal val isClosedOrDestroyed: Boolean get() = isDestroyed
@@ -180,6 +182,8 @@ class GeckoWebEngineSession(
                 rebindDisplayIfNeeded(force = true)
             }
             if (isSessionActive) {
+                isEngineActive = true
+                isEngineFocused = true
                 runCatching {
                     geckoSession.setActive(true)
                     geckoSession.setFocused(true)
@@ -303,6 +307,8 @@ class GeckoWebEngineSession(
         }
         if (isAppInForeground && !isSessionActive) {
             isSessionActive = true
+            isEngineActive = true
+            isEngineFocused = true
             runCatching {
                 geckoSession.setActive(true)
                 geckoSession.setFocused(true)
@@ -374,17 +380,30 @@ class GeckoWebEngineSession(
         if (isDestroyed) return
         cancelBlankWatchdog()
         syncExternalOpenStateIfNeeded()
-        if (isOpen || geckoSession.isOpen) {
+        if (!isOpen && !geckoSession.isOpen) {
             isSessionActive = false
-            hasCompositedSinceAttach = false
-            runCatching {
-                GeckoRuntimeManager.webExtensionControllerOrNull()?.setTabActive(geckoSession, false)
-                geckoSession.setFocused(false)
-            }
-            runCatching { geckoSession.flushSessionState() }
-            runCatching { geckoSession.setActive(false) }
-            GeckoRuntimeManager.getSessionExtensionHost()?.onSessionActiveChanged(tabId, geckoSession, false)
+            isEngineActive = false
+            isEngineFocused = false
+            return
         }
+        if (!GeckoSessionRuntimeSupport.shouldPauseEngineSession(
+                isSessionActive = isSessionActive,
+                isEngineActive = isEngineActive,
+                isEngineFocused = isEngineFocused
+            )
+        ) {
+            return
+        }
+        isSessionActive = false
+        isEngineActive = false
+        isEngineFocused = false
+        runCatching {
+            GeckoRuntimeManager.webExtensionControllerOrNull()?.setTabActive(geckoSession, false)
+            geckoSession.setFocused(false)
+        }
+        runCatching { geckoSession.flushSessionState() }
+        runCatching { geckoSession.setActive(false) }
+        GeckoRuntimeManager.getSessionExtensionHost()?.onSessionActiveChanged(tabId, geckoSession, false)
     }
 
     override fun resumeSession() = resumeSession(forceActiveSync = false)
@@ -410,6 +429,8 @@ class GeckoWebEngineSession(
         if (shouldActivate && isAppInForeground) {
             val wasActive = isSessionActive
             isSessionActive = true
+            isEngineActive = true
+            isEngineFocused = true
             runCatching { geckoSession.setActive(true) }
             runCatching {
                 geckoSession.setFocused(true)
@@ -419,7 +440,15 @@ class GeckoWebEngineSession(
                 GeckoRuntimeManager.getSessionExtensionHost()?.onSessionActiveChanged(tabId, geckoSession, true)
             }
             val view = attachedGeckoViewRef?.get()
-            if (view is OrbitGeckoView && (!hasCompositedSinceAttach || forceActiveSync)) {
+            val needsSurfaceRefresh = view is OrbitGeckoView && (
+                GeckoSessionRuntimeSupport.shouldRefreshSurfaceOnForeground(
+                    isAppForeground = isAppInForeground,
+                    isViewAttached = view.isAttachedToWindow,
+                    hasCompositedSinceAttach = hasCompositedSinceAttach,
+                    needsDisplayRebind = needsDisplayRebind
+                ) || view.session !== geckoSession
+            )
+            if (needsSurfaceRefresh) {
                 view.refreshSurfaceIfAttached()
             } else {
                 view?.postInvalidateOnAnimation()
@@ -538,6 +567,8 @@ class GeckoWebEngineSession(
         companionHost.release()
         blobStaging.release()
         isSessionActive = false
+        isEngineActive = false
+        isEngineFocused = false
         val performTeardown = {
             val attachedView = attachedGeckoViewRef?.get()
             attachedGeckoViewRef?.clear()
@@ -583,6 +614,10 @@ class GeckoWebEngineSession(
         }
         isOpen = true
         hasEverOpened = true
+        if (didOpen) {
+            isEngineActive = true
+            isEngineFocused = true
+        }
         if (didOpen && wasPreviouslyOpened) {
             needsDisplayRebind = true
             hasCompositedSinceOpen = false
@@ -601,10 +636,16 @@ class GeckoWebEngineSession(
         if (isDestroyed) return
         syncExternalOpenStateIfNeeded()
         if (isOpen || geckoSession.isOpen) {
+            val needsActive = !isEngineActive
+            val needsUnfocus = isSessionActive || isEngineFocused
             isSessionActive = false
-            geckoSession.setActive(true)
-            runCatching {
-                geckoSession.setFocused(false)
+            if (needsActive) {
+                isEngineActive = true
+                runCatching { geckoSession.setActive(true) }
+            }
+            if (needsUnfocus) {
+                isEngineFocused = false
+                runCatching { geckoSession.setFocused(false) }
             }
         }
     }
@@ -618,6 +659,8 @@ class GeckoWebEngineSession(
         }
         GeckoRuntimeManager.getSessionExtensionHost()?.registerSession(tabId, geckoSession, isSessionActive)
         if (isSessionActive) {
+            isEngineActive = true
+            isEngineFocused = true
             geckoSession.setActive(true)
             runCatching {
                 geckoSession.setFocused(true)
@@ -631,6 +674,8 @@ class GeckoWebEngineSession(
         cancelBlankWatchdog()
         isOpen = false
         isSessionActive = false
+        isEngineActive = false
+        isEngineFocused = false
         isCurrentlyLoading = false
         hasCompositedSinceOpen = false
         hasCompositedSinceAttach = false
@@ -657,6 +702,8 @@ class GeckoWebEngineSession(
                     rebindDisplayIfNeeded(force = true)
                     if (attachedGeckoViewRef?.get() != null) {
                         isSessionActive = true
+                        isEngineActive = true
+                        isEngineFocused = true
                         runCatching {
                             geckoSession.setActive(true)
                             geckoSession.setFocused(true)

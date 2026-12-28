@@ -136,6 +136,13 @@ fun ExtensionPopupSheet(
         request = webChromeState.activeWebPrompt,
         onDismissed = webChromeState.dismissWebPrompt
     )
+
+    com.example.feature.browser.ui.BrowserSitePermissionHost(
+        siteRequest = webChromeState.activeSitePermissionPrompt,
+        androidRequest = webChromeState.activeAndroidPermissionPrompt,
+        onDismissSiteRequest = webChromeState.dismissSitePermissionPrompt,
+        onDismissAndroidRequest = webChromeState.dismissAndroidPermissionPrompt
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -163,6 +170,7 @@ internal fun ExtensionPopupSheetContent(
     OrbitModalBottomSheet(
         onDismissRequest = onDismiss,
         scrollable = false,
+        applyImePadding = false,
         modifier = Modifier.testTag("extension_popup_sheet")
     ) {
         OrbitSheetHeader(

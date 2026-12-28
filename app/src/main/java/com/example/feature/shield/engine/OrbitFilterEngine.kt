@@ -122,6 +122,7 @@ class OrbitFilterEngine(
             return OrbitCompanionBridge.CompanionShieldConfig(enabled = false)
         }
         val current = snapshot
+        val imageBit = AbpRuleParser.categoryBit(WebResourceCategory.IMAGE)
         val globalBlock = ArrayList<String>()
         val thirdPartyBlock = ArrayList<String>()
         val nonImageBlock = ArrayList<String>()
@@ -135,7 +136,6 @@ class OrbitFilterEngine(
             ) {
                 continue
             }
-            val imageBit = AbpRuleParser.categoryBit(WebResourceCategory.IMAGE)
             val appliesToImages = !entry.excludeImage &&
                 (entry.requiredCategoryMask == 0 || (entry.requiredCategoryMask and imageBit) != 0)
             when {
@@ -170,7 +170,6 @@ class OrbitFilterEngine(
             ) {
                 continue
             }
-            val imageBit = AbpRuleParser.categoryBit(WebResourceCategory.IMAGE)
             val appliesToImages = !rule.excludeImage &&
                 (rule.requiredCategoryMask == 0 || (rule.requiredCategoryMask and imageBit) != 0)
             if (appliesToImages && !rule.thirdPartyOnly) {

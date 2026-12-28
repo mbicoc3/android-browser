@@ -475,6 +475,21 @@
     <string name="more_menu_installed_extensions">Add-ons</string>
     <string name="settings_manage_extensions">Manage Extensions (AMO &amp; .xpi)</string>
     <string name="extensions_prompt_allow">Add Extension</string>
+    <string name="extensions_prompt_update_action">Update</string>
+    <string name="extensions_prompt_optional_title">Allow additional permissions?</string>
+    <string name="extensions_prompt_data_collection">Data collection</string>
+    <string name="extensions_technical_data_toggle">Share technical &amp; interaction data</string>
+    <string name="extensions_permissions_action">Permissions</string>
+    <string name="extensions_permissions_sheet_title">Permissions &amp; Details</string>
+    <string name="extensions_optional_permissions_title">Optional permissions</string>
+    <string name="extensions_required_permissions_title">Required permissions</string>
+    <string name="extensions_check_updates">Check updates</string>
+    <string name="extensions_store_page">Store page</string>
+    <string name="extensions_badge_recommended">Recommended</string>
+    <string name="extensions_badge_verified">Verified</string>
+    <string name="extensions_badge_blocked">Blocked</string>
+    <string name="extensions_badge_no_private">No private mode</string>
+    <string name="extensions_private_not_allowed_note">This extension does not allow running in Private tabs.</string>
     <string name="autofill_inline_label">Autofill suggestion</string>
     <string name="autofill_inline_unlock">Unlock</string>
     <string name="autofill_inline_suggest_pw">Strong PW</string>
@@ -617,4 +632,14 @@
     <!-- Picture-in-Picture Media Controls -->
     <string name="pip_action_play">Play</string>
     <string name="pip_action_pause">Pause</string>
+
+    <!-- Download Open Picker & Errors -->
+    <string name="downloads_open_with_title">Open with</string>
+    <string name="downloads_open_error_missing">File not found or was deleted</string>
+    <string name="downloads_open_error_no_app">No app installed to open this file type</string>
+    <string name="downloads_open_error_generic">Could not open this file</string>
+    <string name="downloads_open_apk_hint">If Android blocks APK install here, open it from your Files app.</string>
+    <string name="downloads_open_installing_extension">Opening extension installer…</string>
+    <string name="downloads_open_share_error">Could not share this file</string>
+    <string name="downloads_open_default_badge">Default</string>
 </resources>

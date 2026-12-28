@@ -7,10 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -35,6 +39,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.core.ui.theme.OrbitBorders
 import com.example.core.ui.theme.OrbitElevations
+import androidx.compose.ui.graphics.luminance
+import com.example.core.ui.theme.OrbitOverlayWindowBarsEffect
 import com.example.core.ui.theme.OrbitShapeTokens
 import com.example.core.ui.theme.OrbitSizes
 import com.example.core.ui.theme.OrbitSpacing
@@ -58,14 +64,23 @@ fun OrbitDialog(
     content: @Composable ColumnScope.(OrbitSurfacePalette) -> Unit
 ) {
     val palette = OrbitTheme.palette
+    val isDark = OrbitTheme.colors.surface.luminance() < 0.5f
 
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
+        OrbitOverlayWindowBarsEffect(darkTheme = isDark)
         Surface(
             modifier = modifier
                 .fillMaxWidth()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .displayCutoutPadding()
+                .imePadding()
                 .padding(horizontal = OrbitSpacing.section, vertical = OrbitSpacing.md)
                 .widthIn(max = maxWidth),
             shape = OrbitShapeTokens.Dialog,

@@ -446,10 +446,13 @@ private fun launchExternalApp(
     onShowMessage: (String) -> Unit
 ) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        addCategory(Intent.CATEGORY_BROWSABLE)
+        if (context !is android.app.Activity) {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
     }
     runCatching {
-        context.startActivity(Intent.createChooser(intent, context.getString(R.string.ctx_open_external_app)))
+        context.startActivity(intent)
     }.onFailure {
         onShowMessage(context.getString(R.string.msg_no_external_app))
     }

@@ -3,7 +3,7 @@ package com.example.core.ui.components
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -35,7 +35,7 @@ fun OrbitInfoIconButton(
         )
     ) {
         Icon(
-            imageVector = Icons.Outlined.HelpOutline,
+            imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
             contentDescription = stringResource(R.string.action_more_info) + ": $title",
             tint = OrbitTheme.colors.onSurfaceVariant.copy(alpha = 0.72f),
             modifier = Modifier.size(18.dp)
@@ -46,7 +46,7 @@ fun OrbitInfoIconButton(
         OrbitDialog(
             onDismissRequest = { showDialog = false },
             title = title,
-            icon = Icons.Outlined.HelpOutline,
+            icon = Icons.AutoMirrored.Outlined.HelpOutline,
             actions = {
                 OrbitSecondaryButton(
                     text = stringResource(R.string.action_ok),

@@ -6,11 +6,14 @@ import android.os.Handler
 import android.os.Looper
 import com.example.core.common.UrlUtils
 import com.example.core.webengine.EngineChromeUiHandlers
+import com.example.core.webengine.EngineDownloadRequest
 import com.example.core.webengine.GeckoRuntimeManager
 import com.example.core.webengine.GeckoSessionExtensionHost
 import com.example.core.webengine.OrbitCompanionBridge
+import com.example.feature.downloads.repository.DownloadRepository
 import com.example.feature.extensions.model.ExtensionPopupState
 import com.example.feature.extensions.model.ExtensionsUiState
+import com.example.feature.history.repository.HistoryRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,7 +37,9 @@ import java.util.concurrent.atomic.AtomicReference
  * tab-scoped action popups/badges, and opening/updating/closing extension tabs inside Orbit.
  */
 class GeckoExtensionManager(
-    context: Context
+    context: Context,
+    private val historyRepositoryProvider: () -> HistoryRepository? = { null },
+    private val downloadRepositoryProvider: () -> DownloadRepository? = { null }
 ) : GeckoSessionExtensionHost {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -73,6 +78,25 @@ class GeckoExtensionManager(
 
     @Volatile
     var onCloseTabById: ((String) -> Boolean)? = null
+
+    @Volatile
+    var onDownloadFromExtension: ((EngineDownloadRequest) -> Unit)? = null
+
+    private val downloadDelegate: WebExtension.DownloadDelegate by lazy {
+        ExtensionBrowsingDataAndDownloadHelper.buildDownloadDelegate { req ->
+            val repo = downloadRepositoryProvider()
+                ?: return@buildDownloadDelegate GeckoResult.fromException(IllegalStateException("Downloads unavailable"))
+            ExtensionBrowsingDataAndDownloadHelper.runEnqueueDownloadOnScope(scope, mainHandler, req, repo)
+        }
+    }
+
+    private val browsingDataDelegate: WebExtension.BrowsingDataDelegate by lazy {
+        ExtensionBrowsingDataAndDownloadHelper.buildBrowsingDataDelegate(
+            scope = scope,
+            historyRepositoryProvider = historyRepositoryProvider,
+            downloadRepositoryProvider = downloadRepositoryProvider
+        )
+    }
 
     private val sessionCoordinator = ExtensionSessionCoordinator(
         mainHandler = mainHandler,
@@ -135,9 +159,10 @@ class GeckoExtensionManager(
     fun resolvePermissionPrompt(
         requestId: String,
         allow: Boolean,
-        allowInPrivateBrowsing: Boolean = false
+        allowInPrivateBrowsing: Boolean = false,
+        allowTechnicalData: Boolean = false
     ) {
-        promptCoordinator.resolve(requestId, allow, allowInPrivateBrowsing)
+        promptCoordinator.resolve(requestId, allow, allowInPrivateBrowsing, allowTechnicalData)
     }
 
     /**
@@ -329,6 +354,57 @@ class GeckoExtensionManager(
         }
     }
 
+    fun setOptionalPermissions(
+        extensionId: String,
+        permissions: Array<String> = emptyArray(),
+        origins: Array<String> = emptyArray(),
+        dataCollectionPermissions: Array<String> = emptyArray(),
+        grant: Boolean
+    ) {
+        runOnMainThread {
+            val controller = GeckoRuntimeManager.webExtensionControllerOrNull() ?: return@runOnMainThread
+            val result = if (grant) {
+                controller.addOptionalPermissions(extensionId, permissions, origins, dataCollectionPermissions)
+            } else {
+                controller.removeOptionalPermissions(extensionId, permissions, origins, dataCollectionPermissions)
+            }
+            result.accept(
+                { updated ->
+                    applyUpdatedExtension(updated)
+                    postStatusMessage(
+                        if (grant) "Permission granted" else "Permission removed"
+                    )
+                    refreshExtensions()
+                },
+                { err ->
+                    postStatusMessage(err?.message ?: "Failed to update extension permission")
+                }
+            )
+        }
+    }
+
+    fun updateExtension(extensionId: String) {
+        runOnMainThread {
+            val ext = extensionObjects[extensionId] ?: return@runOnMainThread
+            val controller = GeckoRuntimeManager.webExtensionControllerOrNull() ?: return@runOnMainThread
+            postStatusMessage("Checking updates for ${ext.metaData.name ?: extensionId}…")
+            controller.update(ext).accept(
+                { updated ->
+                    if (updated != null) {
+                        applyUpdatedExtension(updated)
+                        postStatusMessage("Updated ${updated.metaData.name ?: extensionId} to v${updated.metaData.version.orEmpty()}")
+                    } else {
+                        postStatusMessage("${ext.metaData.name ?: extensionId} is up to date")
+                    }
+                    refreshExtensions()
+                },
+                { err ->
+                    postStatusMessage(err?.message ?: "No update available")
+                }
+            )
+        }
+    }
+
     fun uninstall(extensionId: String) {
         runOnMainThread {
             val ext = extensionObjects[extensionId] ?: return@runOnMainThread
@@ -452,6 +528,7 @@ class GeckoExtensionManager(
         _uiState.value.pendingPrompt?.takeIf { it.extensionId == extensionId }?.let { prompt ->
             resolvePermissionPrompt(prompt.requestId, allow = false)
         }
+        promptCoordinator.cancelAllForExtension(extensionId)
         extensionObjects.remove(extensionId)
         val prevIdentity = boundExtensionIdentities.remove(extensionId)
         iconStore.remove(extensionId)
@@ -474,7 +551,9 @@ class GeckoExtensionManager(
             onTogglePopup = ::togglePopupSession,
             onClosePopup = ::closePopup,
             onOpenTabUrl = { targetUrl -> onOpenUrlInNewTab?.invoke(targetUrl) },
-            onCreateTab = ::handleCreateExtensionTab
+            onCreateTab = ::handleCreateExtensionTab,
+            downloadDelegate = downloadDelegate,
+            browsingDataDelegate = browsingDataDelegate
         )
     }
 
@@ -508,7 +587,9 @@ class GeckoExtensionManager(
             }
         closePopup()
         val popupSession = ExtensionPopupSessionHelper.createConfiguredPopupSession(
+            appContext = appContext,
             runtime = runtime,
+            extensionId = ext.id,
             mainHandler = mainHandler,
             onCloseRequested = { closedSession ->
                 if (_uiState.value.activePopup?.session === closedSession) closePopup()
@@ -517,6 +598,18 @@ class GeckoExtensionManager(
                 if (_uiState.value.activePopup?.session === sourceSession) closePopup()
                 onOpenUrlInNewTab?.invoke(targetUrl)
             },
+            onInstallExtensionUrl = ::installFromUrl,
+            onDownloadRequest = { req ->
+                val handler = onDownloadFromExtension
+                if (handler != null) {
+                    handler(req)
+                } else {
+                    downloadRepositoryProvider()?.let { repo ->
+                        ExtensionBrowsingDataAndDownloadHelper.runEnqueueDownloadOnScope(scope, mainHandler, req, repo)
+                    }
+                }
+            },
+            executeIo = { task -> scope.launch { task() } },
             onTitleChanged = { sourceSession, updatedTitle ->
                 _uiState.update { state ->
                     val current = state.activePopup

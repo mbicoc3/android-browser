@@ -1,5 +1,6 @@
 package com.example.feature.downloads.ui
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -27,11 +28,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.core.database.entity.DownloadEntity
 import com.example.core.database.entity.DownloadStatus
 import com.example.core.ui.components.OrbitEmptyState
 import com.example.core.ui.components.OrbitFloatingActionButton
@@ -50,22 +55,93 @@ import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTopBar
 import com.example.core.ui.theme.OrbitSpacing
-import com.example.feature.downloads.engine.DownloadFolderHelper
+import com.example.feature.downloads.engine.DownloadOpenHelper
+import com.example.feature.downloads.engine.DownloadOpenResult
 import com.example.feature.downloads.model.DownloadFilter
 import com.example.feature.downloads.viewmodel.DownloadsViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun DownloadsScreen(
     viewModel: DownloadsViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onInstallExtensionUri: ((Uri) -> Unit)? = null
 ) {
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val selectedFilter by viewModel.selectedFilter.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var showNewDownloadSheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var pendingOpenChoice by remember { mutableStateOf<DownloadOpenResult.ChooseApp?>(null) }
+    var openingItemId by remember { mutableStateOf<Long?>(null) }
+
+    val missingMessage = stringResource(R.string.downloads_open_error_missing)
+    val noAppMessage = stringResource(R.string.downloads_open_error_no_app)
+    val openErrorMessage = stringResource(R.string.downloads_open_error_generic)
+    val apkHintMessage = stringResource(R.string.downloads_open_apk_hint)
+    val installingExtMessage = stringResource(R.string.downloads_open_installing_extension)
+    val shareErrorMessage = stringResource(R.string.downloads_open_share_error)
+
+    val handleOpenDownload: (DownloadEntity) -> Unit = { item ->
+        if (openingItemId != item.id) {
+            openingItemId = item.id
+            scope.launch {
+                try {
+                    val preparedResult = withContext(Dispatchers.IO) {
+                        DownloadOpenHelper.prepareDownloadForOpen(context, item)
+                    }
+                    val prepared = preparedResult.getOrNull()
+                    if (prepared == null) {
+                        snackbarHostState.showSnackbar(missingMessage)
+                    } else {
+                        when (val outcome = DownloadOpenHelper.openPreparedFile(context, prepared)) {
+                            DownloadOpenResult.Opened -> Unit
+                            is DownloadOpenResult.ChooseApp -> pendingOpenChoice = outcome
+                            is DownloadOpenResult.InstallExtension -> {
+                                if (onInstallExtensionUri != null) {
+                                    snackbarHostState.showSnackbar(installingExtMessage)
+                                    onInstallExtensionUri(outcome.uri)
+                                } else {
+                                    val fallbackApps = DownloadOpenHelper.queryViewerApps(context, prepared.uri, prepared.mimeType)
+                                    if (fallbackApps.isNotEmpty()) {
+                                        pendingOpenChoice = DownloadOpenResult.ChooseApp(prepared, fallbackApps)
+                                    } else {
+                                        snackbarHostState.showSnackbar(noAppMessage)
+                                    }
+                                }
+                            }
+                            DownloadOpenResult.FileMissing -> snackbarHostState.showSnackbar(missingMessage)
+                            is DownloadOpenResult.NoViewerApp -> {
+                                snackbarHostState.showSnackbar(if (outcome.isApk) apkHintMessage else noAppMessage)
+                            }
+                            is DownloadOpenResult.Error -> snackbarHostState.showSnackbar(openErrorMessage)
+                        }
+                    }
+                } finally {
+                    openingItemId = null
+                }
+            }
+        }
+    }
+
+    val handleShareDownload: (DownloadEntity) -> Unit = { item ->
+        scope.launch {
+            val prepared = withContext(Dispatchers.IO) {
+                DownloadOpenHelper.prepareDownloadForOpen(context, item).getOrNull()
+            }
+            if (prepared == null) {
+                snackbarHostState.showSnackbar(missingMessage)
+            } else if (!DownloadOpenHelper.sharePreparedFile(context, prepared)) {
+                snackbarHostState.showSnackbar(shareErrorMessage)
+            }
+        }
+    }
 
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -94,6 +170,7 @@ fun DownloadsScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.downloads_title),
@@ -247,8 +324,8 @@ fun DownloadsScreen(
                     items(filteredDownloads, key = { it.id }) { item ->
                         DownloadItemCard(
                             item = item,
-                            onOpen = { DownloadFolderHelper.openDownloadedItem(context, item) },
-                            onShare = { DownloadFolderHelper.shareDownloadedItem(context, item) },
+                            onOpen = { handleOpenDownload(item) },
+                            onShare = { handleShareDownload(item) },
                             onPause = { viewModel.pauseDownload(item) },
                             onResume = { viewModel.resumeDownload(item) },
                             onRetry = { viewModel.retryDownload(item) },
@@ -259,6 +336,26 @@ fun DownloadsScreen(
                 }
             }
         }
+    }
+
+    pendingOpenChoice?.let { choice ->
+        DownloadOpenWithSheet(
+            file = choice.file,
+            apps = choice.apps,
+            onSelectApp = { app ->
+                pendingOpenChoice = null
+                if (!DownloadOpenHelper.launchWithApp(context, choice.file, app)) {
+                    scope.launch { snackbarHostState.showSnackbar(openErrorMessage) }
+                }
+            },
+            onShare = {
+                pendingOpenChoice = null
+                if (!DownloadOpenHelper.sharePreparedFile(context, choice.file)) {
+                    scope.launch { snackbarHostState.showSnackbar(shareErrorMessage) }
+                }
+            },
+            onDismiss = { pendingOpenChoice = null }
+        )
     }
 
     if (showNewDownloadSheet) {
