@@ -219,5 +219,9 @@ class DynamicViewportAndCssCompatTest {
         assertTrue("Expected guarded querySelector for :popover-open", script.contains("try{hasModal=!!document.querySelector('[popover]:popover-open');}"))
         assertFalse("Must never rewrite CSS viewport units", script.contains("dvh") || script.contains("svh") || script.contains("lvh"))
         assertTrue("Must only unlock overflow==='hidden', leaving overflow: clip alone", script.contains("overflow==='hidden'"))
+        assertTrue("Must unlock overflow-y only to preserve overflow-x locking", script.contains("'overflow-y','auto','important'"))
+        assertFalse("Must never clobber overflow-x via shorthand overflow:auto", script.contains("setProperty('overflow','auto'"))
+        assertTrue("Must check vertical scroll overflow before unlocking root/body", script.contains("scrollHeight>window.innerHeight+2"))
+        assertTrue("Must skip unlocking body when html was already unlocked", script.contains("!htmlUnlocked"))
     }
 }

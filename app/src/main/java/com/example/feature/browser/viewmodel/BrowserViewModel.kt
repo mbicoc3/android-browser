@@ -145,18 +145,28 @@ class BrowserViewModel(
             repo.observeSandboxes().collectLatest { list ->
                 val map = list.associateBy { it.id }
                 _uiState.update { state ->
+                    var tabsChanged = false
+                    val nextTabs = state.tabs.map { tab ->
+                        val sb = tab.sandboxId?.let { map[it] }
+                        if (sb != null && (
+                                tab.sandboxName != sb.name ||
+                                    tab.sandboxProfileName != sb.profileName ||
+                                    tab.sandboxColorHex != sb.colorHex
+                                )
+                        ) {
+                            tabsChanged = true
+                            tab.copy(
+                                sandboxName = sb.name,
+                                sandboxProfileName = sb.profileName,
+                                sandboxColorHex = sb.colorHex
+                            )
+                        } else {
+                            tab
+                        }
+                    }
                     state.copy(
                         sandboxes = list,
-                        tabs = state.tabs.map { tab ->
-                            val sb = tab.sandboxId?.let { map[it] }
-                            if (sb != null) {
-                                tab.copy(
-                                    sandboxName = sb.name,
-                                    sandboxProfileName = sb.profileName,
-                                    sandboxColorHex = sb.colorHex
-                                )
-                            } else tab
-                        }
+                        tabs = if (tabsChanged) nextTabs else state.tabs
                     )
                 }
             }
@@ -879,8 +889,48 @@ class BrowserViewModel(
     }
 
     fun closeTabsForSandbox(sandboxId: String) {
-        val matchingIds = _uiState.value.tabs.filter { it.sandboxId == sandboxId }.map { it.id }
-        matchingIds.forEach { closeTab(it) }
+        val matchingIds = _uiState.value.tabs
+            .filter { it.sandboxId == sandboxId }
+            .map { it.id }
+            .toSet()
+        if (matchingIds.isNotEmpty()) {
+            closeTabs(matchingIds, recordUndo = false)
+        }
+        _uiState.update { state ->
+            val purgedRecent = state.recentlyClosedTabs.filterNot { it.tab.sandboxId == sandboxId }
+            if (purgedRecent.size == state.recentlyClosedTabs.size) {
+                state
+            } else {
+                val removedIds = state.recentlyClosedTabs
+                    .filter { it.tab.sandboxId == sandboxId }
+                    .map { it.id }
+                    .toSet()
+                val nextUndoEvent = state.lastClosedUndoEvent?.takeIf { ev ->
+                    ev.recordIds.none { it in removedIds }
+                }
+                state.copy(
+                    recentlyClosedTabs = purgedRecent,
+                    lastClosedUndoEvent = nextUndoEvent
+                )
+            }
+        }
+    }
+
+    fun onSandboxDataCleared(sandboxId: String) {
+        val snapshot = _uiState.value
+        val matchingTabs = snapshot.tabs.filter { it.sandboxId == sandboxId }
+        if (matchingTabs.isEmpty()) return
+        val activeTabId = snapshot.activeTabId
+        matchingTabs.forEach { tab ->
+            pendingLoadUrls.remove(tab.id)
+            discardSavedStateTabs.add(tab.id)
+            callbackHandler.clearTabTracking(tab.id)
+            _webCommands.tryEmit(WebCommand.DestroyTab(tab.id))
+            if (tab.id == activeTabId && !UrlUtils.isStartPage(tab.url)) {
+                pendingLoadUrls[tab.id] = tab.url
+                _webCommands.tryEmit(WebCommand.LoadUrl(tab.id, tab.url))
+            }
+        }
     }
 
     fun bindSandboxPreferredCredential(sandboxId: String, credentialId: String) {
@@ -1021,7 +1071,7 @@ class BrowserViewModel(
         }
     }
 
-    fun closeTabs(tabIds: Set<String>) {
+    fun closeTabs(tabIds: Set<String>, recordUndo: Boolean = true) {
         if (tabIds.isEmpty()) return
         val snapshot = _uiState.value
         val currentTabs = snapshot.tabs
@@ -1031,11 +1081,13 @@ class BrowserViewModel(
         val toClose = toCloseWithIndex.map { it.second }
         if (toClose.isEmpty()) return
         val closedIds = toClose.map { it.id }.toSet()
-        val undoRecord = BrowserTabCloseUndoHelper.recordClosedTabs(
-            existingHistory = snapshot.recentlyClosedTabs,
-            closedTabsWithIndex = toCloseWithIndex,
-            eventId = undoEventSeq.getAndIncrement()
-        )
+        val undoRecord = if (recordUndo) {
+            BrowserTabCloseUndoHelper.recordClosedTabs(
+                existingHistory = snapshot.recentlyClosedTabs,
+                closedTabsWithIndex = toCloseWithIndex,
+                eventId = undoEventSeq.getAndIncrement()
+            )
+        } else null
         closedIds.forEach { closedId ->
             pendingLoadUrls.remove(closedId)
             discardSavedStateTabs.remove(closedId)
@@ -1062,8 +1114,8 @@ class BrowserViewModel(
                     activeTabId = replacement.id,
                     omniboxText = "",
                     blockedSiteHint = null,
-                    recentlyClosedTabs = undoRecord.updatedHistory,
-                    lastClosedUndoEvent = undoRecord.undoEvent ?: it.lastClosedUndoEvent
+                    recentlyClosedTabs = undoRecord?.updatedHistory ?: it.recentlyClosedTabs,
+                    lastClosedUndoEvent = undoRecord?.undoEvent ?: it.lastClosedUndoEvent
                 )
             }
             synchronized(historyLock) {
@@ -1102,8 +1154,8 @@ class BrowserViewModel(
                         it.omniboxText
                     },
                     blockedSiteHint = it.blockedSiteHint?.takeIf { hint -> hint.tabId == newActive.id },
-                    recentlyClosedTabs = undoRecord.updatedHistory,
-                    lastClosedUndoEvent = undoRecord.undoEvent ?: it.lastClosedUndoEvent
+                    recentlyClosedTabs = undoRecord?.updatedHistory ?: it.recentlyClosedTabs,
+                    lastClosedUndoEvent = undoRecord?.undoEvent ?: it.lastClosedUndoEvent
                 )
             }
             synchronized(historyLock) {
@@ -1178,7 +1230,12 @@ class BrowserViewModel(
         val restoredList = mutableListOf<BrowserTabModel>()
         val now = System.currentTimeMillis()
         ordered.forEach { rec ->
-            val restored = BrowserTabCloseUndoHelper.prepareRestoredTab(rec, snapshot.tabGroups, now)
+            val restored = BrowserTabCloseUndoHelper.prepareRestoredTab(
+                record = rec,
+                existingGroups = snapshot.tabGroups,
+                nowMs = now,
+                existingSandboxes = snapshot.sandboxes
+            )
             updatedTabs = BrowserTabCloseUndoHelper.insertRestoredTab(updatedTabs, restored, rec.closedIndex)
             restoredList.add(restored)
         }
@@ -1223,7 +1280,11 @@ class BrowserViewModel(
         )
         val blankToRemove = if (replaceSoleBlank) snapshot.tabs.firstOrNull() else null
         val baseTabs = if (replaceSoleBlank) emptyList() else snapshot.tabs
-        val restored = BrowserTabCloseUndoHelper.prepareRestoredTab(record, snapshot.tabGroups)
+        val restored = BrowserTabCloseUndoHelper.prepareRestoredTab(
+            record = record,
+            existingGroups = snapshot.tabGroups,
+            existingSandboxes = snapshot.sandboxes
+        )
         val updatedTabs = BrowserTabCloseUndoHelper.insertRestoredTab(baseTabs, restored, record.closedIndex)
         blankToRemove?.let {
             _webCommands.tryEmit(WebCommand.DestroyTab(it.id))

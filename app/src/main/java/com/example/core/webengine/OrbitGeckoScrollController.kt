@@ -86,8 +86,11 @@ internal class OrbitGeckoScrollController(context: Context) {
         }
     }
 
-    fun onDown(rawY: Float, currentScrollY: Int) {
+    private var downEventTimeMs = 0L
+
+    fun onDown(rawY: Float, currentScrollY: Int, eventTimeMs: Long = 0L) {
         downRawY = rawY
+        downEventTimeMs = eventTimeMs
         barTrackLastRawY = rawY
         resetBarTrackingState()
         barsStartedHiddenThisGesture = barsCurrentlyHidden
@@ -134,6 +137,14 @@ internal class OrbitGeckoScrollController(context: Context) {
         }
         moveDetailQueriesThisGesture++
         return true
+    }
+
+    fun shouldDeferPullForTouchDetail(eventTimeMs: Long, totalDy: Float, touchSlopPx: Float): Boolean {
+        if (!touchDetailPendingThisGesture || totalDy >= touchSlopPx * PULL_IMMEDIATE_OVERRIDE_SLOP_MULT) {
+            return false
+        }
+        val elapsedMs = eventTimeMs - downEventTimeMs
+        return elapsedMs in 0L until PULL_DETAIL_GRACE_MS
     }
 
     fun onGeckoTouchDetail(detail: PanZoomController.InputResultDetail): Pair<Boolean, Boolean> {
@@ -364,7 +375,9 @@ internal class OrbitGeckoScrollController(context: Context) {
         hasClearedBarSlop = false
     }
 
-    private companion object {
+    internal companion object {
         private const val MAX_MOVE_DETAIL_QUERIES = 1
+        internal const val PULL_DETAIL_GRACE_MS = 65L
+        internal const val PULL_IMMEDIATE_OVERRIDE_SLOP_MULT = 4.2f
     }
 }

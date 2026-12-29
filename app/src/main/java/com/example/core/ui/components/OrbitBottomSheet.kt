@@ -67,6 +67,7 @@ fun OrbitModalBottomSheet(
     horizontalPadding: Dp = OrbitSpacing.md,
     bottomPadding: Dp = OrbitSpacing.md,
     verticalSpacing: Dp = OrbitSpacing.ten,
+    dragHandle: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.(OrbitSheetPalette) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded)
@@ -83,7 +84,7 @@ fun OrbitModalBottomSheet(
         scrimColor = palette.scrim,
         tonalElevation = OrbitElevations.None,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-        dragHandle = {
+        dragHandle = dragHandle ?: {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

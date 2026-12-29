@@ -22,7 +22,7 @@ enum class MiniBrowserHeightMode(val viewportFraction: Float) {
 data class MiniBrowserTabItem(
     val id: String,
     val url: String = "",
-    val title: String = "New Mini Tab",
+    val title: String = "New Tab",
     val isIncognito: Boolean = false,
     val isDesktopMode: Boolean = false
 )

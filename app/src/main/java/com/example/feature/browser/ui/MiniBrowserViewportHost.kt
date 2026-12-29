@@ -18,7 +18,6 @@ import com.example.core.webengine.GeckoWebEngineSession
 import com.example.core.webengine.OrbitGeckoView
 import com.example.core.webengine.OrbitSessionPool
 import com.example.feature.browser.model.MINI_BROWSER_SESSION_ID
-import com.example.feature.browser.model.MiniBrowserUiState
 import com.example.feature.browser.model.MiniWebCommand
 import com.example.feature.browser.model.WebContextMenuTarget
 import com.example.feature.browser.viewmodel.BrowserViewModel
@@ -57,7 +56,10 @@ internal fun BrowserMiniCommandsEffect(
 @Composable
 internal fun MiniBrowserGeckoViewport(
     context: Context,
-    miniState: MiniBrowserUiState,
+    isIncognito: Boolean,
+    isDesktopMode: Boolean,
+    hasActiveSession: Boolean,
+    url: String,
     preferences: BrowserPreferences,
     viewModel: BrowserViewModel,
     sessionPool: OrbitSessionPool,
@@ -68,6 +70,9 @@ internal fun MiniBrowserGeckoViewport(
     onDownloadRequestDetailed: (EngineDownloadRequest) -> Unit,
     onGeckoViewChanged: (OrbitGeckoView?) -> Unit
 ) {
+    val stableAutofillApplied = androidx.compose.runtime.remember(sessionPool) {
+        { sessionPool.markExternalSystemAutofillApplied(MINI_BROWSER_SESSION_ID) }
+    }
     AndroidView(
         modifier = Modifier
             .fillMaxSize()
@@ -87,6 +92,10 @@ internal fun MiniBrowserGeckoViewport(
                         MotionEvent.ACTION_MOVE -> {
                             view.parent?.requestDisallowInterceptTouchEvent(true)
                         }
+                        MotionEvent.ACTION_UP,
+                        MotionEvent.ACTION_CANCEL -> {
+                            view.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
                     }
                     false
                 }
@@ -97,10 +106,10 @@ internal fun MiniBrowserGeckoViewport(
             onGeckoViewChanged(geckoView)
             val session = sessionPool.getOrCreateMiniSession(
                 context = context,
-                isIncognito = miniState.isIncognito,
+                isIncognito = isIncognito,
                 preferences = preferences,
                 callbacks = viewModel.miniSessionCallbacks,
-                isDesktopMode = miniState.isDesktopMode,
+                isDesktopMode = isDesktopMode,
                 onContextMenuRequested = onContextMenuRequested,
                 chromeUiHandlers = chromeHandlers,
                 onDownloadRequestDetailed = onDownloadRequestDetailed
@@ -109,16 +118,14 @@ internal fun MiniBrowserGeckoViewport(
             val pendingUrl = viewModel.consumeMiniPendingLoad()
             val effectiveAutofillUrl = pendingUrl?.takeIf { !UrlUtils.isStartPage(it) }
                 ?: session.currentUrl?.takeIf { !UrlUtils.isStartPage(it) }
-                ?: miniState.url
+                ?: url
             geckoView.syncAutofillPolicy(
                 enabled = preferences.systemAutofillEnabled,
-                isIncognito = miniState.isIncognito,
+                isIncognito = isIncognito,
                 allowInPrivate = preferences.systemAutofillInPrivateTabs,
                 url = effectiveAutofillUrl
             )
-            geckoView.onSystemAutofillApplied = {
-                sessionPool.markExternalSystemAutofillApplied(MINI_BROWSER_SESSION_ID)
-            }
+            geckoView.onSystemAutofillApplied = stableAutofillApplied
 
             val miniWrapper = session as? GeckoWebEngineSession
             val displayWrapper = activePopupWrapper ?: miniWrapper
@@ -128,11 +135,23 @@ internal fun MiniBrowserGeckoViewport(
             }
             if (displayWrapper != null && !displayWrapper.isClosedOrDestroyed) {
                 displayWrapper.syncExternalOpenStateIfNeeded()
-                if (geckoView.session !== displayWrapper.geckoSession) {
+                val forceRebind = displayWrapper.consumeDisplayRebindPending()
+                val swapped = geckoView.session !== displayWrapper.geckoSession
+                if (swapped || forceRebind) {
                     if (geckoView.session != null) {
                         runCatching { geckoView.releaseSession() }
                     }
+                    if (!displayWrapper.hasPaintedForCurrentOpen || swapped || forceRebind) {
+                        runCatching { geckoView.coverUntilFirstPaint(surfaceColorArgb) }
+                    }
                     geckoView.setSession(displayWrapper.geckoSession)
+                    if (forceRebind) {
+                        geckoView.post {
+                            if (geckoView.session === displayWrapper.geckoSession && geckoView.isAttachedToWindow) {
+                                geckoView.refreshSurfaceIfAttached(minIntervalMs = 150L)
+                            }
+                        }
+                    }
                 }
                 displayWrapper.attachGeckoView(geckoView)
             }
@@ -141,11 +160,11 @@ internal fun MiniBrowserGeckoViewport(
                 if (pendingUrl != null && !UrlUtils.isStartPage(pendingUrl)) {
                     session.loadUrl(pendingUrl)
                 } else if (session.currentUrl.isNullOrBlank() &&
-                    miniState.hasActiveSession &&
-                    !UrlUtils.isStartPage(miniState.url) &&
-                    session.lastDispatchedUrl != miniState.url
+                    hasActiveSession &&
+                    !UrlUtils.isStartPage(url) &&
+                    session.lastDispatchedUrl != url
                 ) {
-                    session.loadUrl(miniState.url)
+                    session.loadUrl(url)
                 }
             }
         },

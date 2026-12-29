@@ -28,19 +28,24 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.example.core.common.SearchEngine
+import com.example.core.common.UrlUtils
 import com.example.core.datastore.AppThemeMode
 import com.example.core.ui.components.SynchronizedTextFieldHandle
 import com.example.core.ui.components.rememberSynchronizedTextFieldState
 import com.example.core.ui.theme.OrbitBrowserTheme
 import com.example.feature.browser.model.BrowserTabModel
+import com.example.feature.browser.model.MiniBrowserUiState
 import com.example.feature.browser.ui.BrowserOmniboxBar
 import com.example.feature.browser.ui.BrowserPageMenuCallbacks
 import com.example.feature.browser.ui.FindInPageBar
 import com.example.feature.browser.ui.FloatingStartSearchPill
+import com.example.feature.browser.ui.MiniBrowserTopBar
 import com.example.feature.browser.ui.OmniboxMultiPurposeCallbacks
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -317,6 +322,141 @@ class SearchBarImeCompositionTest {
             .config[SemanticsProperties.EditableText]
             .text
         assertEquals("বাংলা", editableText)
+    }
+
+    @Test
+    fun synchronizedTextFieldState_defersUnrelatedOverwriteDuringActiveProbhatAndPhoneticComposition() {
+        var externalText by mutableStateOf("old")
+        var isFocused by mutableStateOf(true)
+        lateinit var handle: SynchronizedTextFieldHandle
+
+        composeRule.setContent {
+            val focusRequester = remember { FocusRequester() }
+            handle = rememberSynchronizedTextFieldState(
+                externalText = externalText,
+                isFocused = isFocused,
+                onTextChange = {}
+            )
+            BasicTextField(
+                state = handle.state,
+                inputTransformation = handle.inputTransformation,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Search
+                ),
+                modifier = Modifier
+                    .focusRequester(focusRequester)
+                    .testTag("probhat_field")
+            )
+        }
+
+        composeRule.onNodeWithTag("probhat_field").performClick()
+        composeRule.waitForIdle()
+
+        val editorInfo = EditorInfo()
+        val ic = requireNotNull(findActiveInputConnection(composeRule.activity.window.decorView, editorInfo))
+
+        // Simulate Probhat conjunct composition: ক + ্ + ষ -> ক্ষ (still composing!)
+        composeRule.runOnUiThread {
+            ic.setComposingText("ক", 1)
+            ic.setComposingText("ক্", 1)
+            ic.setComposingText("ক্ষ", 1)
+            // Unrelated external update arrives while IME composing region is active
+            externalText = "stale_unrelated_update"
+        }
+        composeRule.waitForIdle()
+        assertEquals("oldক্ষ", handle.state.text.toString())
+
+        // Rapid 45-step phonetic typing burst via real InputConnection must not overflow echo queue
+        val steps = (1..45).map { idx -> "বাংলা$idx" }
+        composeRule.runOnUiThread {
+            handle.clear()
+            steps.forEach { step ->
+                ic.setComposingText(step, 1)
+            }
+            ic.finishComposingText()
+            // Very early stale echo from step 1 arrives late after commit
+            externalText = steps.first()
+        }
+        composeRule.waitForIdle()
+        assertEquals(steps.last(), handle.state.text.toString())
+    }
+
+    @Test
+    fun miniBrowserOmnibox_preservesBanglaTypingDuringBackgroundUrlChange() {
+        var miniState by mutableStateOf(
+            MiniBrowserUiState(
+                isSheetVisible = true,
+                hasActiveSession = true,
+                activeMiniTabId = "mini-1",
+                url = "https://example.com/start",
+                title = "Example"
+            )
+        )
+        var submitted: String? = null
+
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.DARK) {
+                val focusRequester = remember { FocusRequester() }
+                MiniBrowserTopBar(
+                    miniState = miniState,
+                    searchEngine = SearchEngine.GOOGLE,
+                    omniboxFocusRequester = focusRequester,
+                    onSubmitOmnibox = { submitted = it },
+                    onReloadOrStop = {},
+                    onClose = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("mini_browser_omnibox_input").performClick()
+        composeRule.waitForIdle()
+
+        val editorInfo = EditorInfo()
+        val ic = requireNotNull(findActiveInputConnection(composeRule.activity.window.decorView, editorInfo))
+        assertNotEquals(
+            InputType.TYPE_TEXT_VARIATION_URI,
+            editorInfo.inputType and InputType.TYPE_MASK_VARIATION
+        )
+
+        composeRule.runOnUiThread {
+            ic.setComposingText("probhat ", 1)
+            ic.commitText("ঢাকা আবহাওয়া", 1)
+            // Background redirect updates miniState.url while user is typing
+            miniState = miniState.copy(url = "https://example.com/redirected")
+        }
+        composeRule.waitForIdle()
+
+        val editableText = composeRule.onNodeWithTag("mini_browser_omnibox_input")
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.EditableText]
+            .text
+        assertEquals("ঢাকা আবহাওয়া", editableText)
+
+        composeRule.onNodeWithTag("mini_browser_omnibox_input").performImeAction()
+        composeRule.waitForIdle()
+        assertEquals("ঢাকা আবহাওয়া", submitted)
+    }
+
+    @Test
+    fun urlUtils_supportsBanglaSearchQueriesAndBanglaIdnDomains() {
+        val searchUrl = UrlUtils.resolveInputToUrl("আজকের খবর বাংলাদেশ", SearchEngine.GOOGLE)
+        assertTrue(searchUrl.startsWith("https://www.google.com/search?q="))
+        assertFalse(searchUrl.contains(" "))
+
+        val idnUrl = UrlUtils.resolveInputToUrl("বাংলাদেশ.বাংলা", SearchEngine.GOOGLE)
+        assertTrue("Expected Punycode .বাংলা host URL, got: $idnUrl", idnUrl.startsWith("https://xn--"))
+        assertTrue(idnUrl.contains("xn--54b7fta0cc"))
+
+        val explicitIdnUrl = UrlUtils.resolveInputToUrl("https://তথ্য.বাংলা/হোম", SearchEngine.GOOGLE)
+        assertTrue(explicitIdnUrl.startsWith("https://xn--"))
+        assertTrue(explicitIdnUrl.endsWith("/হোম"))
+
+        assertFalse(UrlUtils.looksLikeDirectUrl("১.৫"))
+        assertFalse(UrlUtils.looksLikeDirectUrl("আজকের.খবর"))
+        val plainDottedSearch = UrlUtils.resolveInputToUrl("আজকের.খবর", SearchEngine.DUCKDUCKGO)
+        assertTrue(plainDottedSearch.startsWith("https://duckduckgo.com/?q="))
     }
 
     private fun findActiveInputConnection(view: View, outAttrs: EditorInfo): InputConnection? {

@@ -238,4 +238,24 @@ class InfiniteScrollSmoothnessTest {
             db.close()
         }
     }
+
+    @Test
+    fun scrollController_defersPullDuringTouchDetailGraceWindow() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+        val controller = OrbitGeckoScrollController(context).apply {
+            scrollToHideEnabled = true
+        }
+
+        controller.onDown(rawY = 300f, currentScrollY = 0, eventTimeMs = 1_000L)
+        // Inside 65ms grace with moderate downward drag -> defer pull so inner scrollers can answer
+        assertTrue(controller.shouldDeferPullForTouchDetail(eventTimeMs = 1_020L, totalDy = touchSlop * 2.5f, touchSlopPx = touchSlop))
+        // After 65ms grace elapsed -> allow pull
+        assertFalse(controller.shouldDeferPullForTouchDetail(eventTimeMs = 1_065L, totalDy = touchSlop * 2.5f, touchSlopPx = touchSlop))
+        // Very strong deliberate yank overrides grace immediately
+        assertFalse(controller.shouldDeferPullForTouchDetail(eventTimeMs = 1_010L, totalDy = touchSlop * 4.5f, touchSlopPx = touchSlop))
+        // Clearing pending state via axis lock or pull handoff stops deferring
+        controller.onPullHandoff(rawY = 340f)
+        assertFalse(controller.shouldDeferPullForTouchDetail(eventTimeMs = 1_010L, totalDy = touchSlop * 2.5f, touchSlopPx = touchSlop))
+    }
 }

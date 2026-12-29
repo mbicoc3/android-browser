@@ -19,9 +19,9 @@ object SandboxProfileEngine {
     suspend fun clearProfileBrowsingData(context: Context, profileName: String): Boolean =
         withContext(Dispatchers.Main.immediate) {
             if (profileName.isBlank()) return@withContext false
+            val controller = GeckoRuntimeManager.storageControllerOrNull()
+                ?: return@withContext false
             runCatching {
-                val controller = GeckoRuntimeManager.storageControllerOrNull()
-                    ?: return@withContext true
                 controller.clearDataForSessionContext(profileName)
                 true
             }.getOrDefault(false)

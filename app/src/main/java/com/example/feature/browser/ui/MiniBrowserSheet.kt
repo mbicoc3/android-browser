@@ -10,7 +10,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,10 +23,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,12 +35,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -57,7 +54,6 @@ import com.example.core.ui.theme.OrbitBorders
 import com.example.core.ui.theme.OrbitElevations
 import com.example.core.ui.theme.OrbitIncognitoPurple
 import com.example.core.ui.theme.OrbitShapeTokens
-import com.example.core.ui.theme.OrbitSizes
 import com.example.core.webengine.BlockDecision
 import com.example.core.webengine.ContentBlockerEngine
 import com.example.core.webengine.EngineChromeUiHandlers
@@ -249,7 +245,10 @@ internal fun MiniBrowserSheet(
     ) {
         MiniBrowserGeckoViewport(
             context = context,
-            miniState = miniState,
+            isIncognito = miniState.isIncognito,
+            isDesktopMode = miniState.isDesktopMode,
+            hasActiveSession = miniState.hasActiveSession,
+            url = miniState.url,
             preferences = preferences,
             viewModel = viewModel,
             sessionPool = sessionPool,
@@ -333,6 +332,22 @@ internal fun MiniBrowserSheetContent(
     val activeMainHasWeb = activeMainTab != null && !UrlUtils.isStartPage(activeMainTab.url)
     val omniboxFocusRequester = remember { FocusRequester() }
     val palette = rememberOrbitSurfacePalette()
+    val accent = if (miniState.isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.primary
+    val density = LocalDensity.current
+    val resizeController = rememberMiniBrowserResizeController(
+        heightMode = miniState.heightMode,
+        canMinimize = !renderAsPinnedDock,
+        onSelectHeightMode = onSelectHeightMode,
+        onToggleHeight = onToggleHeight,
+        onMinimize = onMinimize
+    )
+    val resizeHandleContent: @Composable () -> Unit = {
+        MiniBrowserResizeHandle(
+            controller = resizeController,
+            accentColor = accent,
+            isPinnedDock = renderAsPinnedDock
+        )
+    }
 
     BackHandler(
         enabled = !renderAsPinnedDock || miniState.findVisible || shouldMiniBackNavigateOrClosePopup(hasActivePopup, hasWebPage, miniState.canGoBack),
@@ -357,7 +372,7 @@ internal fun MiniBrowserSheetContent(
             onReloadOrStop = onReloadOrStop,
             onTogglePin = onTogglePin,
             onNewMiniTab = onNewMiniTab,
-            onSelectHeightMode = onSelectHeightMode,
+            onSelectHeightMode = resizeController::selectPreset,
             onToggleIncognito = onToggleIncognito,
             onToggleDesktopMode = onToggleDesktopMode,
             onOpenFind = { onToggleFind(true) },
@@ -402,36 +417,56 @@ internal fun MiniBrowserSheetContent(
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.imeAnimationTarget)
         ) {
-            val targetViewportHeight = if (constraints.hasBoundedHeight && maxHeight.value.isFinite()) {
-                val maxCap = (maxHeight - 56.dp).coerceAtLeast(220.dp)
-                (maxHeight * miniState.heightMode.viewportFraction).coerceIn(220.dp, maxCap)
+            val maxViewportCapDp = if (constraints.hasBoundedHeight && maxHeight.value.isFinite()) {
+                (maxHeight - 56.dp).coerceAtLeast(220.dp)
             } else {
-                when (miniState.heightMode) {
-                    MiniBrowserHeightMode.COMPACT -> if (renderAsPinnedDock) 280.dp else 340.dp
-                    MiniBrowserHeightMode.TALL -> if (renderAsPinnedDock) 420.dp else 500.dp
-                    MiniBrowserHeightMode.FULL -> if (renderAsPinnedDock) 560.dp else 620.dp
-                }
+                640.dp
+            }
+            val targetViewportHeight = if (constraints.hasBoundedHeight && maxHeight.value.isFinite()) {
+                val measuredPx = with(density) { maxHeight.toPx() }
+                resizeController.updateAvailableHeight(measuredPx)
+                (maxHeight * resizeController.effectiveFraction).coerceIn(200.dp, maxViewportCapDp)
+            } else {
+                val baseHeight = if (renderAsPinnedDock) 620.dp else 720.dp
+                (baseHeight * resizeController.effectiveFraction).coerceIn(200.dp, maxViewportCapDp)
             }
             val animatedHeight by animateDpAsState(
                 targetValue = targetViewportHeight,
                 animationSpec = spring(
-                    dampingRatio = 0.85f,
+                    dampingRatio = 0.86f,
                     stiffness = Spring.StiffnessMediumLow
                 ),
                 label = "mini_browser_height"
             )
+            val displayViewportHeight = if (resizeController.isDragging) targetViewportHeight else animatedHeight
+            val dragAnchorHeightHolder = remember { floatArrayOf(displayViewportHeight.value) }
+            if (!resizeController.isDragging) {
+                dragAnchorHeightHolder[0] = displayViewportHeight.value
+            }
+            val geckoViewportHeight = resolveMiniViewportLayoutHeightDp(
+                targetHeightDp = targetViewportHeight.value,
+                displayHeightDp = displayViewportHeight.value,
+                anchorHeightDp = dragAnchorHeightHolder[0],
+                maxCapDp = maxViewportCapDp.value,
+                isDragging = resizeController.isDragging
+            ).dp
 
             Column(modifier = Modifier.fillMaxWidth()) {
-                if (hasWebPage) {
-                    HorizontalDivider(thickness = OrbitBorders.Hairline, color = palette.hairline)
-                }
+                HorizontalDivider(thickness = OrbitBorders.Hairline, color = palette.hairline)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(animatedHeight)
+                        .height(displayViewportHeight)
+                        .clipToBounds()
                 ) {
                     if (hasWebPage) {
-                        viewport()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(geckoViewportHeight)
+                        ) {
+                            viewport()
+                        }
                     } else {
                         MiniBrowserStartWorkspace(
                             miniState = miniState,
@@ -443,14 +478,13 @@ internal fun MiniBrowserSheetContent(
                             onToggleIncognito = onToggleIncognito,
                             onToggleDesktopMode = onToggleDesktopMode,
                             onPullActiveTab = onPullActiveTabToMini,
-                            onLoadUrl = onLoadUrlInMini,
-                            onFocusSearch = { omniboxFocusRequester.requestFocus() }
+                            onLoadUrl = onLoadUrlInMini
                         )
                     }
                 }
 
                 MiniBrowserBottomDock(
-                    heightMode = miniState.heightMode,
+                    heightMode = resolveNearestMiniHeightMode(resizeController.effectiveFraction),
                     canGoBack = hasWebPage,
                     canGoForward = hasWebPage && miniState.canGoForward,
                     canHome = hasWebPage,
@@ -459,7 +493,7 @@ internal fun MiniBrowserSheetContent(
                     onBack = onBack,
                     onForward = onForward,
                     onHome = onGoHome,
-                    onToggleHeight = onToggleHeight,
+                    onToggleHeight = resizeController::togglePreset,
                     onSwap = onSwapWithMain,
                     onPromoteToTab = onPromoteToTab,
                     onMinimize = onMinimize
@@ -469,12 +503,11 @@ internal fun MiniBrowserSheetContent(
     }
 
     if (renderAsPinnedDock) {
-        val accent = if (miniState.isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.primary
         Surface(
             shape = OrbitShapeTokens.SheetTop,
             color = palette.canvas,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(OrbitBorders.Hairline, accent.copy(alpha = 0.32f)),
+            border = BorderStroke(OrbitBorders.Hairline, accent.copy(alpha = 0.28f)),
             tonalElevation = OrbitElevations.None,
             shadowElevation = OrbitElevations.Popup,
             modifier = modifier
@@ -485,21 +518,9 @@ internal fun MiniBrowserSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 2.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = OrbitSizes.DragHandleWidth, height = OrbitSizes.DragHandleHeight)
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = 0.5f))
-                    )
-                }
+                resizeHandleContent()
                 innerBody()
             }
         }
@@ -510,7 +531,8 @@ internal fun MiniBrowserSheetContent(
             applyImePadding = false,
             horizontalPadding = 0.dp,
             bottomPadding = 0.dp,
-            verticalSpacing = 6.dp,
+            verticalSpacing = 8.dp,
+            dragHandle = resizeHandleContent,
             modifier = modifier.testTag("mini_browser_sheet")
         ) {
             innerBody()

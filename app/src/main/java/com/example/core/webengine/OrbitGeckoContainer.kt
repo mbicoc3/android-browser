@@ -212,9 +212,18 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
             viewHeightPx = viewHeight
         )
         if (clamped.maxToolbarHeightPx != appliedMaxToolbarHeightPx) {
+            val hadNonZeroClipping = appliedVerticalClippingPx != 0 && appliedVerticalClippingPx != Int.MIN_VALUE
             appliedMaxToolbarHeightPx = clamped.maxToolbarHeightPx
-            appliedVerticalClippingPx = 0
-            runCatching { geckoView.setDynamicToolbarMaxHeight(clamped.maxToolbarHeightPx) }
+            if (clamped.maxToolbarHeightPx == 0) {
+                appliedVerticalClippingPx = 0
+                if (hadNonZeroClipping) {
+                    runCatching { geckoView.setVerticalClipping(0) }
+                }
+                runCatching { geckoView.setDynamicToolbarMaxHeight(0) }
+            } else {
+                appliedVerticalClippingPx = Int.MIN_VALUE
+                runCatching { geckoView.setDynamicToolbarMaxHeight(clamped.maxToolbarHeightPx) }
+            }
         }
         if (shouldDispatchDynamicClipping(
                 requestedClippingPx = clamped.verticalClippingPx,
@@ -263,7 +272,7 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
                 downRawX = event.rawX; downRawY = event.rawY; downLocalY = event.y
                 handedOffAfterPull = false
                 val currentScrollY = currentScrollYProvider()
-                scrollController.onDown(rawY = event.rawY, currentScrollY = currentScrollY)
+                scrollController.onDown(rawY = event.rawY, currentScrollY = currentScrollY, eventTimeMs = event.eventTime)
                 canEnterPullThisGesture = pullRefreshEnabled && currentScrollY <= 0 && !isBarsCurrentlyHidden
                 isPullActive = false; sentCancelToChild = false; currentFraction = 0f
             }
@@ -314,8 +323,12 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
                     canEnterPullThisGesture = false
                 }
 
+                val awaitingDetail = geckoView.session != null &&
+                    geckoView.onTouchInputDetail != null &&
+                    scrollController.shouldDeferPullForTouchDetail(event.eventTime, totalDy, touchSlop)
                 if (canEnterPullThisGesture &&
                     !handedOffAfterPull &&
+                    !awaitingDetail &&
                     totalDy > touchSlop * 2.2f &&
                     abs(totalDy) > abs(totalDx) * 1.4f &&
                     currentScrollY <= 0

@@ -35,8 +35,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -373,9 +377,10 @@ fun OrbitTextField(
     )
 
     if (visualTransformation == VisualTransformation.None) {
+        var isFocused by remember { mutableStateOf(false) }
         val textSync = rememberSynchronizedTextFieldState(
             externalText = value,
-            isFocused = false,
+            isFocused = isFocused,
             onTextChange = onValueChange
         )
         val currentText = textSync.state.text.toString()
@@ -383,7 +388,8 @@ fun OrbitTextField(
             state = textSync.state,
             modifier = modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = OrbitSizes.InputMinHeight),
+                .defaultMinSize(minHeight = OrbitSizes.InputMinHeight)
+                .onFocusChanged { isFocused = it.isFocused },
             enabled = enabled,
             readOnly = readOnly,
             inputTransformation = textSync.inputTransformation,

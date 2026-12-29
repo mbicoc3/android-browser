@@ -229,41 +229,48 @@ internal fun MiniRunningTabsStrip(
             .testTag("mini_running_tabs_strip"),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        contentPadding = PaddingValues(horizontal = 8.dp)
+        contentPadding = PaddingValues(horizontal = 12.dp)
     ) {
         item(key = "mini_strip_mode_toggle") {
-            val toggleLabel = if (showMainTabs) {
-                "${stringResource(R.string.mini_browser_tabs_label)} · ${effectiveMiniTabs.size}"
+            val modeLabel = if (showMainTabs) {
+                stringResource(R.string.mini_browser_tabs_label)
             } else {
-                "${stringResource(R.string.mini_browser_main_tabs_label)} · ${tabs.size}"
+                stringResource(R.string.mini_browser_main_tabs_label)
             }
+            val modeCount = if (showMainTabs) effectiveMiniTabs.size else tabs.size
             Surface(
                 onClick = { showMainTabs = !showMainTabs },
                 shape = CircleShape,
-                color = if (showMainTabs) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) else palette.tile,
+                color = if (showMainTabs) palette.activeFill else palette.tile,
                 border = BorderStroke(
                     width = OrbitBorders.Hairline,
-                    color = if (showMainTabs) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else palette.hairline
+                    color = if (showMainTabs) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f) else palette.hairline
                 ),
                 modifier = Modifier
-                    .height(30.dp)
+                    .height(32.dp)
                     .testTag("mini_strip_mode_toggle")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 9.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
                         imageVector = if (showMainTabs) Icons.Outlined.Public else Icons.Outlined.Tab,
                         contentDescription = null,
-                        tint = if (showMainTabs) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (showMainTabs) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = toggleLabel,
+                        text = modeLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (showMainTabs) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (showMainTabs) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = modeCount.toString(),
+                        style = OrbitTextStyles.MonoCaption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                 }
@@ -280,23 +287,19 @@ internal fun MiniRunningTabsStrip(
                     color = palette.panel,
                     border = BorderStroke(OrbitBorders.Hairline, palette.hairline),
                     modifier = Modifier
-                        .height(30.dp)
+                        .size(32.dp)
                         .testTag("mini_browser_new_mini_tab_button")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Outlined.Add,
                             contentDescription = stringResource(R.string.mini_browser_new_mini_tab),
                             tint = if (atLimit) {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             },
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -307,28 +310,18 @@ internal fun MiniRunningTabsStrip(
                     Surface(
                         onClick = onPullActiveTabToMini,
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        border = BorderStroke(OrbitBorders.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        color = palette.panel,
+                        border = BorderStroke(OrbitBorders.Hairline, palette.hairline),
                         modifier = Modifier
-                            .height(30.dp)
+                            .size(32.dp)
                             .testTag("mini_browser_pull_active_tab")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Outlined.ArrowDownward,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.mini_browser_pull_main),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1
+                                contentDescription = stringResource(R.string.mini_browser_pull_main),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
@@ -434,19 +427,15 @@ internal fun MiniRunningTabsStrip(
                     color = palette.panel,
                     border = BorderStroke(OrbitBorders.Hairline, palette.hairline),
                     modifier = Modifier
-                        .height(30.dp)
+                        .size(32.dp)
                         .testTag("mini_browser_new_tab_button")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Outlined.Add,
                             contentDescription = stringResource(R.string.mini_browser_new_main_tab),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -470,7 +459,7 @@ internal fun MiniRunningTabsStrip(
                         color = if (isMainActive) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f) else palette.hairline
                     ),
                     modifier = Modifier
-                        .height(30.dp)
+                        .height(32.dp)
                         .clip(CircleShape)
                         .combinedClickable(
                             onClick = { onSelectMainTab(tab.id) },

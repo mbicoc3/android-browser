@@ -416,9 +416,11 @@ class SandboxFeatureTest {
             assertNull(privatePopup.sandboxProfileName)
             assertNull(privatePopup.sandboxColorHex)
 
-            // Closing sandbox tabs removes both the sandbox link tab and its popup tab
+            // Closing sandbox tabs removes both the sandbox link tab and its popup tab without creating Undo ghost tabs
             vm.closeTabsForSandbox("sb-work")
             assertTrue(vm.uiState.value.tabs.none { it.sandboxId == "sb-work" })
+            assertTrue(vm.uiState.value.recentlyClosedTabs.none { it.tab.sandboxId == "sb-work" })
+            assertNull(vm.uiState.value.lastClosedUndoEvent)
             assertTrue(vm.uiState.value.tabs.any { it.id == privateTab.id })
             assertTrue(vm.uiState.value.tabs.any { it.id == privatePopup.id })
         } finally {

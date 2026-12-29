@@ -408,6 +408,9 @@ fun OrbitNavHost(
                 onBeforeDeleteCloseTabs = { sandboxId ->
                     browserViewModel.closeTabsForSandbox(sandboxId)
                 },
+                onAfterClearSandboxData = { sandboxId ->
+                    browserViewModel.onSandboxDataCleared(sandboxId)
+                },
                 onBack = { navController.popBackStack() }
             )
         }

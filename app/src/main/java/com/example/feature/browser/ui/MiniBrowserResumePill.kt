@@ -68,14 +68,21 @@ internal fun MiniBrowserResumePill(
         val host = UrlUtils.extractHost(miniState.url).ifBlank { stringResource(R.string.mini_browser_title) }
         val title = miniState.title.takeIf { it.isNotBlank() && it != "Mini Browser" } ?: host
 
+        val borderColor = if (miniState.isIncognito) {
+            OrbitIncognitoPurple.copy(alpha = 0.42f)
+        } else {
+            palette.hairline
+        }
+        val showHostSubtitle = !title.equals(host, ignoreCase = true)
+
         Surface(
             shape = CircleShape,
             color = palette.canvas.copy(alpha = 0.96f),
-            border = BorderStroke(OrbitBorders.Hairline, accent.copy(alpha = 0.35f)),
+            border = BorderStroke(OrbitBorders.Hairline, borderColor),
             tonalElevation = OrbitElevations.None,
             shadowElevation = OrbitElevations.Popup,
             modifier = Modifier
-                .widthIn(max = 268.dp)
+                .widthIn(max = 264.dp)
                 .testTag("mini_browser_resume_pill")
         ) {
             Row(
@@ -97,13 +104,16 @@ internal fun MiniBrowserResumePill(
                         modifier = Modifier
                             .size(28.dp)
                             .clip(CircleShape)
-                            .background(accent.copy(alpha = 0.14f))
+                            .background(
+                                if (miniState.isIncognito) accent.copy(alpha = 0.14f)
+                                else palette.tile
+                            )
                     ) {
                         if (miniState.isLoading) {
                             CircularProgressIndicator(
                                 strokeWidth = 2.dp,
                                 color = accent,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                         } else {
                             Icon(
@@ -113,7 +123,7 @@ internal fun MiniBrowserResumePill(
                                     Icons.Outlined.PictureInPictureAlt
                                 },
                                 contentDescription = stringResource(R.string.mini_browser_resume_chip_desc),
-                                tint = accent,
+                                tint = if (miniState.isIncognito) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -121,7 +131,7 @@ internal fun MiniBrowserResumePill(
 
                     Column(
                         verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.widthIn(max = 156.dp)
+                        modifier = Modifier.widthIn(max = 154.dp)
                     ) {
                         Text(
                             text = title,
@@ -130,13 +140,15 @@ internal fun MiniBrowserResumePill(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = host,
-                            style = OrbitTextStyles.MonoCaption,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (showHostSubtitle) {
+                            Text(
+                                text = host,
+                                style = OrbitTextStyles.MonoCaption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 

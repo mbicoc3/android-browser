@@ -49,18 +49,29 @@ fun rememberSynchronizedTextFieldState(
     var previousExternalText by remember(syncKey) { mutableStateOf(externalText) }
     var wasFocused by remember(syncKey) { mutableStateOf(isFocused) }
     var lastHandledCursorEndId by remember(syncKey) { mutableStateOf(cursorEndRequestId) }
+    var deferredExternalText by remember(syncKey) { mutableStateOf<String?>(null) }
 
+    val hasActiveComposition = textFieldState.composition != null
     val currentOnTextChange by rememberUpdatedState(onTextChange)
+
+    val enqueueLocalText: (String) -> Unit = remember(syncKey) {
+        { text ->
+            if (unackedLocalTexts.lastOrNull() != text) {
+                if (unackedLocalTexts.size >= MAX_UNACKED_LOCAL_TEXTS) {
+                    unackedLocalTexts.removeFirst()
+                }
+                unackedLocalTexts.addLast(text)
+            }
+        }
+    }
 
     val syncInputTransformation = remember(syncKey, textFieldState) {
         InputTransformation {
             val currentText = asCharSequence().toString()
             if (currentText != lastDispatchedText) {
+                deferredExternalText = null
                 lastDispatchedText = currentText
-                if (unackedLocalTexts.size >= 32) {
-                    unackedLocalTexts.removeFirst()
-                }
-                unackedLocalTexts.addLast(currentText)
+                enqueueLocalText(currentText)
                 currentOnTextChange(currentText)
             }
         }
@@ -71,24 +82,23 @@ fun rememberSynchronizedTextFieldState(
             .distinctUntilChanged()
             .collect { currentText ->
                 val suppressed = suppressProgrammaticText
-                suppressProgrammaticText = null
                 if (suppressed != null && currentText == suppressed) {
+                    suppressProgrammaticText = null
                     lastDispatchedText = currentText
                     return@collect
                 }
                 if (currentText == lastDispatchedText) {
                     return@collect
                 }
+                suppressProgrammaticText = null
+                deferredExternalText = null
                 lastDispatchedText = currentText
-                if (unackedLocalTexts.size >= 32) {
-                    unackedLocalTexts.removeFirst()
-                }
-                unackedLocalTexts.addLast(currentText)
+                enqueueLocalText(currentText)
                 currentOnTextChange(currentText)
             }
     }
 
-    LaunchedEffect(isFocused, externalText, cursorEndRequestId, selectAllOnFocusGain) {
+    LaunchedEffect(isFocused, externalText, cursorEndRequestId, selectAllOnFocusGain, hasActiveComposition) {
         val forceCursorEnd = cursorEndRequestId != lastHandledCursorEndId
         val externalTextChanged = externalText != previousExternalText
         previousExternalText = externalText
@@ -96,6 +106,7 @@ fun rememberSynchronizedTextFieldState(
 
         if (forceCursorEnd) {
             lastHandledCursorEndId = cursorEndRequestId
+            deferredExternalText = null
             unackedLocalTexts.clear()
             if (fieldText != externalText) {
                 suppressProgrammaticText = externalText
@@ -108,8 +119,9 @@ fun rememberSynchronizedTextFieldState(
                 selection = TextRange(length)
             }
         } else if (fieldText == externalText) {
+            deferredExternalText = null
             unackedLocalTexts.clear()
-            if (selectAllOnFocusGain && isFocused && !wasFocused && fieldText.isNotEmpty()) {
+            if (selectAllOnFocusGain && isFocused && !wasFocused && !hasActiveComposition && fieldText.isNotEmpty()) {
                 textFieldState.edit {
                     selection = TextRange(0, length)
                 }
@@ -119,8 +131,13 @@ fun rememberSynchronizedTextFieldState(
         } else {
             val echoIndex = unackedLocalTexts.indexOf(externalText)
             if (echoIndex >= 0) {
+                deferredExternalText = null
                 repeat(echoIndex + 1) { unackedLocalTexts.removeFirst() }
-            } else {
+            } else if (hasActiveComposition) {
+                // Never clobber an active phonetic/Probhat/Indic IME composing region mid-word.
+                deferredExternalText = externalText
+            } else if (externalTextChanged || deferredExternalText == externalText) {
+                deferredExternalText = null
                 unackedLocalTexts.clear()
                 suppressProgrammaticText = externalText
                 lastDispatchedText = externalText
@@ -139,11 +156,9 @@ fun rememberSynchronizedTextFieldState(
 
     val clearAction = remember(syncKey, textFieldState) {
         {
+            deferredExternalText = null
             if (textFieldState.text.isNotEmpty()) {
-                if (unackedLocalTexts.size >= 32) {
-                    unackedLocalTexts.removeFirst()
-                }
-                unackedLocalTexts.addLast("")
+                enqueueLocalText("")
                 suppressProgrammaticText = ""
                 lastDispatchedText = ""
                 textFieldState.edit {
@@ -165,6 +180,8 @@ fun rememberSynchronizedTextFieldState(
         )
     }
 }
+
+private const val MAX_UNACKED_LOCAL_TEXTS = 128
 
 fun KeyboardActions.toKeyboardActionHandler(imeAction: ImeAction): KeyboardActionHandler? {
     val callback = when (imeAction) {

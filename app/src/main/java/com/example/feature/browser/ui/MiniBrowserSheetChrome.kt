@@ -24,21 +24,18 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BookmarkAdded
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.CloseFullscreen
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPasteGo
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -114,21 +111,23 @@ internal fun MiniBrowserTopBar(
         focusManager.clearFocus(force = true)
     }
     val unfocusedText = if (hasWebPage) UrlUtils.extractHost(miniState.url) else ""
-    val syncKey = "${miniState.activeMiniTabId}_${miniState.hasActiveSession}_${miniState.url}_${miniState.isIncognito}"
+    val syncKey = "${miniState.activeMiniTabId}_${miniState.isIncognito}"
+    val focusedBaseUrl = remember(syncKey, isFocused) { miniState.url }
     val textSync = rememberSynchronizedTextFieldState(
-        externalText = if (isFocused) miniState.url else unfocusedText,
+        externalText = if (isFocused) focusedBaseUrl else unfocusedText,
         isFocused = isFocused,
         onTextChange = {},
         selectAllOnFocusGain = true,
         syncKey = syncKey
     )
     val accentColor = if (miniState.isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.primary
+    val palette = rememberOrbitSurfacePalette()
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 8.dp, end = 2.dp),
+                .padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(modifier = Modifier.weight(1f)) {
@@ -142,9 +141,9 @@ internal fun MiniBrowserTopBar(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 11.dp, end = 4.dp),
+                                .padding(start = 12.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (!hasWebPage || isFocused) {
                                 OrbitSearchEngineIcon(
@@ -290,144 +289,174 @@ internal fun MiniBrowserTopBar(
                 }
             }
 
-            IconButton(
-                onClick = onTogglePin,
-                modifier = Modifier.testTag("mini_browser_pin_button")
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (miniState.isPinned) accentColor.copy(alpha = 0.14f)
-                            else MaterialTheme.colorScheme.surface.copy(alpha = 0f)
-                        )
-                ) {
-                    Icon(
-                        imageVector = if (miniState.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                        contentDescription = stringResource(
-                            if (miniState.isPinned) R.string.mini_browser_unpin else R.string.mini_browser_pin
-                        ),
-                        tint = if (miniState.isPinned) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+            AnimatedVisibility(visible = !isFocused) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onTogglePin,
+                        modifier = Modifier.testTag("mini_browser_pin_button")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (miniState.isPinned) accentColor.copy(alpha = 0.14f)
+                                    else MaterialTheme.colorScheme.surface.copy(alpha = 0f)
+                                )
+                        ) {
+                            Icon(
+                                imageVector = if (miniState.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                contentDescription = stringResource(
+                                    if (miniState.isPinned) R.string.mini_browser_unpin else R.string.mini_browser_pin
+                                ),
+                                tint = if (miniState.isPinned) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
 
-            Box {
-                IconButton(
-                    onClick = { showMoreMenu = true },
-                    modifier = Modifier.testTag("mini_browser_more_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = stringResource(R.string.mini_browser_more_actions),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                OrbitPopupMenu(
-                    expanded = showMoreMenu,
-                    onDismissRequest = { showMoreMenu = false }
-                ) {
-                    OrbitPopupMenuItem(
-                        text = stringResource(
-                            if (miniState.isPinned) R.string.mini_browser_unpin else R.string.mini_browser_pin
-                        ),
-                        icon = if (miniState.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                        active = miniState.isPinned,
-                        onClick = { showMoreMenu = false; onTogglePin() },
-                        modifier = Modifier.testTag("mini_menu_pin")
-                    )
-                    OrbitPopupMenuItem(
-                        text = stringResource(R.string.mini_browser_new_mini_tab),
-                        icon = Icons.Outlined.Add,
-                        onClick = { showMoreMenu = false; onNewMiniTab() },
-                        modifier = Modifier.testTag("mini_menu_new_mini_tab")
-                    )
-                    OrbitPopupMenuDivider()
-                    if (hasWebPage) {
-                        OrbitPopupMenuItem(
-                            text = stringResource(R.string.mini_browser_find_in_page),
-                            icon = Icons.Outlined.Search,
-                            onClick = { showMoreMenu = false; onOpenFind() },
-                            modifier = Modifier.testTag("mini_menu_find")
-                        )
-                        OrbitPopupMenuItem(
-                            text = stringResource(R.string.mini_browser_desktop_site),
-                            icon = Icons.Outlined.DesktopWindows,
-                            active = miniState.isDesktopMode,
-                            onClick = { showMoreMenu = false; onToggleDesktopMode() },
-                            modifier = Modifier.testTag("mini_menu_desktop")
-                        )
-                        OrbitPopupMenuItem(
-                            text = stringResource(
-                                if (miniState.isBookmarked) R.string.mini_browser_remove_bookmark
-                                else R.string.mini_browser_save_bookmark
-                            ),
-                            icon = if (miniState.isBookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkBorder,
-                            active = miniState.isBookmarked,
-                            onClick = { showMoreMenu = false; onToggleBookmark() },
-                            modifier = Modifier.testTag("mini_menu_bookmark")
-                        )
-                        OrbitPopupMenuItem(
-                            text = stringResource(R.string.mini_browser_copy_link),
-                            icon = Icons.Outlined.ContentCopy,
-                            onClick = { showMoreMenu = false; onCopyLink() },
-                            modifier = Modifier.testTag("mini_menu_copy")
-                        )
-                        OrbitPopupMenuItem(
-                            text = stringResource(R.string.mini_browser_share),
-                            icon = Icons.Outlined.Share,
-                            onClick = { showMoreMenu = false; onSharePage() },
-                            modifier = Modifier.testTag("mini_menu_share")
-                        )
-                        OrbitPopupMenuDivider()
+                    Box {
+                        IconButton(
+                            onClick = { showMoreMenu = true },
+                            modifier = Modifier.testTag("mini_browser_more_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.MoreVert,
+                                contentDescription = stringResource(R.string.mini_browser_more_actions),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        OrbitPopupMenu(
+                            expanded = showMoreMenu,
+                            onDismissRequest = { showMoreMenu = false }
+                        ) {
+                            OrbitPopupMenuItem(
+                                text = stringResource(R.string.mini_browser_new_mini_tab),
+                                icon = Icons.Outlined.Add,
+                                onClick = { showMoreMenu = false; onNewMiniTab() },
+                                modifier = Modifier.testTag("mini_menu_new_mini_tab")
+                            )
+                            if (hasWebPage) {
+                                OrbitPopupMenuItem(
+                                    text = stringResource(R.string.mini_browser_find_in_page),
+                                    icon = Icons.Outlined.Search,
+                                    onClick = { showMoreMenu = false; onOpenFind() },
+                                    modifier = Modifier.testTag("mini_menu_find")
+                                )
+                                OrbitPopupMenuItem(
+                                    text = stringResource(R.string.mini_browser_desktop_site),
+                                    icon = Icons.Outlined.DesktopWindows,
+                                    active = miniState.isDesktopMode,
+                                    onClick = { showMoreMenu = false; onToggleDesktopMode() },
+                                    modifier = Modifier.testTag("mini_menu_desktop")
+                                )
+                                OrbitPopupMenuItem(
+                                    text = stringResource(
+                                        if (miniState.isBookmarked) R.string.mini_browser_remove_bookmark
+                                        else R.string.mini_browser_save_bookmark
+                                    ),
+                                    icon = if (miniState.isBookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkBorder,
+                                    active = miniState.isBookmarked,
+                                    onClick = { showMoreMenu = false; onToggleBookmark() },
+                                    modifier = Modifier.testTag("mini_menu_bookmark")
+                                )
+                                OrbitPopupMenuItem(
+                                    text = stringResource(R.string.mini_browser_copy_link),
+                                    icon = Icons.Outlined.ContentCopy,
+                                    onClick = { showMoreMenu = false; onCopyLink() },
+                                    modifier = Modifier.testTag("mini_menu_copy")
+                                )
+                                OrbitPopupMenuItem(
+                                    text = stringResource(R.string.mini_browser_share),
+                                    icon = Icons.Outlined.Share,
+                                    onClick = { showMoreMenu = false; onSharePage() },
+                                    modifier = Modifier.testTag("mini_menu_share")
+                                )
+                                OrbitPopupMenuDivider()
+                            }
+                            OrbitPopupMenuItem(
+                                text = stringResource(R.string.mini_browser_private_mode),
+                                icon = Icons.Outlined.Security,
+                                active = miniState.isIncognito,
+                                onClick = { showMoreMenu = false; onToggleIncognito(!miniState.isIncognito) },
+                                modifier = Modifier.testTag("mini_menu_private")
+                            )
+                            if (hasWebPage) {
+                                OrbitPopupMenuItem(
+                                    text = stringResource(R.string.mini_browser_promote_tab),
+                                    icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                                    onClick = { showMoreMenu = false; onPromoteToTab() },
+                                    modifier = Modifier.testTag("mini_menu_promote")
+                                )
+                                OrbitPopupMenuItem(
+                                    text = stringResource(R.string.mini_browser_home),
+                                    icon = Icons.Outlined.Home,
+                                    onClick = { showMoreMenu = false; onGoHome() },
+                                    modifier = Modifier.testTag("mini_menu_home")
+                                )
+                            }
+                            OrbitPopupMenuDivider()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                listOf(
+                                    Triple(
+                                        MiniBrowserHeightMode.COMPACT,
+                                        R.string.mini_browser_height_compact,
+                                        "mini_menu_height_compact"
+                                    ),
+                                    Triple(
+                                        MiniBrowserHeightMode.TALL,
+                                        R.string.mini_browser_height_tall,
+                                        "mini_menu_height_tall"
+                                    ),
+                                    Triple(
+                                        MiniBrowserHeightMode.FULL,
+                                        R.string.mini_browser_height_full,
+                                        "mini_menu_height_full"
+                                    )
+                                ).forEach { (mode, labelRes, tag) ->
+                                    val selected = miniState.heightMode == mode
+                                    Surface(
+                                        onClick = { showMoreMenu = false; onSelectHeightMode(mode) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) palette.activeFill else palette.panel,
+                                        border = BorderStroke(
+                                            width = if (selected) 1.dp else OrbitBorders.Divider,
+                                            color = if (selected) accentColor.copy(alpha = 0.55f) else palette.hairline
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag(tag)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = stringResource(labelRes),
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                                ),
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
-                    OrbitPopupMenuItem(
-                        text = stringResource(R.string.mini_browser_private_mode),
-                        icon = Icons.Outlined.Security,
-                        active = miniState.isIncognito,
-                        onClick = { showMoreMenu = false; onToggleIncognito(!miniState.isIncognito) },
-                        modifier = Modifier.testTag("mini_menu_private")
-                    )
-                    if (hasWebPage) {
-                        OrbitPopupMenuItem(
-                            text = stringResource(R.string.mini_browser_promote_tab),
-                            icon = Icons.AutoMirrored.Outlined.OpenInNew,
-                            onClick = { showMoreMenu = false; onPromoteToTab() },
-                            modifier = Modifier.testTag("mini_menu_promote")
-                        )
-                        OrbitPopupMenuItem(
-                            text = stringResource(R.string.mini_browser_home),
-                            icon = Icons.Outlined.Home,
-                            onClick = { showMoreMenu = false; onGoHome() },
-                            modifier = Modifier.testTag("mini_menu_home")
-                        )
-                    }
-                    OrbitPopupMenuDivider()
-                    OrbitPopupMenuItem(
-                        text = stringResource(R.string.mini_browser_height_compact),
-                        icon = Icons.Outlined.ViewAgenda,
-                        active = miniState.heightMode == MiniBrowserHeightMode.COMPACT,
-                        onClick = { showMoreMenu = false; onSelectHeightMode(MiniBrowserHeightMode.COMPACT) },
-                        modifier = Modifier.testTag("mini_menu_height_compact")
-                    )
-                    OrbitPopupMenuItem(
-                        text = stringResource(R.string.mini_browser_height_tall),
-                        icon = Icons.Outlined.OpenInFull,
-                        active = miniState.heightMode == MiniBrowserHeightMode.TALL,
-                        onClick = { showMoreMenu = false; onSelectHeightMode(MiniBrowserHeightMode.TALL) },
-                        modifier = Modifier.testTag("mini_menu_height_tall")
-                    )
-                    OrbitPopupMenuItem(
-                        text = stringResource(R.string.mini_browser_height_full),
-                        icon = Icons.Outlined.CloseFullscreen,
-                        active = miniState.heightMode == MiniBrowserHeightMode.FULL,
-                        onClick = { showMoreMenu = false; onSelectHeightMode(MiniBrowserHeightMode.FULL) },
-                        modifier = Modifier.testTag("mini_menu_height_full")
-                    )
                 }
             }
 
@@ -446,7 +475,6 @@ internal fun MiniBrowserTopBar(
 
         AnimatedVisibility(visible = isFocused && !clipboardPreview.isNullOrBlank()) {
             val clip = clipboardPreview.orEmpty()
-            val palette = rememberOrbitSurfacePalette()
             Surface(
                 onClick = {
                     focusManager.clearFocus()
@@ -457,7 +485,7 @@ internal fun MiniBrowserTopBar(
                 border = BorderStroke(OrbitBorders.Hairline, palette.hairline),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 8.dp, end = 8.dp, top = 6.dp)
+                    .padding(start = 12.dp, end = 12.dp, top = 6.dp)
                     .testTag("mini_browser_paste_go")
             ) {
                 Row(
@@ -469,22 +497,21 @@ internal fun MiniBrowserTopBar(
                         imageVector = Icons.Outlined.ContentPasteGo,
                         contentDescription = null,
                         tint = accentColor,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.mini_browser_paste_go),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = clip,
-                            style = OrbitTextStyles.MonoCaption,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.mini_browser_paste_go),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = clip,
+                        style = OrbitTextStyles.MonoCaption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }

@@ -66,6 +66,7 @@ fun SandboxesScreen(
     nextSuggestedColorHex: (Int) -> Long,
     onOpenSandboxTab: (SandboxModel) -> Unit,
     onBeforeDeleteCloseTabs: (String) -> Unit,
+    onAfterClearSandboxData: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -217,7 +218,7 @@ fun SandboxesScreen(
             isDestructive = true,
             onConfirm = {
                 confirmClearSandbox = null
-                viewModel.clearSandboxData(target.id, target.name)
+                viewModel.clearSandboxData(target.id, target.name, onAfterClearSandboxData)
             },
             onDismiss = { confirmClearSandbox = null }
         )

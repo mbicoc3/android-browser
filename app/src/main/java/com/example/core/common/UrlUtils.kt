@@ -2,6 +2,7 @@ package com.example.core.common
 
 import android.net.Uri
 import android.util.Patterns
+import java.net.IDN
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
@@ -66,7 +67,7 @@ object UrlUtils {
             trimmed.startsWith("moz-extension://", ignoreCase = true) ||
             trimmed.startsWith("about:", ignoreCase = true)
         ) {
-            return trimmed
+            return normalizeIdnSchemeUrl(trimmed)
         }
 
         return if (looksLikeDirectUrl(trimmed)) {
@@ -76,11 +77,34 @@ object UrlUtils {
                     else authority.substringBefore(':')
                 }
             val scheme = if (isLocalOrPrivateHost(hostPart)) "http://" else "https://"
-            "$scheme$trimmed"
+            normalizeIdnSchemeUrl("$scheme$trimmed")
         } else {
             val encoded = URLEncoder.encode(trimmed, StandardCharsets.UTF_8.name())
             searchEngine.searchTemplate.replace("%s", encoded)
         }
+    }
+
+    private fun normalizeIdnSchemeUrl(url: String): String {
+        val schemeSep = url.indexOf("://")
+        if (schemeSep < 0) return url
+        val prefix = url.substring(0, schemeSep + 3)
+        val rest = url.substring(schemeSep + 3)
+        val authorityEnd = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }
+            .let { if (it < 0) rest.length else it }
+        val authority = rest.substring(0, authorityEnd)
+        val suffix = rest.substring(authorityEnd)
+        if (authority.all { it.code <= 127 }) return url
+
+        val userInfoSep = authority.lastIndexOf('@')
+        val userInfo = if (userInfoSep >= 0) authority.substring(0, userInfoSep + 1) else ""
+        val hostAndPort = if (userInfoSep >= 0) authority.substring(userInfoSep + 1) else authority
+        if (hostAndPort.startsWith("[")) return url
+
+        val colonIdx = hostAndPort.indexOf(':')
+        val host = if (colonIdx >= 0) hostAndPort.substring(0, colonIdx) else hostAndPort
+        val portPart = if (colonIdx >= 0) hostAndPort.substring(colonIdx) else ""
+        val asciiHost = runCatching { IDN.toASCII(host, IDN.ALLOW_UNASSIGNED) }.getOrDefault(host)
+        return "$prefix$userInfo$asciiHost$portPart$suffix"
     }
 
     /**
@@ -185,15 +209,18 @@ object UrlUtils {
         val lower = trimmed.lowercase()
         if (lower.startsWith("http://") || lower.startsWith("https://")) {
             val schemeLen = if (lower.startsWith("http://")) 7 else 8
-            return isValidWebHostAndPath(trimmed.substring(schemeLen))
+            return isValidWebHostAndPath(trimmed.substring(schemeLen), allowAnyUnicodeTld = true)
         }
         if (lower.startsWith("file://") || lower.startsWith("orbit://")) {
             return true
         }
-        return isValidWebHostAndPath(trimmed)
+        return isValidWebHostAndPath(trimmed, allowAnyUnicodeTld = false)
     }
 
-    private fun isValidWebHostAndPath(hostAndPath: String): Boolean {
+    private fun isValidWebHostAndPath(
+        hostAndPath: String,
+        allowAnyUnicodeTld: Boolean = false
+    ): Boolean {
         if (hostAndPath.isBlank()) return false
         val authority = hostAndPath.substringBefore('/').substringBefore('?').substringBefore('#')
         if (authority.isBlank()) return false
@@ -221,19 +248,37 @@ object UrlUtils {
 
         if (!host.contains('.') || host.startsWith('.') || host.endsWith('.')) return false
         val labels = host.split('.')
-        if (labels.any { label ->
-                label.isEmpty() ||
-                    label.length > 63 ||
-                    label.startsWith('-') ||
-                    label.endsWith('-') ||
-                    !label.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }
-            }
-        ) {
+        if (labels.any { !isValidDomainLabel(it) }) {
             return false
         }
         val tld = labels.last()
-        return tld.length >= 2 && tld.any { it in 'a'..'z' || it in 'A'..'Z' }
+        val isAsciiTld = tld.length >= 2 &&
+            tld.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' } &&
+            tld.any { it in 'a'..'z' || it in 'A'..'Z' }
+        if (isAsciiTld) return true
+
+        val isKnownBengaliIdnTld = tld in KNOWN_BANGLA_IDN_TLDS
+        return isKnownBengaliIdnTld || (allowAnyUnicodeTld && tld.length >= 2 && tld.any { it.isLetter() })
     }
+
+    private fun isValidDomainLabel(label: String): Boolean {
+        if (label.isEmpty() || label.length > 63 || label.startsWith('-') || label.endsWith('-')) {
+            return false
+        }
+        return label.all { ch ->
+            ch in 'a'..'z' ||
+                ch in 'A'..'Z' ||
+                ch in '0'..'9' ||
+                ch == '-' ||
+                ch.isLetter() ||
+                Character.getType(ch).let {
+                    it == Character.NON_SPACING_MARK.toInt() ||
+                        it == Character.COMBINING_SPACING_MARK.toInt()
+                }
+        }
+    }
+
+    private val KNOWN_BANGLA_IDN_TLDS = setOf("বাংলা", "ভারত", "ভাৰত")
 
     private fun isIpv4Host(host: String): Boolean {
         val parts = host.split('.')

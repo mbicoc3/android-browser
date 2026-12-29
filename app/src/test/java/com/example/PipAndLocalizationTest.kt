@@ -113,7 +113,7 @@ class PipAndLocalizationTest {
     }
 
     @Test
-    fun buildPipParamsUsesLocalizedRemoteActionLabels() {
+    fun buildPipParamsUsesEnglishRemoteActionLabelsAcrossLocales() {
         val baseContext = ApplicationProvider.getApplicationContext<Context>()
         val bnConfig = Configuration(baseContext.resources.configuration).apply {
             setLocale(Locale.forLanguageTag("bn"))
@@ -132,33 +132,25 @@ class PipAndLocalizationTest {
             OrbitMediaPipState(isPlaying = false, aspectWidth = 1920, aspectHeight = 1080)
         )
         assertEquals(1, bnParams.actions.size)
-        assertEquals("চালান", bnParams.actions[0].title.toString())
+        assertEquals("Play", bnParams.actions[0].title.toString())
     }
 
     @Test
-    fun banglaStringsMatchEnglishKeysAndFormatPlaceholders() {
+    fun appResourcesStayEnglishOnlyWithoutBanglaStrings() {
+        val bnCandidates = listOf(
+            File("src/main/res/values-bn/strings.xml"),
+            File("app/src/main/res/values-bn/strings.xml")
+        )
+        assertTrue(
+            "values-bn/strings.xml should not exist in English-only builds",
+            bnCandidates.none { it.exists() }
+        )
+
         val enMap = parseStringsXml(resolveProjectFile("src/main/res/values/strings.xml"))
-        val bnMap = parseStringsXml(resolveProjectFile("src/main/res/values-bn/strings.xml"))
-
-        assertEquals("Orbit", bnMap["app_name"])
-
-        val missingKeys = enMap.keys - bnMap.keys
-        assertTrue("Missing Bangla keys: $missingKeys", missingKeys.isEmpty())
-
-        val extraKeys = bnMap.keys - enMap.keys
-        assertTrue("Extra Bangla keys not in English: $extraKeys", extraKeys.isEmpty())
-
-        val placeholderRegex = Regex("%\\d+\\$[sd]")
-        val mismatched = mutableListOf<String>()
-        for ((key, enValue) in enMap) {
-            val bnValue = bnMap[key].orEmpty()
-            val enPlaceholders = placeholderRegex.findAll(enValue).map { it.value }.sorted().toList()
-            val bnPlaceholders = placeholderRegex.findAll(bnValue).map { it.value }.sorted().toList()
-            if (enPlaceholders != bnPlaceholders) {
-                mismatched += "$key: en=$enPlaceholders bn=$bnPlaceholders"
-            }
-        }
-        assertTrue("Format placeholder mismatches: $mismatched", mismatched.isEmpty())
+        assertEquals("Orbit", enMap["app_name"])
+        val bengaliCharRegex = Regex("[\\u0980-\\u09FF]")
+        val nonEnglishKeys = enMap.filterValues { bengaliCharRegex.containsMatchIn(it) }.keys
+        assertTrue("English strings must not contain Bengali text: $nonEnglishKeys", nonEnglishKeys.isEmpty())
     }
 
     @Test

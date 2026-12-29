@@ -5,6 +5,7 @@ import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.ClosedTabRecord
 import com.example.feature.browser.model.ClosedTabUndoEvent
 import com.example.feature.browser.model.TabGroupModel
+import com.example.feature.sandbox.model.SandboxModel
 import java.util.UUID
 
 /**
@@ -66,11 +67,18 @@ internal object BrowserTabCloseUndoHelper {
     fun prepareRestoredTab(
         record: ClosedTabRecord,
         existingGroups: List<TabGroupModel>,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        existingSandboxes: List<SandboxModel>? = null
     ): BrowserTabModel {
         val validGroupId = record.tab.groupId?.takeIf { gid ->
             existingGroups.any { it.id == gid && !it.isIncognito }
         }
+        val matchedSandbox = if (existingSandboxes != null) {
+            record.tab.sandboxId?.let { sid -> existingSandboxes.firstOrNull { it.id == sid } }
+        } else {
+            null
+        }
+        val keepRawSandbox = existingSandboxes == null
         return record.tab.copy(
             id = UUID.randomUUID().toString(),
             isIncognito = false,
@@ -78,6 +86,10 @@ internal object BrowserTabCloseUndoHelper {
             progress = 0,
             isSleeping = false,
             groupId = validGroupId,
+            sandboxId = if (keepRawSandbox) record.tab.sandboxId else matchedSandbox?.id,
+            sandboxName = if (keepRawSandbox) record.tab.sandboxName else matchedSandbox?.name,
+            sandboxProfileName = if (keepRawSandbox) record.tab.sandboxProfileName else matchedSandbox?.profileName,
+            sandboxColorHex = if (keepRawSandbox) record.tab.sandboxColorHex else matchedSandbox?.colorHex,
             lastActiveAt = nowMs
         )
     }

@@ -27,8 +27,6 @@ import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.OpenInFull
-import androidx.compose.material.icons.outlined.PictureInPictureAlt
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.ViewAgenda
@@ -52,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.common.UrlUtils
 import com.example.core.ui.components.OrbitActionPill
-import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitSheetKicker
 import com.example.core.ui.components.OrbitSheetPanel
 import com.example.core.ui.components.rememberOrbitSurfacePalette
@@ -76,8 +73,7 @@ internal fun MiniBrowserStartWorkspace(
     onToggleIncognito: (Boolean) -> Unit,
     onToggleDesktopMode: () -> Unit = {},
     onPullActiveTab: () -> Unit,
-    onLoadUrl: (String) -> Unit,
-    onFocusSearch: () -> Unit
+    onLoadUrl: (String) -> Unit
 ) {
     val palette = rememberOrbitSurfacePalette()
     val activeTab = remember(tabs, activeTabId) { tabs.firstOrNull { it.id == activeTabId } }
@@ -89,210 +85,143 @@ internal fun MiniBrowserStartWorkspace(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("mini_browser_start_workspace"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        OrbitSheetPanel {
-            Column(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OrbitActionPill(
+                label = stringResource(R.string.mini_browser_private_mode),
+                leadingIcon = Icons.Outlined.Security,
+                selected = miniState.isIncognito,
+                onClick = { onToggleIncognito(!miniState.isIncognito) },
+                modifier = Modifier.testTag("mini_start_incognito_toggle")
+            )
+            OrbitActionPill(
+                label = stringResource(R.string.mini_browser_desktop_site),
+                leadingIcon = Icons.Outlined.DesktopWindows,
+                selected = miniState.isDesktopMode,
+                onClick = onToggleDesktopMode,
+                modifier = Modifier.testTag("mini_start_desktop_toggle")
+            )
+        }
+
+        if (!clipboardPreview.isNullOrBlank()) {
+            Surface(
+                onClick = { onPasteAndGo(clipboardPreview) },
+                shape = RoundedCornerShape(12.dp),
+                color = palette.panel,
+                border = BorderStroke(OrbitBorders.Hairline, palette.hairline),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .testTag("mini_start_paste_go")
             ) {
                 Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentPasteGo,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.mini_browser_paste_go),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = clipboardPreview,
+                        style = OrbitTextStyles.MonoCaption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        if (activeHasWebUrl) {
+            val activeHost = UrlUtils.extractHost(activeTab.url)
+            val monogram = activeHost.firstOrNull()?.uppercaseChar()?.toString() ?: "W"
+            OrbitSheetPanel(
+                onClick = onPullActiveTab,
+                modifier = Modifier.testTag("mini_start_load_current")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(accentColor.copy(alpha = 0.14f))
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(palette.tile)
                     ) {
-                        Icon(
-                            imageVector = if (miniState.isIncognito) {
-                                Icons.Outlined.Security
-                            } else {
-                                Icons.Outlined.PictureInPictureAlt
-                            },
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(19.dp)
+                        Text(
+                            text = monogram,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.mini_browser_title),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            if (miniState.isPinned) {
-                                OrbitBadgeChip(
-                                    text = stringResource(R.string.mini_browser_badge_pinned),
-                                    accentColor = accentColor
-                                )
-                            }
-                            if (miniState.isIncognito) {
-                                OrbitBadgeChip(
-                                    text = stringResource(R.string.mini_browser_badge_private),
-                                    accentColor = OrbitIncognitoPurple
-                                )
-                            }
-                            if (miniState.isDesktopMode) {
-                                OrbitBadgeChip(
-                                    text = stringResource(R.string.mini_browser_badge_desktop),
-                                    accentColor = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
                         Text(
-                            text = stringResource(R.string.mini_browser_start_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OrbitActionPill(
-                        label = stringResource(R.string.mini_browser_private_mode),
-                        leadingIcon = Icons.Outlined.Security,
-                        selected = miniState.isIncognito,
-                        onClick = { onToggleIncognito(!miniState.isIncognito) },
-                        modifier = Modifier.testTag("mini_start_incognito_toggle")
-                    )
-                    OrbitActionPill(
-                        label = stringResource(R.string.mini_browser_desktop_site),
-                        leadingIcon = Icons.Outlined.DesktopWindows,
-                        selected = miniState.isDesktopMode,
-                        onClick = onToggleDesktopMode,
-                        modifier = Modifier.testTag("mini_start_desktop_toggle")
-                    )
-                    OrbitActionPill(
-                        label = stringResource(R.string.omnibox_action_go),
-                        leadingIcon = Icons.Outlined.Search,
-                        onClick = onFocusSearch,
-                        modifier = Modifier.testTag("mini_start_focus_search")
-                    )
-                }
-
-                if (!clipboardPreview.isNullOrBlank()) {
-                    Surface(
-                        onClick = { onPasteAndGo(clipboardPreview) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = palette.tile,
-                        border = BorderStroke(OrbitBorders.Hairline, palette.hairline),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("mini_start_paste_go")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.ContentPasteGo,
-                                contentDescription = null,
-                                tint = accentColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.mini_browser_paste_go),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = clipboardPreview,
-                                style = OrbitTextStyles.MonoCaption,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (activeHasWebUrl) {
-            Surface(
-                onClick = onPullActiveTab,
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                border = BorderStroke(OrbitBorders.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("mini_start_load_current")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ArrowDownward,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.mini_browser_open_current),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = activeTab.title.ifBlank { UrlUtils.extractHost(activeTab.url) },
-                            style = MaterialTheme.typography.bodySmall,
+                            text = activeTab.title.ifBlank { activeHost },
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        Text(
+                            text = activeHost,
+                            style = OrbitTextStyles.MonoCaption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
+                    Icon(
+                        imageVector = Icons.Outlined.ArrowDownward,
+                        contentDescription = stringResource(R.string.mini_browser_pull_main),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(OrbitSizes.IconAction)
+                    )
                 }
             }
         }
 
         if (speedDialItems.isNotEmpty()) {
-            OrbitSheetKicker(text = stringResource(R.string.mini_browser_speed_dial))
-            OrbitSheetPanel {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    speedDialItems.take(8).chunked(4).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            rowItems.forEach { shortcut ->
-                                MiniSpeedDialBadgeTile(
-                                    shortcut = shortcut,
-                                    onClick = { onLoadUrl(shortcut.url) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("mini_speed_dial_${shortcut.id}")
-                                )
-                            }
-                            repeat(4 - rowItems.size) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                speedDialItems.take(8).chunked(4).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        rowItems.forEach { shortcut ->
+                            MiniSpeedDialBadgeTile(
+                                shortcut = shortcut,
+                                onClick = { onLoadUrl(shortcut.url) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("mini_speed_dial_${shortcut.id}")
+                            )
+                        }
+                        repeat(4 - rowItems.size) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -300,78 +229,80 @@ internal fun MiniBrowserStartWorkspace(
         }
 
         if (webTabs.isNotEmpty()) {
-            OrbitSheetKicker(text = stringResource(R.string.mini_browser_running_tabs))
-            OrbitSheetPanel {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    webTabs.take(6).forEachIndexed { idx, tab ->
-                        if (idx > 0) {
-                            HorizontalDivider(
-                                thickness = OrbitBorders.Divider,
-                                color = palette.innerDivider
-                            )
-                        }
-                        val tabHost = UrlUtils.extractHost(tab.url)
-                        val monogram = tabHost.firstOrNull()?.uppercaseChar()?.toString() ?: "W"
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onLoadUrl(tab.url) }
-                                .padding(horizontal = 6.dp, vertical = 9.dp)
-                                .testTag("mini_start_tab_${tab.id}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OrbitSheetKicker(text = stringResource(R.string.mini_browser_running_tabs))
+                OrbitSheetPanel {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        webTabs.take(6).forEachIndexed { idx, tab ->
+                            if (idx > 0) {
+                                HorizontalDivider(
+                                    thickness = OrbitBorders.Divider,
+                                    color = palette.innerDivider
+                                )
+                            }
+                            val tabHost = UrlUtils.extractHost(tab.url)
+                            val monogram = tabHost.firstOrNull()?.uppercaseChar()?.toString() ?: "W"
+                            Row(
                                 modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(
-                                        if (tab.isIncognito) OrbitIncognitoPurple.copy(alpha = 0.16f)
-                                        else palette.tile
-                                    )
+                                    .fillMaxWidth()
+                                    .clickable { onLoadUrl(tab.url) }
+                                    .padding(horizontal = 6.dp, vertical = 9.dp)
+                                    .testTag("mini_start_tab_${tab.id}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                if (tab.isIncognito) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Security,
-                                        contentDescription = null,
-                                        tint = OrbitIncognitoPurple,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                } else {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (tab.isIncognito) OrbitIncognitoPurple.copy(alpha = 0.14f)
+                                            else palette.tile
+                                        )
+                                ) {
+                                    if (tab.isIncognito) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Security,
+                                            contentDescription = null,
+                                            tint = OrbitIncognitoPurple,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    } else {
+                                        Text(
+                                            text = monogram,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = monogram,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = tab.title.ifBlank { tabHost },
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = tabHost,
+                                        style = OrbitTextStyles.MonoCaption,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = tab.title.ifBlank { tabHost },
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = tabHost,
-                                    style = OrbitTextStyles.MonoCaption,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                Icon(
+                                    imageVector = Icons.Outlined.ArrowDownward,
+                                    contentDescription = stringResource(R.string.mini_browser_pull_main),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(OrbitSizes.IconAction)
                                 )
                             }
-                            Icon(
-                                imageVector = Icons.Outlined.ArrowDownward,
-                                contentDescription = stringResource(R.string.mini_browser_pull_main),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(OrbitSizes.IconAction)
-                            )
                         }
                     }
                 }
@@ -391,7 +322,7 @@ private fun MiniSpeedDialBadgeTile(
     }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
@@ -400,9 +331,9 @@ private fun MiniSpeedDialBadgeTile(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(38.dp)
+                .size(42.dp)
                 .clip(CircleShape)
-                .background(shortcut.accentColor.copy(alpha = 0.16f))
+                .background(shortcut.accentColor.copy(alpha = 0.14f))
         ) {
             Text(
                 text = badgeLabel.take(2),
@@ -440,7 +371,7 @@ internal fun MiniBrowserBottomDock(
 ) {
     val palette = rememberOrbitSurfacePalette()
     val enabledTint = MaterialTheme.colorScheme.onSurface
-    val disabledTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.34f)
+    val disabledTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
 
     Column(modifier = Modifier.fillMaxWidth()) {
         HorizontalDivider(thickness = OrbitBorders.Hairline, color = palette.hairline)

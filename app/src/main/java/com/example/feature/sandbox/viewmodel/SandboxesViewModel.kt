@@ -77,17 +77,22 @@ class SandboxesViewModel(
         }
     }
 
-    fun clearSandboxData(sandboxId: String, sandboxName: String) {
+    fun clearSandboxData(
+        sandboxId: String,
+        sandboxName: String,
+        onAfterClearData: (String) -> Unit = {}
+    ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true) }
             val cleared = repository.clearSandboxData(sandboxId)
+            onAfterClearData(sandboxId)
             _uiState.update {
                 it.copy(
                     isBusy = false,
                     statusMessage = if (cleared) {
                         "Cleared cookies & site storage for $sandboxName"
                     } else {
-                        "Session metadata reset for $sandboxName"
+                        "Open a web tab first to finish clearing stored cookies for $sandboxName"
                     }
                 )
             }

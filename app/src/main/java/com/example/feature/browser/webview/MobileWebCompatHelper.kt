@@ -200,11 +200,15 @@ internal object MobileWebCompatHelper {
                     try{hasModal=!!document.querySelector('[popover]:popover-open');}catch(_p){}
                   }
                   if(!hasModal){
-                    if(document.documentElement&&getComputedStyle(document.documentElement).overflow==='hidden'){
-                      document.documentElement.style.setProperty('overflow','auto','important');
+                    var htmlEl=document.documentElement;
+                    var htmlUnlocked=false;
+                    if(htmlEl&&getComputedStyle(htmlEl).overflow==='hidden'&&htmlEl.scrollHeight>window.innerHeight+2){
+                      htmlEl.style.setProperty('overflow-y','auto','important');
+                      htmlUnlocked=true;
                     }
-                    if(document.body&&getComputedStyle(document.body).overflow==='hidden'){
-                      document.body.style.setProperty('overflow','auto','important');
+                    var bodyEl=document.body;
+                    if(!htmlUnlocked&&bodyEl&&getComputedStyle(bodyEl).overflow==='hidden'&&bodyEl.scrollHeight>bodyEl.clientHeight+2){
+                      bodyEl.style.setProperty('overflow-y','auto','important');
                     }
                   }
                 }

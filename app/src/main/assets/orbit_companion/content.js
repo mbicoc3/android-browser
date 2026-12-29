@@ -96,13 +96,18 @@
   let lastCompatOverflowCheckedHost = "";
   let overflowFixScheduled = false;
 
-  function unlockScrollOverflowIfNeeded(el) {
-    if (!el) return;
+  function unlockScrollOverflowIfNeeded(el, isRoot) {
+    if (!el) return false;
+    const inlineOverflowY = el.style && el.style.overflowY ? el.style.overflowY : "";
+    if (inlineOverflowY === "auto" || inlineOverflowY === "scroll") return false;
     const inlineOverflow = el.style && el.style.overflow ? el.style.overflow : "";
-    if (inlineOverflow === "auto") return;
-    if (inlineOverflow === "hidden" || getComputedStyle(el).overflow === "hidden") {
-      el.style.setProperty("overflow", "auto", "important");
-    }
+    if (inlineOverflow === "auto" || inlineOverflow === "scroll") return false;
+    const isHidden = inlineOverflow === "hidden" || getComputedStyle(el).overflow === "hidden";
+    if (!isHidden) return false;
+    const viewportH = isRoot ? (window.innerHeight || el.clientHeight || 0) : (el.clientHeight || 0);
+    if (el.scrollHeight <= viewportH + 2) return false;
+    el.style.setProperty("overflow-y", "auto", "important");
+    return true;
   }
 
   function scheduleAppNagOverflowCheck(host) {
@@ -124,8 +129,10 @@
           } catch (_p) {}
         }
         if (!hasModal) {
-          unlockScrollOverflowIfNeeded(document.documentElement);
-          unlockScrollOverflowIfNeeded(document.body);
+          const htmlUnlocked = unlockScrollOverflowIfNeeded(document.documentElement, true);
+          if (!htmlUnlocked) {
+            unlockScrollOverflowIfNeeded(document.body, false);
+          }
         }
       } catch (_e) {}
     };
@@ -412,7 +419,8 @@
         if (sessionConfig.isIncognito) return;
         const target = e.target;
         if (!target || target.tagName !== "INPUT") return;
-        if ((target.type || "").toLowerCase() === "password") {
+        const inputType = (target.type || "text").toLowerCase();
+        if (inputType === "password") {
           hasSeenPasswordInput = true;
           const p = target.value || "";
           if (p.length > 0) {
@@ -425,7 +433,10 @@
               at: Date.now()
             };
           }
-        } else if (isUsernameLikeInput(target)) {
+        } else if (
+          (inputType === "text" || inputType === "email" || inputType === "tel") &&
+          isUsernameLikeInput(target)
+        ) {
           const u = (target.value || "").trim();
           if (u) {
             schedulePendingUser(u);

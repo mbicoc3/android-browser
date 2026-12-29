@@ -80,7 +80,8 @@ internal fun BrowserWebStage(
     isOmniboxFocused: Boolean,
     isQuickPanelOpen: Boolean,
     findInPageVisible: Boolean,
-    pullRefreshFraction: Float,
+    pullRefreshFraction: Float = 0f,
+    pullRefreshFractionProvider: (() -> Float)? = null,
     isPullRefreshing: Boolean,
     snackbarHostState: SnackbarHostState,
     blockedSiteHint: BlockedSiteHint? = null,
@@ -256,6 +257,7 @@ internal fun BrowserWebStage(
                     canAllowHideBars = canAllowHideBars && !isFullscreenVideo,
                     isFullscreenVideo = isFullscreenVideo,
                     pullRefreshFraction = pullRefreshFraction,
+                    pullRefreshFractionProvider = pullRefreshFractionProvider,
                     isPullRefreshing = isPullRefreshing,
                     onContainerReady = {
                         geckoContainer = it
@@ -428,7 +430,8 @@ internal fun BrowserWebViewport(
     scrollCoordinator: WebChromeScrollCoordinator? = null,
     canAllowHideBars: Boolean,
     isFullscreenVideo: Boolean = false,
-    pullRefreshFraction: Float,
+    pullRefreshFraction: Float = 0f,
+    pullRefreshFractionProvider: (() -> Float)? = null,
     isPullRefreshing: Boolean,
     onContainerReady: (OrbitGeckoContainer) -> Unit = {},
     onContainerReleased: () -> Unit = {},
@@ -441,6 +444,8 @@ internal fun BrowserWebViewport(
     val latestDownload = rememberUpdatedState(onDownloadRequested)
     val latestDetailedDownload = rememberUpdatedState(onDownloadRequestDetailed)
     val latestScrollBars = rememberUpdatedState(onScrollBarsVisibilityChanged)
+    val latestActiveTabId = rememberUpdatedState(activeTab.id)
+    val latestSessionRef = remember { arrayOfNulls<GeckoWebEngineSession>(1) }
     val stableContextMenu = remember { { target: WebContextMenuTarget -> latestContextMenu.value(target) } }
     val stableDownload = remember { { url: String, disp: String?, mime: String? -> latestDownload.value(url, disp, mime) } }
     val stableDetailedDownload = remember {
@@ -450,8 +455,19 @@ internal fun BrowserWebViewport(
         }
     }
     val stableScrollBars = remember { { visible: Boolean -> latestScrollBars.value(visible) } }
+    val stableCurrentScrollY = remember { { latestSessionRef[0]?.lastKnownScrollY ?: 0 } }
+    val stableAutofillApplied = remember(sessionPool) {
+        { sessionPool.markExternalSystemAutofillApplied(latestActiveTabId.value) }
+    }
     val surfaceCoverArgb = MaterialTheme.colorScheme.surface.toArgb()
     var containerRef by remember { mutableStateOf<OrbitGeckoContainer?>(null) }
+    val stableScrollChanged = remember {
+        { tabId: String, scrollY: Int ->
+            if (tabId == latestActiveTabId.value) {
+                containerRef?.onGeckoScrollChanged(scrollY)
+            }
+        }
+    }
 
     AndroidView(
         modifier = Modifier.fillMaxSize(),
@@ -481,21 +497,16 @@ internal fun BrowserWebViewport(
                 chromeUiHandlers = chromeUiHandlers,
                 restoreSavedState = restoreSavedState,
                 onDownloadRequestDetailed = stableDetailedDownload,
-                onScrollPositionChanged = { tabId, scrollY ->
-                    if (tabId == activeTab.id) {
-                        containerRef?.onGeckoScrollChanged(scrollY)
-                    }
-                },
+                onScrollPositionChanged = stableScrollChanged,
                 resumeImmediately = false
             )
+            latestSessionRef[0] = session as? GeckoWebEngineSession
             container.pullRefreshEnabled = !isStartPage && !isFullscreenVideo
             container.pullRefreshCallbacks = pullRefreshCallbacks
             container.chromeScrollCoordinator = scrollCoordinator
             container.scrollToHideEnabled = canAllowHideBars && !isFullscreenVideo
             container.onScrollBarsVisibilityChanged = stableScrollBars
-            container.currentScrollYProvider = {
-                (session as? GeckoWebEngineSession)?.lastKnownScrollY ?: 0
-            }
+            container.currentScrollYProvider = stableCurrentScrollY
             val pendingUrl = if (isStartPage) null else viewModel.consumePendingLoad(activeTab.id)
             val effectiveAutofillUrl = if (isStartPage) {
                 null
@@ -510,9 +521,7 @@ internal fun BrowserWebViewport(
                 allowInPrivate = preferences.systemAutofillInPrivateTabs,
                 url = effectiveAutofillUrl
             )
-            container.setOnSystemAutofillApplied {
-                sessionPool.markExternalSystemAutofillApplied(activeTab.id)
-            }
+            container.setOnSystemAutofillApplied(stableAutofillApplied)
             container.syncSurfaceCoverColor(surfaceCoverArgb)
             container.bindSession(session)
             if (!isStartPage) {
@@ -537,14 +546,28 @@ internal fun BrowserWebViewport(
             if (containerRef === container) {
                 containerRef = null
             }
+            latestSessionRef[0] = null
             onContainerReleased()
             container.unbindSession()
         }
     )
     if (!isFullscreenVideo) {
-        OrbitWebPullRefreshOverlay(
-            pullFraction = pullRefreshFraction,
+        OrbitWebPullRefreshOverlayHost(
+            pullRefreshFraction = pullRefreshFraction,
+            pullRefreshFractionProvider = pullRefreshFractionProvider,
             isRefreshing = isPullRefreshing
         )
     }
+}
+
+@Composable
+private fun OrbitWebPullRefreshOverlayHost(
+    pullRefreshFraction: Float,
+    pullRefreshFractionProvider: (() -> Float)?,
+    isRefreshing: Boolean
+) {
+    OrbitWebPullRefreshOverlay(
+        pullFraction = pullRefreshFractionProvider?.invoke() ?: pullRefreshFraction,
+        isRefreshing = isRefreshing
+    )
 }

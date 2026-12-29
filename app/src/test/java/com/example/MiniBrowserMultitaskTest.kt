@@ -620,4 +620,103 @@ class MiniBrowserMultitaskTest {
         composeRule.onNodeWithTag("mini_browser_new_mini_tab_button").performClick()
         assertEquals(false, created)
     }
+
+    @Test
+    fun miniBrowserResizeHandle_tapsToCycle_andReleaseMathHandlesSnapCustomAndMinimize() {
+        var heightToggled = false
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.LIGHT) {
+                MiniBrowserSheetContent(
+                    miniState = MiniBrowserUiState(isSheetVisible = true),
+                    tabs = emptyList(),
+                    activeTabId = "",
+                    speedDialItems = emptyList(),
+                    onSubmitOmnibox = {},
+                    onReloadOrStop = {},
+                    onToggleHeight = { heightToggled = true },
+                    onToggleIncognito = {},
+                    onSelectMainTab = {},
+                    onNewMainTab = {},
+                    onLoadTabInMini = {},
+                    onPullActiveTabToMini = {},
+                    onLoadUrlInMini = {},
+                    onBack = {},
+                    onForward = {},
+                    onSwapWithMain = {},
+                    onPromoteToTab = {},
+                    onMinimize = {},
+                    onClose = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("mini_browser_resize_handle").assertIsDisplayed().performClick()
+        assertTrue(heightToggled)
+
+        assertEquals(
+            com.example.feature.browser.ui.MiniResizeReleaseResult.SnapPreset(MiniBrowserHeightMode.TALL),
+            com.example.feature.browser.ui.resolveMiniBrowserHeightRelease(0.50f, -1500f, canMinimize = true)
+        )
+        assertEquals(
+            com.example.feature.browser.ui.MiniResizeReleaseResult.Minimize,
+            com.example.feature.browser.ui.resolveMiniBrowserHeightRelease(0.45f, 1600f, canMinimize = true)
+        )
+        assertEquals(
+            com.example.feature.browser.ui.MiniResizeReleaseResult.SnapPreset(MiniBrowserHeightMode.COMPACT),
+            com.example.feature.browser.ui.resolveMiniBrowserHeightRelease(0.45f, 1600f, canMinimize = false)
+        )
+        val kept = com.example.feature.browser.ui.resolveMiniBrowserHeightRelease(0.57f, 0f, canMinimize = true)
+        assertTrue(kept is com.example.feature.browser.ui.MiniResizeReleaseResult.KeepCustom)
+        assertEquals(
+            0.57f,
+            (kept as com.example.feature.browser.ui.MiniResizeReleaseResult.KeepCustom).fraction,
+            0.001f
+        )
+
+        // Inner viewport height stability math during drag and preset transitions
+        assertEquals(
+            520f,
+            com.example.feature.browser.ui.resolveMiniViewportLayoutHeightDp(
+                targetHeightDp = 360f,
+                displayHeightDp = 360f,
+                anchorHeightDp = 520f,
+                maxCapDp = 700f,
+                isDragging = true
+            ),
+            0.01f
+        )
+        assertEquals(
+            568f,
+            com.example.feature.browser.ui.resolveMiniViewportLayoutHeightDp(
+                targetHeightDp = 540f,
+                displayHeightDp = 540f,
+                anchorHeightDp = 520f,
+                maxCapDp = 700f,
+                isDragging = true
+            ),
+            0.01f
+        )
+        assertEquals(
+            680f,
+            com.example.feature.browser.ui.resolveMiniViewportLayoutHeightDp(
+                targetHeightDp = 680f,
+                displayHeightDp = 420f,
+                anchorHeightDp = 420f,
+                maxCapDp = 700f,
+                isDragging = false
+            ),
+            0.01f
+        )
+        assertEquals(
+            420f,
+            com.example.feature.browser.ui.resolveMiniViewportLayoutHeightDp(
+                targetHeightDp = 420f,
+                displayHeightDp = 420f,
+                anchorHeightDp = 420f,
+                maxCapDp = 700f,
+                isDragging = false
+            ),
+            0.01f
+        )
+    }
 }
