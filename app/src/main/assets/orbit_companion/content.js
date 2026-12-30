@@ -1014,6 +1014,9 @@
       case "inspect_media":
         inspectMediaAndFavicons();
         break;
+      case "detect_media":
+        detectMediaForNative(msg.requestId);
+        break;
       case "capture_html":
         try {
           postToNative({
@@ -1023,6 +1026,117 @@
           });
         } catch (_e) {}
         break;
+    }
+  }
+
+  // Strictly on-demand media detector (0% runtime/scroll overhead until user taps Download media).
+  function detectMediaForNative(requestId) {
+    try {
+      const pageUrl = window.location ? window.location.href : "";
+      const ogTags = {};
+      const metas = document.querySelectorAll(
+        'meta[property^="og:image"], meta[property^="og:video"], meta[name^="twitter:image"], meta[name^="twitter:player:stream"]'
+      );
+      metas.forEach((m) => {
+        const key = (m.getAttribute("property") || m.getAttribute("name") || "").toLowerCase();
+        const val = (m.getAttribute("content") || "").trim();
+        if (key && val && !ogTags[key]) ogTags[key] = val;
+      });
+
+      const videos = [];
+      document.querySelectorAll("video").forEach((v) => {
+        if (videos.length >= 25) return;
+        const sources = [];
+        v.querySelectorAll("source[src]").forEach((s) => {
+          const srcVal = (s.getAttribute("src") || s.src || "").trim();
+          if (srcVal) sources.push(srcVal);
+        });
+        videos.push({
+          src: (v.currentSrc || v.getAttribute("src") || v.src || "").trim(),
+          poster: (v.getAttribute("poster") || v.poster || "").trim(),
+          sources: sources,
+          width: v.videoWidth || 0,
+          height: v.videoHeight || 0
+        });
+      });
+
+      const images = [];
+      const seenImg = new Set();
+      document.querySelectorAll("img").forEach((img) => {
+        if (images.length >= 120) return;
+        const w = img.naturalWidth || img.width || 0;
+        const h = img.naturalHeight || img.height || 0;
+        if (w > 0 && w < 80 && h > 0 && h < 80) return;
+        const src = (img.getAttribute("src") || img.src || "").trim();
+        const currentSrc = (img.currentSrc || "").trim();
+        const srcset = (img.getAttribute("srcset") || img.getAttribute("data-srcset") || "").trim();
+        const dataSrc = (img.getAttribute("data-src") || img.getAttribute("data-original") || "").trim();
+        const bestSrc = src || currentSrc || dataSrc;
+        if (!bestSrc && !srcset) return;
+        if (bestSrc.startsWith("data:")) return;
+        const key = (bestSrc || srcset.slice(0, 80));
+        if (seenImg.has(key)) return;
+        seenImg.add(key);
+        images.push({
+          src: bestSrc || dataSrc,
+          currentSrc: currentSrc,
+          srcset: srcset,
+          alt: (img.getAttribute("alt") || "").trim(),
+          naturalWidth: w,
+          naturalHeight: h
+        });
+      });
+
+      const resourceUrls = [];
+      const seenRes = new Set();
+      if (window.performance && typeof window.performance.getEntriesByType === "function") {
+        const mediaRe = /\.(mp4|webm|m4v|mov|m3u8|mpd|jpe?g|png|webp|gif|avif)(\?|$|#)|pbs\.twimg\.com\/media\/|video\.twimg\.com|v\.redd\.it|cdninstagram\.com|fbcdn\.net/i;
+        const entries = window.performance.getEntriesByType("resource") || [];
+        for (let i = entries.length - 1; i >= 0 && resourceUrls.length < 100; i--) {
+          const name = entries[i] && entries[i].name ? String(entries[i].name) : "";
+          if (!name || !/^https?:/i.test(name)) continue;
+          if (mediaRe.test(name) && !seenRes.has(name)) {
+            seenRes.add(name);
+            resourceUrls.push(name);
+          }
+        }
+      }
+
+      const embeddedHints = [];
+      const hintRe = /"(?:playable_url_quality_hd|browser_native_hd_url|playable_url|browser_native_sd_url|hd_src_no_ratelimit|hd_src|sd_src|video_url|contentUrl|hls_url|dash_url|fallback_url)"\s*:\s*"https?:[^"]+"/g;
+      const scripts = document.querySelectorAll("script");
+      for (let i = 0; i < scripts.length && embeddedHints.length < 40; i++) {
+        const txt = scripts[i].textContent || "";
+        if (!txt || txt.length > 500000) continue;
+        if (!txt.includes("http")) continue;
+        hintRe.lastIndex = 0;
+        let match;
+        while ((match = hintRe.exec(txt)) !== null && embeddedHints.length < 40) {
+          embeddedHints.push(match[0]);
+        }
+      }
+
+      const payload = JSON.stringify({
+        pageUrl: pageUrl,
+        title: document.title || "",
+        userAgent: navigator.userAgent || "",
+        ogTags: ogTags,
+        videos: videos,
+        images: images,
+        resourceUrls: resourceUrls,
+        embeddedHints: embeddedHints
+      });
+      postToNative({
+        type: "media_detected",
+        requestId: requestId || "",
+        payload: payload
+      });
+    } catch (_e) {
+      postToNative({
+        type: "media_detected",
+        requestId: requestId || "",
+        payload: ""
+      });
     }
   }
 

@@ -64,7 +64,8 @@ class DownloadRepository(
             mimeType = mimeType,
             preferredName = suggestedFileName
         )
-        val chunks = (chunkCountOverride ?: prefs.downloadChunkCount).coerceIn(1, 8)
+        val isImageTarget = DownloadUriHelper.isImageDownloadTarget(url, mimeType, fileName)
+        val chunks = if (isImageTarget) 1 else (chunkCountOverride ?: prefs.downloadChunkCount).coerceIn(1, 8)
         val folderUri = targetFolderUriOverride ?: prefs.downloadFolderUri
         val folderLabel = targetFolderLabelOverride ?: prefs.downloadFolderLabel
         val wifiOnly = wifiOnlyOverride ?: prefs.downloadWifiOnly
@@ -139,14 +140,16 @@ class DownloadRepository(
         ) {
             return
         }
+        val isImageTarget = DownloadUriHelper.isImageDownloadTarget(latest.url, latest.mimeType, latest.fileName)
+        val effectiveChunks = if (isImageTarget) 1 else latest.chunkCount.coerceIn(1, 8)
         downloadDao.updateProgress(
             id = latest.id,
             status = DownloadStatus.QUEUED.name,
             bytesDownloaded = latest.bytesDownloaded,
             totalBytes = latest.totalBytes,
             speedBytesPerSec = 0L,
-            chunkCount = latest.chunkCount,
-            supportsRanges = latest.supportsRanges,
+            chunkCount = effectiveChunks,
+            supportsRanges = if (isImageTarget) false else latest.supportsRanges,
             localPath = "",
             stagingPath = latest.stagingPath,
             mimeType = latest.mimeType,
@@ -156,7 +159,7 @@ class DownloadRepository(
             id = latest.id,
             url = latest.url,
             fileName = latest.fileName,
-            chunks = latest.chunkCount.coerceIn(1, 8),
+            chunks = effectiveChunks,
             targetFolderUri = latest.targetFolderUri,
             wifiOnly = latest.wifiOnly
         )

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.BookmarkAdded
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.Key
@@ -67,6 +68,7 @@ data class BrowserPageMenuCallbacks(
     val onToggleBookmark: () -> Unit,
     val onCollectImage: () -> Unit = {},
     val onScrapeImages: () -> Unit = {},
+    val onDetectMedia: (() -> Unit)? = null,
     val onShare: () -> Unit,
     val onQuickShare: () -> Unit,
     val onToggleDesktopMode: () -> Unit,
@@ -158,6 +160,18 @@ fun BrowserPageMoreMenu(
                     callbacks.onScrapeImages()
                 },
                 modifier = Modifier.testTag("more_menu_scrape_images")
+            )
+        }
+
+        if (callbacks.onDetectMedia != null && !isOfflineArchive) {
+            OrbitPopupMenuItem(
+                text = stringResource(R.string.more_menu_detect_media),
+                icon = Icons.Outlined.DownloadForOffline,
+                onClick = {
+                    onDismiss()
+                    callbacks.onDetectMedia.invoke()
+                },
+                modifier = Modifier.testTag("more_menu_detect_media")
             )
         }
 

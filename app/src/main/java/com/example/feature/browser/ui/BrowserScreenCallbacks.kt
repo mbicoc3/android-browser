@@ -197,6 +197,7 @@ internal fun rememberBrowserPageMenuCallbacks(
     onSaveOfflinePage: suspend (session: WebEngineSession, title: String, url: String) -> Result<OfflinePageEntity>,
     onCollectImage: (title: String, imageUrl: String, sourcePageUrl: String) -> Unit = { _, _, _ -> },
     onScrapeImages: (String) -> Unit = {},
+    onDetectMedia: (() -> Unit)? = null,
     onNavigateToRoute: (String) -> Unit,
     onOpenSandboxPicker: () -> Unit = {},
     onOpenMiniBrowser: () -> Unit = {},
@@ -209,6 +210,7 @@ internal fun rememberBrowserPageMenuCallbacks(
     activeTab?.sandboxId,
     isStartPage,
     lastShareComponent,
+    onDetectMedia,
     onTriggerSystemAutofill
 ) {
     BrowserPageMenuCallbacks(
@@ -232,6 +234,7 @@ internal fun rememberBrowserPageMenuCallbacks(
                 onScrapeImages(pageUrl)
             }
         },
+        onDetectMedia = if (!isStartPage && onDetectMedia != null) onDetectMedia else null,
         onShare = {
             val url = activeTab?.url.orEmpty()
             if (url.isNotBlank() && !isStartPage) {

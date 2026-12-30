@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,9 +52,13 @@ import com.example.core.ui.components.OrbitSheetStatusPill
 import com.example.core.ui.components.OrbitSheetSwitchRow
 import com.example.core.ui.components.OrbitTextField
 import com.example.core.ui.theme.OrbitMonoStyle
+import com.example.feature.downloads.engine.ChunkedDownloadEngine
 import com.example.feature.downloads.engine.DownloadFolderHelper
 import com.example.feature.downloads.engine.DownloadUriHelper
 import com.example.feature.downloads.model.DownloadProbeResult
+import com.example.feature.imageexport.ImageExportFeature
+import com.example.feature.imageexport.model.ImageExportConfig
+import com.example.feature.imageexport.ui.ImageExportPresetStrip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -79,6 +84,27 @@ fun DownloadConfirmSheet(
         folderLabel: String,
         wifiOnly: Boolean
     ) -> Unit,
+    imageExportFeature: ImageExportFeature? = null,
+    selectedImageConfig: ImageExportConfig = ImageExportConfig(),
+    onImageConfigChanged: (ImageExportConfig) -> Unit = {},
+    onOpenCustomImageExport: ((
+        url: String,
+        fileName: String,
+        mimeType: String?,
+        config: ImageExportConfig,
+        folderUri: String,
+        folderLabel: String,
+        wifiOnly: Boolean
+    ) -> Unit)? = null,
+    onConfirmImageExport: ((
+        url: String,
+        fileName: String,
+        mimeType: String?,
+        config: ImageExportConfig,
+        folderUri: String,
+        folderLabel: String,
+        wifiOnly: Boolean
+    ) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -104,6 +130,7 @@ fun DownloadConfirmSheet(
     var askBeforeDownload by remember(preferences.confirmBeforeDownload) {
         mutableStateOf(preferences.confirmBeforeDownload)
     }
+    val latestImageConfig = rememberUpdatedState(selectedImageConfig)
 
     var probeResult by remember(initialUrl, stagedFilePath, knownSizeBytes) {
         mutableStateOf<DownloadProbeResult?>(null)
@@ -174,13 +201,59 @@ fun DownloadConfirmSheet(
             val resolved = result.suggestedFileName?.takeIf { it.isNotBlank() }
                 ?: DownloadUriHelper.safeGuessFileName(trimmed, null, result.mimeType)
             if (resolved.isNotBlank()) {
-                fileNameText = resolved
+                val activeFmt = latestImageConfig.value.format
+                fileNameText = if (
+                    imageExportFeature != null &&
+                    imageExportFeature.isImageDownload(trimmed, result.mimeType) &&
+                    activeFmt != com.example.feature.imageexport.model.ImageOutputFormat.ORIGINAL
+                ) {
+                    imageExportFeature.suggestedOutputFileName(
+                        baseFileName = resolved,
+                        sourceMimeType = result.mimeType,
+                        format = activeFmt
+                    )
+                } else {
+                    resolved
+                }
             }
         }
     }
 
     val isValidUrl = DownloadUriHelper.isSupportedDownloadUrl(urlText) || !stagedFilePath.isNullOrBlank()
     val displayUrl = remember(urlText) { DownloadUriHelper.formatDisplayUrlForSheet(urlText) }
+    val effectiveMime = probeResult?.mimeType ?: initialMimeType
+    val isAnyImageTarget = remember(urlText, effectiveMime, fileNameText) {
+        DownloadUriHelper.isImageDownloadTarget(urlText.trim(), effectiveMime, fileNameText.trim())
+    }
+    val isImageTarget = remember(imageExportFeature, urlText, effectiveMime) {
+        imageExportFeature != null && imageExportFeature.isImageDownload(urlText.trim(), effectiveMime)
+    }
+
+    val currentProbe = probeResult
+    val resolvedKnownBytes = currentProbe?.totalBytes?.takeIf { it > 0L } ?: knownSizeBytes
+    val probeConfirmedDirect = currentProbe?.probedSuccessfully == true && (
+        !currentProbe.supportsRanges ||
+            currentProbe.totalBytes < ChunkedDownloadEngine.MIN_CHUNKED_SIZE_BYTES
+        )
+    val isDirectOnly = isAnyImageTarget ||
+        (resolvedKnownBytes in 1L until ChunkedDownloadEngine.MIN_CHUNKED_SIZE_BYTES) ||
+        probeConfirmedDirect
+    val assumedSupportsRanges = if (currentProbe?.probedSuccessfully == true) {
+        currentProbe.supportsRanges
+    } else {
+        true
+    }
+    val hasChunkableSize = !isDirectOnly && resolvedKnownBytes >= ChunkedDownloadEngine.MIN_CHUNKED_SIZE_BYTES
+    val smartChunkCount = when {
+        isDirectOnly -> 1
+        hasChunkableSize -> ChunkedDownloadEngine.resolveSmartChunkCount(
+            totalBytes = resolvedKnownBytes,
+            requestedMaxChunks = selectedChunks,
+            isImageTarget = isAnyImageTarget,
+            supportsRanges = assumedSupportsRanges
+        )
+        else -> selectedChunks
+    }
 
     OrbitModalBottomSheet(onDismissRequest = onDismiss) {
         OrbitSheetHeader(
@@ -188,7 +261,13 @@ fun DownloadConfirmSheet(
             subtitle = if (isValidUrl) buildProbeSummary(isProbing, probeResult).takeIf { it.isNotBlank() } else null,
             icon = Icons.Outlined.Download,
             trailing = {
-                OrbitSheetStatusPill(text = "${selectedChunks}x")
+                OrbitSheetStatusPill(
+                    text = if (isDirectOnly || smartChunkCount <= 1) {
+                        stringResource(R.string.downloads_direct_badge)
+                    } else {
+                        "${smartChunkCount}x"
+                    }
+                )
             }
         )
 
@@ -235,6 +314,41 @@ fun DownloadConfirmSheet(
             modifier = Modifier.testTag("download_confirm_filename_input")
         )
 
+        if (isImageTarget && imageExportFeature != null) {
+            ImageExportPresetStrip(
+                presets = imageExportFeature.presets,
+                selectedConfig = selectedImageConfig,
+                onSelectPreset = { preset ->
+                    val nextConfig = preset.toConfig()
+                    onImageConfigChanged(nextConfig)
+                    if (!userEditedName) {
+                        val base = fileNameText.trim().ifBlank {
+                            DownloadUriHelper.safeGuessFileName(urlText.trim(), null, effectiveMime)
+                        }
+                        fileNameText = imageExportFeature.suggestedOutputFileName(
+                            baseFileName = base,
+                            sourceMimeType = effectiveMime,
+                            format = nextConfig.format
+                        )
+                    }
+                },
+                onOpenCustom = {
+                    val base = fileNameText.trim().ifBlank {
+                        DownloadUriHelper.safeGuessFileName(urlText.trim(), null, effectiveMime)
+                    }
+                    onOpenCustomImageExport?.invoke(
+                        urlText.trim(),
+                        base,
+                        effectiveMime,
+                        selectedImageConfig,
+                        folderUri,
+                        folderLabel,
+                        wifiOnly
+                    )
+                }
+            )
+        }
+
         OrbitSheetPanel {
             Row(
                 modifier = Modifier
@@ -277,41 +391,58 @@ fun DownloadConfirmSheet(
             }
         }
 
-        OrbitSheetPanel {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+        if (!isDirectOnly) {
+            OrbitSheetPanel {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Bolt,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.downloads_chunks_title),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(1, 2, 4, 6, 8).forEach { count ->
-                        OrbitSheetSegmentPill(
-                            label = "${count}x",
-                            selected = selectedChunks == count,
-                            onClick = { selectedChunks = count },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("download_confirm_chunk_$count")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Bolt,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.downloads_chunks_title),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium)
+                            )
+                            Text(
+                                text = if (hasChunkableSize && smartChunkCount < selectedChunks) {
+                                    stringResource(
+                                        R.string.downloads_chunks_smart_capped,
+                                        smartChunkCount,
+                                        selectedChunks
+                                    )
+                                } else {
+                                    stringResource(R.string.downloads_chunks_smart_hint)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(1, 2, 4, 6, 8).forEach { count ->
+                            OrbitSheetSegmentPill(
+                                label = "${count}x",
+                                selected = selectedChunks == count,
+                                onClick = { selectedChunks = count },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("download_confirm_chunk_$count")
+                            )
+                        }
                     }
                 }
             }
@@ -351,7 +482,11 @@ fun DownloadConfirmSheet(
                 modifier = Modifier.weight(1f)
             )
             OrbitSheetPrimaryButton(
-                text = stringResource(R.string.downloads_confirm_start),
+                text = if (isImageTarget && selectedImageConfig.requiresProcessing && onConfirmImageExport != null) {
+                    stringResource(R.string.image_export_action_download)
+                } else {
+                    stringResource(R.string.downloads_confirm_start)
+                },
                 icon = Icons.Outlined.Download,
                 enabled = isValidUrl,
                 onClick = {
@@ -360,18 +495,30 @@ fun DownloadConfirmSheet(
                         DownloadUriHelper.safeGuessFileName(
                             url = finalUrl,
                             contentDisposition = null,
-                            mimeType = probeResult?.mimeType ?: initialMimeType
+                            mimeType = effectiveMime
                         )
                     }
-                    onConfirmStart(
-                        finalUrl,
-                        resolvedName,
-                        probeResult?.mimeType ?: initialMimeType,
-                        selectedChunks,
-                        folderUri,
-                        folderLabel,
-                        wifiOnly
-                    )
+                    if (isImageTarget && selectedImageConfig.requiresProcessing && onConfirmImageExport != null) {
+                        onConfirmImageExport(
+                            finalUrl,
+                            resolvedName,
+                            effectiveMime,
+                            selectedImageConfig,
+                            folderUri,
+                            folderLabel,
+                            wifiOnly
+                        )
+                    } else {
+                        onConfirmStart(
+                            finalUrl,
+                            resolvedName,
+                            effectiveMime,
+                            smartChunkCount,
+                            folderUri,
+                            folderLabel,
+                            wifiOnly
+                        )
+                    }
                 },
                 modifier = Modifier
                     .weight(2f)

@@ -69,6 +69,7 @@ class ChunkedDownloadEngine(
         existingStagingPath: String,
         preStagedFilePath: String = "",
         requestHeaders: Map<String, String> = emptyMap(),
+        preProbedResult: com.example.feature.downloads.model.DownloadProbeResult? = null,
         isStopped: () -> Boolean,
         onProgress: suspend (DownloadProgressSnapshot) -> Unit
     ): CompletedStagingResult = withContext(Dispatchers.IO) {
@@ -109,13 +110,39 @@ class ChunkedDownloadEngine(
             )
         }
 
+        val hintMime = requestHeaders["X-Orbit-Mime"]?.substringBefore(';')?.trim()?.ifBlank { null }
+            ?: "application/octet-stream"
         val httpHeaders = requestHeaders.filterKeys { !it.equals("X-Orbit-Mime", ignoreCase = true) }
-        val probe = DownloadFolderHelper.probeRemoteFile(client, url, headers = httpHeaders)
-        val effectiveChunks = if (probe.supportsRanges && probe.totalBytes >= MIN_CHUNKED_SIZE_BYTES) {
-            requestedChunks.coerceIn(1, 8)
-        } else {
-            1
+        val isImageDirect = DownloadUriHelper.isImageDownloadTarget(url, hintMime, fileName)
+        if (isImageDirect) {
+            return@withContext downloadSingleStream(
+                url = url,
+                expectedBytes = -1L,
+                fallbackMime = hintMime,
+                stagingFile = stagingFile,
+                metaFile = metaFile,
+                requestHeaders = httpHeaders,
+                isStopped = isStopped,
+                onProgress = onProgress
+            )
         }
+
+        val probe = preProbedResult ?: DownloadFolderHelper.probeRemoteFile(
+            client,
+            url,
+            fallbackMime = hintMime,
+            headers = httpHeaders
+        )
+        val effectiveChunks = resolveSmartChunkCount(
+            totalBytes = probe.totalBytes,
+            requestedMaxChunks = requestedChunks,
+            isImageTarget = DownloadUriHelper.isImageDownloadTarget(
+                url,
+                probe.mimeType,
+                probe.suggestedFileName ?: fileName
+            ),
+            supportsRanges = probe.supportsRanges
+        )
 
         if (probe.supportsRanges && probe.totalBytes > 0L && effectiveChunks > 1) {
             try {
@@ -774,17 +801,38 @@ class ChunkedDownloadEngine(
     }
 
     companion object {
-        const val MIN_CHUNKED_SIZE_BYTES = 512L * 1024L // 512 KB
+        const val MIN_CHUNKED_SIZE_BYTES = 5L * 1024L * 1024L // 5 MB
+        const val SMART_CHUNK_TIER_20_MB = 20L * 1024L * 1024L
+        const val SMART_CHUNK_TIER_75_MB = 75L * 1024L * 1024L
+        const val SMART_CHUNK_TIER_200_MB = 200L * 1024L * 1024L
         private const val STREAM_BUFFER_BYTES = 64 * 1024 // 64 KB I/O buffer
         private const val PROGRESS_INTERVAL_MS = 350L
 
+        fun resolveSmartChunkCount(
+            totalBytes: Long,
+            requestedMaxChunks: Int,
+            isImageTarget: Boolean = false,
+            supportsRanges: Boolean = true
+        ): Int {
+            val maxCap = requestedMaxChunks.coerceIn(1, 8)
+            if (isImageTarget || !supportsRanges || maxCap <= 1 || totalBytes < MIN_CHUNKED_SIZE_BYTES) {
+                return 1
+            }
+            val sizeTierCap = when {
+                totalBytes < SMART_CHUNK_TIER_20_MB -> 2
+                totalBytes < SMART_CHUNK_TIER_75_MB -> 4
+                totalBytes < SMART_CHUNK_TIER_200_MB -> 6
+                else -> 8
+            }
+            return minOf(maxCap, sizeTierCap)
+        }
+
         fun planChunks(totalBytes: Long, requestedChunks: Int): List<ChunkRange> {
             if (totalBytes <= 0L) return emptyList()
-            val chunkCount = if (totalBytes < MIN_CHUNKED_SIZE_BYTES || requestedChunks <= 1) {
-                1
-            } else {
-                requestedChunks.coerceIn(2, 8)
-            }
+            val chunkCount = resolveSmartChunkCount(
+                totalBytes = totalBytes,
+                requestedMaxChunks = requestedChunks
+            )
             if (chunkCount == 1) {
                 return listOf(ChunkRange(index = 0, startByte = 0L, endByte = totalBytes - 1L))
             }

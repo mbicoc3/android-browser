@@ -536,6 +536,14 @@ class GeckoWebEngineSession(
         companionHost.sendSiteDataRequest(action, keyOrName, unregisterServiceWorker, onResult)
     }
 
+    override fun detectPageMedia(onResult: (String?) -> Unit): () -> Unit {
+        if (isDestroyed) {
+            onResult(null)
+            return {}
+        }
+        return companionHost.sendMediaDetectRequest(onResult)
+    }
+
     override fun saveAsPdf(outputFile: File, onResult: (Result<File>) -> Unit) {
         syncExternalOpenStateIfNeeded()
         if (isDestroyed || (!isOpen && !geckoSession.isOpen)) {

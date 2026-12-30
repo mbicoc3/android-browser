@@ -101,6 +101,9 @@
     <string name="downloads_confirm_toggle">Ask before downloading</string>
     <string name="downloads_confirm_subtitle">Preview filename, size, folder &amp; chunk speed before saving</string>
     <string name="downloads_chunks_title">Parallel Chunks (Speed Boost)</string>
+    <string name="downloads_chunks_smart_hint">Direct under 5 MB · auto-scaled by file size</string>
+    <string name="downloads_chunks_smart_capped">Smart-sized to %1$dx for this file (max %2$dx)</string>
+    <string name="downloads_direct_badge">Direct</string>
     <string name="downloads_wifi_only">Wi-Fi Only Downloads</string>
     <string name="downloads_wifi_only_subtitle">Pause or defer downloads on metered cellular data</string>
     <string name="downloads_clear_finished">Clear Finished</string>
@@ -647,4 +650,49 @@
     <string name="settings_about_developer_label">Developer</string>
     <string name="settings_about_developer_name">mirazkbr</string>
     <string name="settings_about_developer_logo_desc">mirazkbr developer logo</string>
+
+    <!-- Best-Quality Media Detector & Downloader -->
+    <string name="more_menu_detect_media">Download media</string>
+    <string name="media_detector_title">Media Downloader</string>
+    <string name="media_detector_scanning">Scanning page for best-quality media…</string>
+    <string name="media_detector_filter_all">All</string>
+    <string name="media_detector_filter_videos">Videos</string>
+    <string name="media_detector_filter_images">Images</string>
+    <string name="media_detector_best_badge">BEST</string>
+    <string name="media_detector_audio_video_badge">Audio+Video</string>
+    <string name="media_detector_download_action">Download</string>
+    <string name="media_detector_download_all_images">Download all images (%1$d)</string>
+    <string name="media_detector_queued_label">Queued</string>
+    <string name="media_detector_cancel">Cancel</string>
+    <string name="media_detector_retry">Retry</string>
+    <string name="media_detector_rescan">Rescan</string>
+    <string name="media_detector_empty_title">No downloadable media found</string>
+    <string name="media_detector_empty_subtitle">Scroll or start playing the video on the page, then tap Rescan to detect higher-quality sources.</string>
+    <string name="media_detector_unsupported_title">Media download unavailable</string>
+    <string name="media_detector_error_title">Could not scan page</string>
+    <string name="media_detector_drm_skipped_note">%1$d DRM or encrypted stream(s) skipped.</string>
+    <string name="media_detector_items_count">%1$d found</string>
+    <string name="media_detector_private_note">Private session: detected links stay in memory only.</string>
+    <string name="media_detector_thumbnail_desc">Media preview thumbnail</string>
+    <string name="media_detector_close_desc">Close media downloader</string>
+
+    <!-- Image Convert & Resize Plugin -->
+    <string name="image_export_title">Convert &amp; Resize</string>
+    <string name="image_export_subtitle">Pick a preset for one-click download</string>
+    <string name="image_export_ctx_action">Convert &amp; Download</string>
+    <string name="image_export_media_action">Convert</string>
+    <string name="image_export_presets_label">Quick presets</string>
+    <string name="image_export_custom_button">Custom</string>
+    <string name="image_export_format_label">Output format</string>
+    <string name="image_export_quality_label">Quality (%1$d%%)</string>
+    <string name="image_export_resize_label">Resize mode</string>
+    <string name="image_export_width_label">Width (px)</string>
+    <string name="image_export_height_label">Height (px)</string>
+    <string name="image_export_scale_label">Scale (%1$d%%)</string>
+    <string name="image_export_filename_label">Output file name</string>
+    <string name="image_export_action_download">Convert &amp; Download</string>
+    <string name="image_export_action_download_original">Download Original</string>
+    <string name="image_export_converting">Converting image…</string>
+    <string name="image_export_preview_desc">Image conversion preview</string>
+    <string name="image_export_success">Converted &amp; queued: %1$s (%2$dx%3$d)</string>
 </resources>

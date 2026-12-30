@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,9 +24,18 @@ import com.example.core.webengine.EngineDownloadRequest
 import com.example.core.webengine.OrbitGeckoView
 import com.example.core.webengine.OrbitSessionPool
 import com.example.feature.browser.model.MINI_BROWSER_SESSION_ID
+import com.example.feature.downloads.engine.DownloadUriHelper
 import com.example.feature.downloads.model.PendingDownloadRequest
 import com.example.feature.downloads.ui.DownloadConfirmSheet
 import com.example.feature.extensions.model.InstalledExtensionUi
+import com.example.feature.imageexport.ImageExportFeature
+import com.example.feature.imageexport.model.ImageExportConfig
+import com.example.feature.imageexport.ui.ImageExportSheetHost
+import com.example.feature.imageexport.ui.ImageExportSheetTarget
+import com.example.feature.imageexport.ui.launchImageExportDownload
+import com.example.feature.media.MediaDetectorController
+import com.example.feature.media.MediaDownloaderFeature
+import com.example.feature.media.ui.MediaDetectorSheet
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
 import com.example.feature.passwords.autofill.SystemAutofillHelper
 import com.example.feature.passwords.crypto.VaultBiometricKeystoreHelper
@@ -102,9 +113,14 @@ internal fun BrowserOverlaysHost(
     onInstallExtensionFromUrl: (String) -> Unit = {},
     onTriggerSystemAutofill: () -> Unit = {},
     miniGeckoView: OrbitGeckoView? = null,
-    onMiniGeckoViewChanged: (OrbitGeckoView?) -> Unit = {}
+    onMiniGeckoViewChanged: (OrbitGeckoView?) -> Unit = {},
+    mediaDownloaderFeature: MediaDownloaderFeature? = null,
+    showMediaDetector: Boolean = false,
+    onDismissMediaDetector: () -> Unit = {},
+    imageExportFeature: ImageExportFeature? = null
 ) {
     var pendingWallpaperAdjust by remember { mutableStateOf<WallpaperAdjustInput?>(null) }
+    var imageExportTarget by remember { mutableStateOf<ImageExportSheetTarget?>(null) }
     val autofillPrompt by passwordCoordinator.autofillPrompt.collectAsStateWithLifecycle()
     val pendingSavePrompt by passwordCoordinator.pendingSavePrompt.collectAsStateWithLifecycle()
     val vaultSecuritySettings by localVaultRepository.securitySettings.collectAsStateWithLifecycle()
@@ -195,6 +211,17 @@ internal fun BrowserOverlaysHost(
             onDownloadUrl = { url ->
                 onRequestDownload(url, null, null)
             },
+            onConvertDownloadImage = imageExportFeature?.let {
+                { imgUrl ->
+                    val headers = activeTab?.url?.takeIf { it.isNotBlank() }?.let { mapOf("Referer" to it) }.orEmpty()
+                    imageExportTarget = ImageExportSheetTarget(
+                        url = imgUrl,
+                        fileName = DownloadUriHelper.safeGuessFileName(imgUrl, null, null),
+                        requestHeaders = headers,
+                        isPrivateTab = activeTab?.isIncognito == true
+                    )
+                }
+            },
             onSetAsBackgroundImage = { imageUrl ->
                 pendingWallpaperAdjust = WallpaperAdjustInput.WebUrl(imageUrl)
             },
@@ -221,6 +248,7 @@ internal fun BrowserOverlaysHost(
                 request.cookieHeader?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
             }
         }
+        var confirmImageConfig by remember(request) { mutableStateOf(ImageExportConfig()) }
         DownloadConfirmSheet(
             initialUrl = request.url,
             initialFileName = request.suggestedFileName,
@@ -230,26 +258,48 @@ internal fun BrowserOverlaysHost(
             stagedFilePath = request.stagedFilePath,
             knownSizeBytes = request.knownSizeBytes,
             requestHeaders = requestHeaders,
+            imageExportFeature = imageExportFeature,
+            selectedImageConfig = confirmImageConfig,
+            onImageConfigChanged = { confirmImageConfig = it },
+            onOpenCustomImageExport = { u, name, mime, cfg, fUri, fLabel, wifi ->
+                onDismissPendingDownload(false)
+                imageExportTarget = ImageExportSheetTarget(
+                    u, name, mime, request.stagedFilePath, requestHeaders,
+                    activeTab?.isIncognito == true, cfg, fUri, fLabel, wifi
+                )
+            },
+            onConfirmImageExport = { u, name, mime, cfg, fUri, fLabel, wifi ->
+                val feature = imageExportFeature ?: return@DownloadConfirmSheet
+                val target = ImageExportSheetTarget(
+                    u, name, mime, request.stagedFilePath, requestHeaders,
+                    activeTab?.isIncognito == true, cfg, fUri, fLabel, wifi
+                )
+                onDismissPendingDownload(false)
+                launchImageExportDownload(
+                    context = context, feature = feature, target = target, fileName = name, config = cfg,
+                    preferences = preferences, coroutineScope = coroutineScope, snackbarHostState = snackbarHostState,
+                    onEnqueueDownload = onEnqueueDownload,
+                    onStart = { coroutineScope.launch { snackbarHostState.showSnackbar(context.getString(R.string.image_export_converting)) } },
+                    onFailure = { msg -> coroutineScope.launch { snackbarHostState.showSnackbar(msg) } },
+                    discardInputStagingOnError = true
+                )
+            },
             onFolderPicked = onDownloadFolderPicked,
             onConfirmBeforeDownloadChanged = onConfirmBeforeDownloadChanged,
             onConfirmStart = { url, fileName, mimeType, chunkCount, folderUri, folderLabel, wifiOnly ->
                 onEnqueueDownload(
-                    url,
-                    fileName,
-                    mimeType,
-                    chunkCount,
-                    folderUri,
-                    folderLabel,
-                    wifiOnly,
-                    activeTab?.isIncognito == true,
-                    request.stagedFilePath,
-                    request.userAgent,
-                    request.refererUrl,
-                    request.cookieHeader
+                    url, fileName, mimeType, chunkCount, folderUri, folderLabel, wifiOnly,
+                    activeTab?.isIncognito == true, request.stagedFilePath,
+                    request.userAgent, request.refererUrl, request.cookieHeader
                 )
                 onDismissPendingDownload(false)
+                val queuedMsg = if (chunkCount > 1) {
+                    "Download queued: $fileName (${chunkCount}x chunks)"
+                } else {
+                    "Download queued: $fileName"
+                }
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar("Download queued: $fileName (${chunkCount}x chunks)")
+                    snackbarHostState.showSnackbar(queuedMsg)
                 }
             },
             onDismiss = { onDismissPendingDownload(true) }
@@ -407,4 +457,92 @@ internal fun BrowserOverlaysHost(
             onDismiss = passwordCoordinator::dismissSavePrompt
         )
     }
+
+    if (showMediaDetector && mediaDownloaderFeature != null) {
+        val currentUrl = activeTab?.url.orEmpty()
+        val currentTitle = activeTab?.title.orEmpty()
+        val isPrivate = activeTab?.isIncognito == true
+        val controller = remember(mediaDownloaderFeature) {
+            MediaDetectorController(
+                feature = mediaDownloaderFeature,
+                scope = coroutineScope,
+                onNotify = { msg ->
+                    coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                }
+            )
+        }
+        val mediaState by controller.detectionState.collectAsStateWithLifecycle()
+        val filterMode by controller.filterMode.collectAsStateWithLifecycle()
+        val transferStates by controller.transferStates.collectAsStateWithLifecycle()
+        val batchQueueing by controller.batchQueueing.collectAsStateWithLifecycle()
+
+        LaunchedEffect(activeTab?.id, currentUrl) {
+            val session = activeTab?.id?.let { sessionPool.getSessionIfPresent(it) }
+            controller.startScan(
+                pageUrl = currentUrl,
+                pageTitle = currentTitle,
+                isPrivateTab = isPrivate,
+                session = session
+            )
+        }
+
+        DisposableEffect(controller) {
+            onDispose { controller.clear() }
+        }
+
+        MediaDetectorSheet(
+            state = mediaState,
+            filterMode = filterMode,
+            transferStates = transferStates,
+            isPrivateTab = isPrivate,
+            batchQueueing = batchQueueing,
+            onSelectFilter = controller::selectFilter,
+            onSelectQuality = controller::selectQuality,
+            onDownloadItem = { item -> controller.startDownload(item, isPrivate) },
+            onCancelItem = controller::cancelDownload,
+            onDownloadAllImages = { controller.downloadAllImages(isPrivate) },
+            onRescan = {
+                val session = activeTab?.id?.let { sessionPool.getSessionIfPresent(it) }
+                controller.startScan(
+                    pageUrl = currentUrl,
+                    pageTitle = currentTitle,
+                    isPrivateTab = isPrivate,
+                    session = session
+                )
+            },
+            onConvertImage = imageExportFeature?.let {
+                { item ->
+                    val opt = item.selectedOption
+                    val headers = buildMap {
+                        item.userAgent?.takeIf { it.isNotBlank() }?.let { put("User-Agent", it) }
+                        item.refererUrl?.takeIf { it.isNotBlank() }?.let { put("Referer", it) }
+                    }
+                    controller.clear()
+                    onDismissMediaDetector()
+                    imageExportTarget = ImageExportSheetTarget(
+                        url = opt.url,
+                        fileName = item.title,
+                        mimeType = opt.mimeType,
+                        requestHeaders = headers,
+                        isPrivateTab = isPrivate
+                    )
+                }
+            },
+            onDismiss = {
+                controller.clear()
+                onDismissMediaDetector()
+            }
+        )
+    }
+
+    ImageExportSheetHost(
+        context = context,
+        feature = imageExportFeature,
+        target = imageExportTarget,
+        preferences = preferences,
+        coroutineScope = coroutineScope,
+        snackbarHostState = snackbarHostState,
+        onEnqueueDownload = onEnqueueDownload,
+        onDismiss = { imageExportTarget = null }
+    )
 }

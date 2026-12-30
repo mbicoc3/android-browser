@@ -41,6 +41,8 @@ object DownloadUriHelper {
         "image/jpg" to "jpg",
         "image/webp" to "webp",
         "image/gif" to "gif",
+        "image/bmp" to "bmp",
+        "image/avif" to "avif",
         "image/svg+xml" to "svg",
         "audio/mpeg" to "mp3",
         "video/mp4" to "mp4"
@@ -62,6 +64,37 @@ object DownloadUriHelper {
         val trimmed = url.trim()
         if (trimmed.isBlank()) return false
         return isHttpUrl(trimmed) || isDataUrl(trimmed) || isBlobUrl(trimmed) || isStagedDownloadUrl(trimmed)
+    }
+
+    private val IMAGE_FILE_EXTENSIONS = setOf(
+        "jpg", "jpeg", "jpe", "jfif", "png", "webp", "gif", "bmp",
+        "avif", "heic", "heif", "svg", "ico", "tif", "tiff"
+    )
+
+    fun isImageDownloadTarget(
+        url: String,
+        mimeType: String?,
+        fileName: String? = null
+    ): Boolean {
+        val cleanMime = mimeType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+        if (cleanMime.startsWith("image/")) return true
+        val lowerUrl = url.trim().lowercase()
+        if (lowerUrl.startsWith("data:image/")) return true
+        if (!fileName.isNullOrBlank()) {
+            val cleanName = fileName.trim().lowercase()
+            val dot = cleanName.lastIndexOf('.')
+            if (dot in 1 until cleanName.length - 1) {
+                val ext = cleanName.substring(dot + 1)
+                if (ext in IMAGE_FILE_EXTENSIONS) return true
+            }
+        }
+        val pathOnly = lowerUrl.substringBefore('#').substringBefore('?')
+        val lastSeg = pathOnly.substringAfterLast('/')
+        val urlDot = lastSeg.lastIndexOf('.')
+        if (urlDot in 1 until lastSeg.length - 1 && lastSeg.substring(urlDot + 1) in IMAGE_FILE_EXTENSIONS) {
+            return true
+        }
+        return lowerUrl.contains("pbs.twimg.com/media/") && !pathOnly.endsWith(".mp4")
     }
 
     fun shouldPreStageDataUri(url: String): Boolean =

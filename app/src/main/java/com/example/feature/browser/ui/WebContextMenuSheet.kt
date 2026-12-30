@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.CollectionsBookmark
@@ -78,6 +79,7 @@ fun WebContextMenuSheet(
     onSelectText: () -> Unit,
     onSearchText: (String) -> Unit,
     onDownloadUrl: (String) -> Unit,
+    onConvertDownloadImage: ((String) -> Unit)? = null,
     onSetAsBackgroundImage: (String) -> Unit,
     onSaveBookmark: (title: String, url: String) -> Unit,
     onCollectImage: (title: String, imageUrl: String) -> Unit = { _, _ -> },
@@ -279,6 +281,21 @@ fun WebContextMenuSheet(
                             onDownloadUrl(imageUrl)
                         }
                     )
+                    val lowerImg = imageUrl.lowercase()
+                    val isSvgImg = lowerImg.startsWith("data:image/svg") ||
+                        lowerImg.substringBefore('#').substringBefore('?').endsWith(".svg")
+                    if (onConvertDownloadImage != null && !isSvgImg) {
+                        OrbitSheetHairlineDivider()
+                        OrbitSheetActionRow(
+                            title = stringResource(R.string.image_export_ctx_action),
+                            icon = Icons.Outlined.AutoFixHigh,
+                            modifier = Modifier.testTag("ctx_convert_download_image"),
+                            onClick = {
+                                onDismiss()
+                                onConvertDownloadImage(imageUrl)
+                            }
+                        )
+                    }
                     OrbitSheetHairlineDivider()
                     OrbitSheetActionRow(
                         title = stringResource(R.string.ctx_set_background_image),

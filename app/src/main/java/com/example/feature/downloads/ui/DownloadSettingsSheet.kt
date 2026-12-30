@@ -135,10 +135,17 @@ fun DownloadSettingsSheet(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(19.dp)
                     )
-                    Text(
-                        text = stringResource(R.string.downloads_chunks_title),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium)
-                    )
+                    Column {
+                        Text(
+                            text = stringResource(R.string.downloads_chunks_title),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium)
+                        )
+                        Text(
+                            text = stringResource(R.string.downloads_chunks_smart_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

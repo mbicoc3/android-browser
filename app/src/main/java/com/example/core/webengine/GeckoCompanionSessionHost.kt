@@ -32,6 +32,7 @@ internal class GeckoCompanionSessionHost(
     @Volatile private var released = false
     private val pendingPortMessages = mutableListOf<JSONObject>()
     private val pendingSiteDataRequestIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val pendingMediaDetectRequestIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val portLock = Any()
 
     fun installOn(runtime: GeckoRuntime, geckoSession: GeckoSession) {
@@ -105,6 +106,25 @@ internal class GeckoCompanionSessionHost(
         send(msg)
     }
 
+    fun sendMediaDetectRequest(onResult: (String?) -> Unit): () -> Unit {
+        if (released) {
+            onResult(null)
+            return {}
+        }
+        lateinit var reqId: String
+        reqId = OrbitCompanionBridge.registerMediaDetectCallback { payload ->
+            pendingMediaDetectRequestIds.remove(reqId)
+            onResult(payload)
+        }
+        pendingMediaDetectRequestIds.add(reqId)
+        send(OrbitCompanionBridge.encodeDetectMedia(reqId))
+        return {
+            if (pendingMediaDetectRequestIds.remove(reqId)) {
+                OrbitCompanionBridge.cancelMediaDetectRequest(reqId)
+            }
+        }
+    }
+
     fun pushSessionConfig(url: String?) {
         val prefs = preferencesProvider()
         val host = UrlUtils.extractHost(url).lowercase().takeIf { it.isNotBlank() }
@@ -140,6 +160,9 @@ internal class GeckoCompanionSessionHost(
         val staleIds = pendingSiteDataRequestIds.toList()
         pendingSiteDataRequestIds.clear()
         staleIds.forEach { OrbitCompanionBridge.cancelSiteDataRequest(it) }
+        val staleMediaIds = pendingMediaDetectRequestIds.toList()
+        pendingMediaDetectRequestIds.clear()
+        staleMediaIds.forEach { OrbitCompanionBridge.cancelMediaDetectRequest(it) }
     }
 
     private val portDelegate = object : WebExtension.PortDelegate {
@@ -195,6 +218,12 @@ internal class GeckoCompanionSessionHost(
                     val reqId = json.optString("requestId")
                     if (reqId.isNotBlank()) {
                         OrbitCompanionBridge.completeSiteDataRequest(reqId, json.optString("payload", "{}"))
+                    }
+                }
+                "media_detected" -> {
+                    val reqId = json.optString("requestId")
+                    if (reqId.isNotBlank()) {
+                        OrbitCompanionBridge.completeMediaDetectRequest(reqId, json.optString("payload", ""))
                     }
                 }
                 "blob_chunk" -> OrbitCompanionBridge.parseBlobChunk(json)?.let(blobStaging::handleChunk)

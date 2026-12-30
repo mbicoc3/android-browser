@@ -100,6 +100,8 @@ fun BrowserScreen(
     onOpenExtensionOptions: (String) -> Unit = {},
     extensionStatusMessage: String? = null,
     onClearExtensionStatusMessage: () -> Unit = {},
+    mediaDownloaderFeature: com.example.feature.media.MediaDownloaderFeature? = null,
+    imageExportFeature: com.example.feature.imageexport.ImageExportFeature? = null,
     onNavigateToRoute: (String) -> Unit,
     onOpenTabs: () -> Unit
 ) {
@@ -203,6 +205,7 @@ fun BrowserScreen(
     var showToolsSheet by remember { mutableStateOf(false) }
     var showSandboxPicker by remember { mutableStateOf(false) }
     var showCreateSandboxDialog by remember { mutableStateOf(false) }
+    var showMediaDetector by remember { mutableStateOf(false) }
     var isQuickPanelOpen by remember { mutableStateOf(false) }
     var contextMenuTarget by remember { mutableStateOf<WebContextMenuTarget?>(null) }
     var pendingDownload by remember { mutableStateOf<PendingDownloadRequest?>(null) }
@@ -275,25 +278,31 @@ fun BrowserScreen(
             )
         } else {
             val prefs = state.preferences
+            val isImage = DownloadUriHelper.isImageDownloadTarget(request.url, request.mimeType, guessed)
+            val effectiveChunks = if (isImage) 1 else prefs.downloadChunkCount
             onEnqueueDownload(
-                request.url, guessed, request.mimeType, prefs.downloadChunkCount,
+                request.url, guessed, request.mimeType, effectiveChunks,
                 prefs.downloadFolderUri, prefs.downloadFolderLabel, prefs.downloadWifiOnly,
                 activeTab?.isIncognito == true, request.stagedFilePath,
                 request.userAgent, request.refererUrl, request.cookieHeader
             )
-            coroutineScope.launch { snackbarHostState.showSnackbar("Download started: $guessed (${prefs.downloadChunkCount}x)") }
+            val msg = if (effectiveChunks > 1) "Download started: $guessed (${effectiveChunks}x)" else "Download started: $guessed"
+            coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
         }
     }
 
     val handleInstantDownload: (String, String?, String?) -> Unit = { url, disp, mime ->
         val guessed = DownloadUriHelper.safeGuessFileName(url, disp, mime)
         val prefs = state.preferences
+        val isImage = DownloadUriHelper.isImageDownloadTarget(url, mime, guessed)
+        val effectiveChunks = if (isImage) 1 else prefs.downloadChunkCount
         onEnqueueDownload(
-            url, guessed, mime, prefs.downloadChunkCount, prefs.downloadFolderUri,
+            url, guessed, mime, effectiveChunks, prefs.downloadFolderUri,
             prefs.downloadFolderLabel, prefs.downloadWifiOnly, activeTab?.isIncognito == true,
             null, null, activeTab?.url, null
         )
-        coroutineScope.launch { snackbarHostState.showSnackbar("Download started: $guessed (${prefs.downloadChunkCount}x)") }
+        val msg = if (effectiveChunks > 1) "Download started: $guessed (${effectiveChunks}x)" else "Download started: $guessed"
+        coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
     }
 
     val handleDownloadRequest: (String, String?, String?) -> Unit = { url, disp, mime ->
@@ -341,6 +350,7 @@ fun BrowserScreen(
         snackbarHostState = snackbarHostState, coroutineScope = coroutineScope, viewModel = viewModel,
         onSaveOfflinePage = onSaveOfflinePage, onCollectImage = onCollectImage,
         onScrapeImages = { targetUrl -> captureActiveTabPreviewNow(); onScrapeImages(targetUrl) },
+        onDetectMedia = if (mediaDownloaderFeature != null) { { showMediaDetector = true } } else null,
         onNavigateToRoute = { route -> captureActiveTabPreviewNow(); onNavigateToRoute(route) },
         onOpenSandboxPicker = { showSandboxPicker = true },
         onOpenMiniBrowser = { viewModel.openMiniBrowser() },
@@ -663,7 +673,11 @@ fun BrowserScreen(
         onInstallExtensionFromUrl = onInstallExtensionFromUrl,
         onTriggerSystemAutofill = triggerSystemAutofill,
         miniGeckoView = miniGeckoView,
-        onMiniGeckoViewChanged = { miniGeckoView = it }
+        onMiniGeckoViewChanged = { miniGeckoView = it },
+        mediaDownloaderFeature = mediaDownloaderFeature,
+        showMediaDetector = showMediaDetector,
+        onDismissMediaDetector = { showMediaDetector = false },
+        imageExportFeature = imageExportFeature
     )
 
     BrowserFullscreenSystemBarsEffect(

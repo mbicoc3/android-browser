@@ -42,6 +42,7 @@ object OrbitCompanionBridge {
     private val extensionListeners = mutableListOf<(WebExtension) -> Unit>()
     private val trackerBlockedListeners = CopyOnWriteArrayList<(pageUrl: String, count: Int) -> Unit>()
     private val pendingSiteDataCallbacks = ConcurrentHashMap<String, (String?) -> Unit>()
+    private val pendingMediaDetectCallbacks = ConcurrentHashMap<String, (String?) -> Unit>()
     private val lock = Any()
     private val shieldConfigLock = Any()
 
@@ -184,6 +185,20 @@ object OrbitCompanionBridge {
         pendingSiteDataCallbacks.remove(requestId)?.invoke(payloadJson)
     }
 
+    fun registerMediaDetectCallback(onResult: (String?) -> Unit): String {
+        val requestId = UUID.randomUUID().toString()
+        pendingMediaDetectCallbacks[requestId] = onResult
+        return requestId
+    }
+
+    fun cancelMediaDetectRequest(requestId: String) {
+        pendingMediaDetectCallbacks.remove(requestId)?.invoke(null)
+    }
+
+    fun completeMediaDetectRequest(requestId: String, payloadJson: String?) {
+        pendingMediaDetectCallbacks.remove(requestId)?.invoke(payloadJson?.takeIf { it.isNotBlank() })
+    }
+
     private fun attachBackgroundDelegate(extension: WebExtension) {
         extension.setMessageDelegate(
             object : WebExtension.MessageDelegate {
@@ -296,6 +311,13 @@ object OrbitCompanionBridge {
             put("category", categoryName)
             put("keyOrName", keyOrName ?: JSONObject.NULL)
             put("unregisterSw", unregisterSw)
+        }
+    }
+
+    fun encodeDetectMedia(requestId: String): JSONObject {
+        return JSONObject().apply {
+            put("type", "detect_media")
+            put("requestId", requestId)
         }
     }
 

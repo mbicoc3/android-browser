@@ -171,6 +171,8 @@ fun OrbitNavHost(
                 onOpenExtensionOptions = container.extensionManager::openExtensionOptions,
                 extensionStatusMessage = if (isBrowserRouteActive) extensionState.statusMessage else null,
                 onClearExtensionStatusMessage = container.extensionManager::clearStatusMessage,
+                mediaDownloaderFeature = container.mediaDownloader,
+                imageExportFeature = container.imageExporter,
                 onNavigateToRoute = navigateSingleTop,
                 onOpenTabs = { navigateSingleTop(BrowserRoutes.TABS) }
             )

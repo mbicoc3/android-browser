@@ -70,36 +70,121 @@ class FileDownloadWorker(
             if (existingEntity.mimeType.isNotBlank()) put("X-Orbit-Mime", existingEntity.mimeType)
         }
 
+        val isLocalPayload = preStagedFilePath.isNotBlank() ||
+            com.example.feature.downloads.engine.DownloadUriHelper.isStagedDownloadUrl(url) ||
+            com.example.feature.downloads.engine.DownloadUriHelper.isDataUrl(url)
+        val isImageDirectHint = com.example.feature.downloads.engine.DownloadUriHelper.isImageDownloadTarget(
+            url,
+            existingEntity.mimeType,
+            fileName
+        )
+        val httpHeaders = requestHeaders.filterKeys { !it.equals("X-Orbit-Mime", ignoreCase = true) }
+        val hintMime = existingEntity.mimeType.substringBefore(';').trim().ifBlank { "application/octet-stream" }
+        val coordinator = com.example.feature.downloads.engine.DownloadConcurrencyCoordinator.shared
+
+        val onProgressCallback: suspend (com.example.feature.downloads.engine.DownloadProgressSnapshot) -> Unit = { snapshot ->
+            latestStagingPath.set(snapshot.stagingPath)
+            latestSnapshot.set(snapshot)
+            val updatedRows = downloadDao.updateActiveProgress(
+                id = downloadId,
+                status = DownloadStatus.DOWNLOADING.name,
+                bytesDownloaded = snapshot.bytesDownloaded,
+                totalBytes = snapshot.totalBytes,
+                speedBytesPerSec = snapshot.speedBytesPerSec,
+                chunkCount = snapshot.chunkCount,
+                supportsRanges = snapshot.supportsRanges,
+                localPath = "",
+                stagingPath = snapshot.stagingPath,
+                mimeType = snapshot.mimeType,
+                errorMessage = null
+            )
+            if (updatedRows == 0) {
+                abortedByStatus.set(true)
+                throw CancellationException("Download is no longer active")
+            }
+        }
+
         return try {
-            val stagedResult = engine.downloadToStaging(
-                context = applicationContext,
-                downloadId = downloadId,
-                url = url,
-                fileName = fileName,
-                requestedChunks = requestedChunks,
-                existingStagingPath = existingStaging,
-                preStagedFilePath = preStagedFilePath,
-                requestHeaders = requestHeaders,
-                isStopped = { isStopped || abortedByStatus.get() }
-            ) { snapshot ->
-                latestStagingPath.set(snapshot.stagingPath)
-                latestSnapshot.set(snapshot)
-                val updatedRows = downloadDao.updateActiveProgress(
-                    id = downloadId,
-                    status = DownloadStatus.DOWNLOADING.name,
-                    bytesDownloaded = snapshot.bytesDownloaded,
-                    totalBytes = snapshot.totalBytes,
-                    speedBytesPerSec = snapshot.speedBytesPerSec,
-                    chunkCount = snapshot.chunkCount,
-                    supportsRanges = snapshot.supportsRanges,
-                    localPath = "",
-                    stagingPath = snapshot.stagingPath,
-                    mimeType = snapshot.mimeType,
-                    errorMessage = null
+            val stagedResult = if (isLocalPayload) {
+                engine.downloadToStaging(
+                    context = applicationContext,
+                    downloadId = downloadId,
+                    url = url,
+                    fileName = fileName,
+                    requestedChunks = 1,
+                    existingStagingPath = existingStaging,
+                    preStagedFilePath = preStagedFilePath,
+                    requestHeaders = requestHeaders,
+                    isStopped = { isStopped || abortedByStatus.get() },
+                    onProgress = onProgressCallback
                 )
-                if (updatedRows == 0) {
-                    abortedByStatus.set(true)
-                    throw CancellationException("Download is no longer active")
+            } else {
+                val probe = if (isImageDirectHint) {
+                    null
+                } else {
+                    DownloadFolderHelper.probeRemoteFile(
+                        client = NetworkClientFactory.sharedDownloadOkHttpClient,
+                        url = url,
+                        fallbackMime = hintMime,
+                        headers = httpHeaders
+                    )
+                }
+                if (isStopped || abortedByStatus.get()) {
+                    throw CancellationException("Download stopped before queuing")
+                }
+                val isImageTarget = isImageDirectHint || (
+                    probe != null && com.example.feature.downloads.engine.DownloadUriHelper.isImageDownloadTarget(
+                        url,
+                        probe.mimeType,
+                        probe.suggestedFileName ?: fileName
+                    )
+                    )
+                val knownTotalBytes = probe?.totalBytes ?: -1L
+                val knownSupportsRanges = probe?.supportsRanges ?: false
+                val knownMime = probe?.mimeType ?: hintMime
+
+                coordinator.withSlot(
+                    downloadId = downloadId,
+                    url = url,
+                    totalBytes = knownTotalBytes,
+                    requestedMaxChunks = requestedChunks,
+                    isImageTarget = isImageTarget,
+                    supportsRanges = knownSupportsRanges,
+                    isStopped = { isStopped || abortedByStatus.get() },
+                    onWaiting = {
+                        downloadDao.updateActiveProgress(
+                            id = downloadId,
+                            status = DownloadStatus.QUEUED.name,
+                            bytesDownloaded = existingEntity.bytesDownloaded,
+                            totalBytes = if (knownTotalBytes > 0L) knownTotalBytes else existingEntity.totalBytes,
+                            speedBytesPerSec = 0L,
+                            chunkCount = ChunkedDownloadEngine.resolveSmartChunkCount(
+                                totalBytes = knownTotalBytes,
+                                requestedMaxChunks = requestedChunks,
+                                isImageTarget = isImageTarget,
+                                supportsRanges = knownSupportsRanges
+                            ),
+                            supportsRanges = knownSupportsRanges,
+                            localPath = "",
+                            stagingPath = existingStaging,
+                            mimeType = knownMime,
+                            errorMessage = null
+                        )
+                    }
+                ) { lease ->
+                    engine.downloadToStaging(
+                        context = applicationContext,
+                        downloadId = downloadId,
+                        url = url,
+                        fileName = fileName,
+                        requestedChunks = lease.effectiveChunks,
+                        existingStagingPath = existingStaging,
+                        preStagedFilePath = preStagedFilePath,
+                        requestHeaders = requestHeaders,
+                        preProbedResult = probe,
+                        isStopped = { isStopped || abortedByStatus.get() },
+                        onProgress = onProgressCallback
+                    )
                 }
             }
 

@@ -271,7 +271,15 @@ private fun buildTelemetryLine(item: DownloadEntity, status: DownloadStatus): St
             }
             parts.joinToString(" · ")
         }
-        DownloadStatus.QUEUED -> if (item.wifiOnly) "Waiting for Wi-Fi · ${item.chunkCount}x chunks" else "Queued · ${item.chunkCount}x chunks"
+        DownloadStatus.QUEUED -> {
+            val modeLabel = if (item.chunkCount > 1) "${item.chunkCount}x chunks" else "Direct"
+            val prefix = if (item.wifiOnly) "Waiting for Wi-Fi" else "Queued"
+            if (item.totalBytes > 0L) {
+                "$prefix · ${FormatUtils.formatByteSize(item.totalBytes)} · $modeLabel"
+            } else {
+                "$prefix · $modeLabel"
+            }
+        }
         DownloadStatus.PAUSED -> "Paused · $sizePart"
         DownloadStatus.COMPLETED -> {
             val doneSize = FormatUtils.formatByteSize(

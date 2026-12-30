@@ -27,6 +27,12 @@ import com.example.feature.extensions.engine.GeckoExtensionManager
 import com.example.feature.extensions.viewmodel.ExtensionsViewModel
 import com.example.feature.history.repository.HistoryRepository
 import com.example.feature.history.viewmodel.HistoryViewModel
+import com.example.feature.imageexport.DefaultImageExportPlugin
+import com.example.feature.imageexport.ImageExportFeature
+import com.example.feature.imageexport.ImageExportRegistry
+import com.example.feature.media.DefaultMediaDownloader
+import com.example.feature.media.MediaDownloaderFeature
+import com.example.feature.media.MediaDownloaderRegistry
 import com.example.feature.offline.repository.OfflinePagesRepository
 import com.example.feature.offline.viewmodel.OfflinePagesViewModel
 import com.example.feature.passwords.autofill.BrowserPasswordCoordinator
@@ -205,6 +211,27 @@ class AppContainer(context: Context) {
             historyRepositoryProvider = { historyRepository },
             downloadRepositoryProvider = { downloadRepository }
         )
+    }
+
+    // Standalone, easily removable/swappable Best-Quality Media Detector + Downloader module.
+    val mediaDownloader: MediaDownloaderFeature? by lazy {
+        MediaDownloaderRegistry.resolve {
+            DefaultMediaDownloader(
+                appContext = appContext,
+                okHttpClient = okHttpClient,
+                downloadRepository = downloadRepository
+            )
+        }
+    }
+
+    // Standalone, easily removable/swappable Image Convert & Resize preset plugin.
+    val imageExporter: ImageExportFeature? by lazy {
+        ImageExportRegistry.resolve {
+            DefaultImageExportPlugin(
+                appContext = appContext,
+                okHttpClient = okHttpClient
+            )
+        }
     }
 
     fun browserViewModelFactory(): ViewModelProvider.Factory = factory {
