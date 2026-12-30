@@ -173,7 +173,7 @@ class BrowserReliabilityRobolectricTest {
     fun chunkedDownloadEngine_pauseCheckpointAndResumeCompletesExactFile() {
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val payload = ByteArray(768 * 1024) { idx -> ((idx * 17) % 253).toByte() }
+            val payload = ByteArray(6 * 1024 * 1024) { idx -> ((idx * 17) % 253).toByte() }
             val rangeCalls = AtomicInteger(0)
             val stopFlag = AtomicBoolean(false)
 
