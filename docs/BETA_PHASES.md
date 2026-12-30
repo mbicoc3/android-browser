@@ -1,6 +1,6 @@
 # Orbit Browser — Beta Version Roadmap & Phase Checklists
 
-**Current Active Phase:** `Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support` (`v0.6.53-beta`, Build `75`)
+**Current Active Phase:** `Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support` (`v0.6.54-beta`, Build `76`)
 **Promoted From:** `Alpha 0.1 – 0.4` (see `docs/ALPHA_PHASES.md`) & `Beta 0.5` (`v0.5.3-beta`, Build `21`)
 
 ---
@@ -20,7 +20,7 @@
 
 ---
 
-## Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support (Active — `0.6.53-beta`, Build 75)
+## Beta 0.6 — Mozilla GeckoView Engine Migration & WebExtension Support (Active — `0.6.54-beta`, Build 76)
 - [x] **Full Engine Migration (`minSdk = 26`):** Replaced Android System `WebView` (`android.webkit` / `androidx.webkit`) with Mozilla `GeckoView` (`153.0.20260810162159`), unified via `GeckoRuntimeManager`, `GeckoWebEngineSession`, `GeckoSessionDelegates`, `OrbitSessionPool`, and `OrbitGeckoContainer`
 - [x] **Built-in Companion WebExtension (`orbit_companion`):** Bundled native background/content scripts (`OrbitCompanionBridge`) for Shield `webRequest` ad/tracker blocking, cosmetic & mobile-compat CSS injection, direct-image/favicon probes, password autofill/save prompts, `GeckoSiteDataExecutor`, and chunked `blob:` download staging (`GeckoBlobStagingHelper`)
 - [x] **Firefox / AMO WebExtensions Support (`feature/extensions/`):** Enabled `extensionsWebAPIEnabled = true` (`mozAddonManager` installs from `addons.mozilla.org`), `AddonManagerDelegate`/`DebuggerDelegate`/`ExtensionProcessDelegate` live list & recovery sync, local `.xpi` installation via zero-permission `ActivityResultContracts.OpenDocument` + stale temp cleanup, Extensions Manager UI (`ExtensionsScreen` — enable/disable, private-browsing toggle, options/popup, uninstall), interactive `ExtensionPermissionDialog`, and browser/tools-menu `ExtensionPopupSheet` (`window.close()`, external tab routing, & `imePadding()`)
@@ -79,6 +79,7 @@
 - [x] **Smart Size-Based Chunking (`0.6.51-beta`):** Raised `ChunkedDownloadEngine.MIN_CHUNKED_SIZE_BYTES` to `5 MB` and added `resolveSmartChunkCount(...)` as a single source of truth so all small files (`< 5 MB`), unknown-size files, non-range servers, and images download directly in `1` stream, while larger files scale smartly by size (`5–20 MB` → up to `2x`, `20–75 MB` → up to `4x`, `75–200 MB` → up to `6x`, `200 MB+` → up to `8x`, capped by user preference); updated `DownloadConfirmSheet` to hide the chunk selector and show `Direct` for small/non-range/image targets and display smart resolved chunk pills/hints with `effectiveChunkCount` emitted on start, plus added the concise smart-scaling hint in `DownloadSettingsSheet`
 - [x] **Smart Multi-Download Coordinator (`0.6.52-beta`):** Added global `DownloadConcurrencyCoordinator` wired into `FileDownloadWorker` (reusing a single `preProbedResult` in `ChunkedDownloadEngine` with zero duplicate `HEAD` probes and bypassing network slots for local/staged/`data:` payloads) to schedule concurrent downloads smartly by file count, size class (`SMALL_DIRECT` fast lane of up to `4` parallel files with priority over queued `MEDIUM`/`LARGE` downloads, max `3` chunkable files, max `2` `>= 75 MB` files, max `6` total active files), shared global chunk budget (`max 12` chunkable streams dynamically fair-shared across active files), and per-host fairness (max `3` active files and `6` shared streams per host); updated `DownloadItemCard` queued telemetry to show known file sizes cleanly
 - [x] **CI Robolectric Test Fixes (`0.6.53-beta`):** Pinned `@Config(sdk = [33])` on `ImageExportPluginTest` and `MediaDownloaderModuleTest` (fixing `DefaultSdkProvider` `UnsupportedOperationException` on CI), and bumped the `BrowserReliabilityRobolectricTest` chunked pause/resume fixture payload from `768 KB` to `6 MB` to exercise range chunking above the `5 MB` smart threshold
+- [x] **Android Lint `WrongConstant` Fix (`0.6.54-beta`):** Added `MediaTrackMuxer.mapSampleFlagsToBufferFlags(...)` to explicitly map `MediaExtractor.SAMPLE_FLAG_SYNC` and `SAMPLE_FLAG_PARTIAL_FRAME` to `MediaCodec.BUFFER_FLAG_KEY_FRAME` and `MediaCodec.BUFFER_FLAG_PARTIAL_FRAME`, resolving the sole `:app:lintDebug` error
 
 ---
 

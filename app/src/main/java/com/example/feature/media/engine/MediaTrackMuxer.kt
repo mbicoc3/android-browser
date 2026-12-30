@@ -193,7 +193,7 @@ object MediaTrackMuxer {
             bufferInfo.offset = 0
             bufferInfo.size = sampleSize
             bufferInfo.presentationTimeUs = monotonicPts
-            bufferInfo.flags = extractor.sampleFlags
+            bufferInfo.flags = mapSampleFlagsToBufferFlags(extractor.sampleFlags)
             muxer.writeSampleData(outTrack, buffer, bufferInfo)
             if (durationUs > 0L) {
                 val frac = (sampleTime.toFloat() / durationUs.toFloat()).coerceIn(0f, 1f)
@@ -202,6 +202,17 @@ object MediaTrackMuxer {
             extractor.advance()
         }
         return buffer
+    }
+
+    internal fun mapSampleFlagsToBufferFlags(sampleFlags: Int): Int {
+        var bufferFlags = 0
+        if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+            bufferFlags = bufferFlags or MediaCodec.BUFFER_FLAG_KEY_FRAME
+        }
+        if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME) != 0) {
+            bufferFlags = bufferFlags or MediaCodec.BUFFER_FLAG_PARTIAL_FRAME
+        }
+        return bufferFlags
     }
 
     private fun MediaFormat.getLongOrDefault(key: String, defaultValue: Long): Long {
