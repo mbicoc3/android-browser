@@ -25,8 +25,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -197,99 +203,162 @@ internal fun cancelWebPromptRequest(request: EngineWebPromptRequest) {
     }
 }
 
+internal data class PendingFileChooserSession(
+    val callback: ((Array<Uri>?) -> Unit)? = null,
+    val cameraFile: File? = null,
+    val cameraUri: Uri? = null,
+    val deferredCaptureRequest: EngineFileChooserRequest? = null
+)
+
+internal object EngineFileChooserPendingStore {
+    private val sessions = mutableMapOf<String, PendingFileChooserSession>()
+
+    fun get(key: String): PendingFileChooserSession? = sessions[key]
+
+    fun put(key: String, session: PendingFileChooserSession) {
+        sessions[key] = session
+    }
+
+    fun update(key: String, transform: (PendingFileChooserSession) -> PendingFileChooserSession) {
+        val current = sessions[key] ?: PendingFileChooserSession()
+        sessions[key] = transform(current)
+    }
+
+    fun consume(key: String): PendingFileChooserSession? = sessions.remove(key)
+
+    /**
+     * Cancels and cleans up a pending chooser session unless the host Activity is undergoing
+     * a configuration change, keeping in-flight camera captures and callbacks alive.
+     */
+    fun onHostDisposed(
+        key: String,
+        isChangingConfigurations: Boolean,
+        deleteCaptureFile: (File?) -> Unit
+    ): Boolean {
+        if (isChangingConfigurations) {
+            return false
+        }
+        val discarded = sessions.remove(key) ?: return true
+        deleteCaptureFile(discarded.cameraFile)
+        discarded.callback?.invoke(null)
+        return true
+    }
+
+    internal fun clearAllForTest() {
+        sessions.clear()
+    }
+}
+
 @Composable
 internal fun rememberEngineFileChooserLauncher(): (EngineFileChooserRequest) -> Boolean {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var pendingCallback by remember { mutableStateOf<((Array<Uri>?) -> Unit)?>(null) }
-    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    var deferredCaptureRequest by remember { mutableStateOf<EngineFileChooserRequest?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+    val sessionKey = rememberSaveable { UUID.randomUUID().toString() }
 
     val fileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { activityResult ->
-        val callback = pendingCallback
-        val captureFile = pendingCameraFile
-        val captureUri = pendingCameraUri
-        pendingCallback = null
-        pendingCameraFile = null
-        pendingCameraUri = null
+        val pending = EngineFileChooserPendingStore.consume(sessionKey)
+        val callback = pending?.callback
+        val captureFile = pending?.cameraFile
+        val captureUri = pending?.cameraUri
         if (callback == null) {
-            BrowserFileChooserHelper.deleteCaptureFile(captureFile)
+            BrowserFileChooserHelper.deleteCaptureFileAsync(captureFile)
             return@rememberLauncherForActivityResult
         }
 
-        val uris = if (activityResult.resultCode == Activity.RESULT_OK) {
-            BrowserFileChooserHelper.extractPickedUris(
-                data = activityResult.data,
-                cameraCaptureFile = captureFile,
-                cameraCaptureUri = captureUri
-            )
+        if (activityResult.resultCode == Activity.RESULT_OK) {
+            val resultData = activityResult.data
+            coroutineScope.launch {
+                val uris = withContext(Dispatchers.IO) {
+                    BrowserFileChooserHelper.extractPickedUris(
+                        data = resultData,
+                        cameraCaptureFile = captureFile,
+                        cameraCaptureUri = captureUri
+                    )
+                }
+                callback(uris)
+            }
         } else {
-            BrowserFileChooserHelper.deleteCaptureFile(captureFile)
-            null
+            BrowserFileChooserHelper.deleteCaptureFileAsync(captureFile)
+            callback(null)
         }
-        callback(uris)
     }
 
-    val launchPlan: (EngineFileChooserRequest, Boolean) -> Boolean = remember(context, fileLauncher) {
+    val launchPlan: (EngineFileChooserRequest, Boolean) -> Boolean = remember(context, coroutineScope, fileLauncher, sessionKey) {
         { request, hasCameraPermission ->
-            val plan = BrowserFileChooserHelper.buildIntentPlan(
-                context = context,
-                request = request,
-                hasCameraPermission = hasCameraPermission
-            )
-            pendingCameraFile = plan.cameraCaptureFile
-            pendingCameraUri = plan.cameraCaptureUri
+            val expectedSession = EngineFileChooserPendingStore.get(sessionKey)
+            coroutineScope.launch {
+                val plan = withContext(Dispatchers.IO) {
+                    BrowserFileChooserHelper.buildIntentPlan(
+                        context = context,
+                        request = request,
+                        hasCameraPermission = hasCameraPermission
+                    )
+                }
+                if (expectedSession == null || EngineFileChooserPendingStore.get(sessionKey) !== expectedSession) {
+                    BrowserFileChooserHelper.deleteCaptureFileAsync(plan.cameraCaptureFile)
+                    return@launch
+                }
+                EngineFileChooserPendingStore.update(sessionKey) { current ->
+                    current.copy(
+                        cameraFile = plan.cameraCaptureFile,
+                        cameraUri = plan.cameraCaptureUri
+                    )
+                }
 
-            val primaryIntent = plan.directCaptureIntent ?: plan.launchIntent
-            val launched = runCatching {
-                fileLauncher.launch(primaryIntent)
-            }.isSuccess || (plan.directCaptureIntent != null && runCatching {
-                fileLauncher.launch(plan.launchIntent)
-            }.isSuccess) || runCatching {
-                fileLauncher.launch(plan.fallbackIntent)
-            }.isSuccess
+                val primaryIntent = plan.directCaptureIntent ?: plan.launchIntent
+                val launched = runCatching {
+                    fileLauncher.launch(primaryIntent)
+                }.isSuccess || (plan.directCaptureIntent != null && runCatching {
+                    fileLauncher.launch(plan.launchIntent)
+                }.isSuccess) || runCatching {
+                    fileLauncher.launch(plan.fallbackIntent)
+                }.isSuccess
 
-            if (!launched) {
-                BrowserFileChooserHelper.deleteCaptureFile(plan.cameraCaptureFile)
-                pendingCameraFile = null
-                pendingCameraUri = null
-                pendingCallback = null
-                request.onResult(null)
+                if (!launched) {
+                    EngineFileChooserPendingStore.consume(sessionKey)
+                    BrowserFileChooserHelper.deleteCaptureFileAsync(plan.cameraCaptureFile)
+                    request.onResult(null)
+                }
             }
-            launched
+            true
         }
     }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        val request = deferredCaptureRequest
-        deferredCaptureRequest = null
+        val request = EngineFileChooserPendingStore.get(sessionKey)?.deferredCaptureRequest
+        EngineFileChooserPendingStore.update(sessionKey) { current ->
+            current.copy(deferredCaptureRequest = null)
+        }
         if (request == null) return@rememberLauncherForActivityResult
         launchPlan(request, granted)
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(sessionKey, context) {
         onDispose {
-            BrowserFileChooserHelper.deleteCaptureFile(pendingCameraFile)
-            pendingCameraFile = null
-            pendingCameraUri = null
-            deferredCaptureRequest = null
-            pendingCallback?.invoke(null)
-            pendingCallback = null
+            val isChangingConfigurations = context.findActivity()?.isChangingConfigurations == true
+            EngineFileChooserPendingStore.onHostDisposed(
+                key = sessionKey,
+                isChangingConfigurations = isChangingConfigurations,
+                deleteCaptureFile = BrowserFileChooserHelper::deleteCaptureFileAsync
+            )
         }
     }
 
-    return remember(context, launchPlan, cameraPermissionLauncher) {
+    return remember(context, launchPlan, cameraPermissionLauncher, sessionKey) {
         { request ->
-            BrowserFileChooserHelper.deleteCaptureFile(pendingCameraFile)
-            pendingCameraFile = null
-            pendingCameraUri = null
-            deferredCaptureRequest = null
-            pendingCallback?.invoke(null)
-            pendingCallback = request.onResult
+            EngineFileChooserPendingStore.onHostDisposed(
+                key = sessionKey,
+                isChangingConfigurations = false,
+                deleteCaptureFile = BrowserFileChooserHelper::deleteCaptureFileAsync
+            )
+            EngineFileChooserPendingStore.put(
+                key = sessionKey,
+                session = PendingFileChooserSession(callback = request.onResult)
+            )
 
             val hasCameraPermission = ContextCompat.checkSelfPermission(
                 context,
@@ -297,14 +366,18 @@ internal fun rememberEngineFileChooserLauncher(): (EngineFileChooserRequest) -> 
             ) == PackageManager.PERMISSION_GRANTED
 
             if (!hasCameraPermission && BrowserFileChooserHelper.needsCameraPermission(request)) {
-                deferredCaptureRequest = request
+                EngineFileChooserPendingStore.update(sessionKey) { current ->
+                    current.copy(deferredCaptureRequest = request)
+                }
                 val requested = runCatching {
                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                 }.isSuccess
                 if (requested) {
                     true
                 } else {
-                    deferredCaptureRequest = null
+                    EngineFileChooserPendingStore.update(sessionKey) { current ->
+                        current.copy(deferredCaptureRequest = null)
+                    }
                     launchPlan(request, false)
                 }
             } else {

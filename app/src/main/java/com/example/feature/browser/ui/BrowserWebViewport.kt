@@ -121,35 +121,46 @@ internal fun BrowserWebStage(
     val imeBottomDp = with(density) { imeBottomPx.toDp() }
     val pinnedTopDp = with(density) { pinnedTopBarHeightPx.toDp() }
     val dockedBottomDp = with(density) { bottomChromeHeightPx.toDp() }
-    val topInsetDp = if (dockBarsInLayout) pinnedTopDp else 0.dp
+    val topInsetDp = if (dockBarsInLayout && scrollCoordinator.overlayProgress >= 0.99f) pinnedTopDp else 0.dp
+    val shouldLiftViewportForIme = isImeVisible && !isOmniboxFocused && !isQuickPanelOpen
     val bottomInsetDp = when {
         isFullscreenVideo -> 0.dp
-        isImeVisible -> imeBottomDp
-        dockBarsInLayout -> dockedBottomDp
+        shouldLiftViewportForIme -> imeBottomDp
+        dockBarsInLayout && scrollCoordinator.overlayProgress >= 0.99f -> dockedBottomDp
         else -> navBottomDp
     }
 
     var lastNavigationTabId by remember { mutableStateOf<String?>(null) }
     var lastNavigationHost by remember { mutableStateOf<String?>(null) }
-    var wasTabLoading by remember(activeTab.id) { mutableStateOf(activeTab.isLoading) }
+    var lastNavigationBaseUrl by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(activeTab.id, activeTab.url, activeTab.isLoading) {
         val currentHost = UrlUtils.extractHost(activeTab.url).lowercase()
+        val currentBaseUrl = activeTab.url.substringBefore('#')
         val isTabSwitch = activeTab.id != lastNavigationTabId
-        val isNewHost = currentHost != lastNavigationHost
-        val isFreshLoad = !wasTabLoading && activeTab.isLoading
-        wasTabLoading = activeTab.isLoading
-        if (isTabSwitch || isNewHost || isFreshLoad || UrlUtils.isStartPage(activeTab.url)) {
-            scrollCoordinator.resetShown(animate = !isTabSwitch)
+        val isNewHost = lastNavigationHost != null && currentHost != lastNavigationHost
+        val isNewDocumentLoad = lastNavigationBaseUrl != null &&
+            currentBaseUrl != lastNavigationBaseUrl &&
+            activeTab.isLoading
+        val isStartPageUrl = UrlUtils.isStartPage(activeTab.url)
+        if (isTabSwitch || isNewHost || isNewDocumentLoad || isStartPageUrl) {
+            val resetScrollY = if (isTabSwitch) 0 else (geckoContainer?.currentScrollYProvider?.invoke() ?: 0)
+            geckoContainer?.onNavigationReset(resetScrollY)
+            scrollCoordinator.resetShown(animate = false)
             geckoContainer?.syncBarsHiddenState(false)
             onScrollBarsVisibilityChanged(true)
         }
         lastNavigationTabId = activeTab.id
         lastNavigationHost = currentHost
+        lastNavigationBaseUrl = currentBaseUrl
     }
 
     LaunchedEffect(pinBarsInLayout, isImeVisible) {
         if ((pinBarsInLayout || !isImeVisible) && !isFullscreenVideo && (pinBarsInLayout || scrollCoordinator.overlayProgress < 0.01f)) {
-            scrollCoordinator.resetShown(animate = false)
+            if (scrollCoordinator.overlayProgress < 0.99f) {
+                scrollCoordinator.setOverlayBarsVisible(visible = true, dockImmediatelyIfShown = true)
+            } else {
+                scrollCoordinator.resetShown(animate = false)
+            }
             geckoContainer?.syncBarsHiddenState(false)
             onScrollBarsVisibilityChanged(true)
         }
@@ -236,7 +247,8 @@ internal fun BrowserWebStage(
                     .fillMaxSize()
                     .padding(top = topInsetDp, bottom = bottomInsetDp)
                     .graphicsLayer {
-                        translationY = if (!pinBarsInLayout && !isFullscreenVideo) {
+                        val useOverlayTranslation = (!pinBarsInLayout || scrollCoordinator.overlayProgress < 0.99f) && !isFullscreenVideo
+                        translationY = if (useOverlayTranslation) {
                             scrollCoordinator.topHeaderHeightPx * scrollCoordinator.overlayProgress
                         } else {
                             0f
@@ -287,7 +299,7 @@ internal fun BrowserWebStage(
                         }
                         .graphicsLayer {
                             val topPx = scrollCoordinator.topHeaderHeightPx
-                            val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
+                            val shownRatio = if (pinBarsInLayout && scrollCoordinator.overlayProgress >= 0.99f) 1f else scrollCoordinator.overlayProgress
                             translationY = -topPx * (1f - shownRatio)
                         }
                 ) {
@@ -306,7 +318,7 @@ internal fun BrowserWebStage(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .graphicsLayer {
-                            val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
+                            val shownRatio = if (pinBarsInLayout && scrollCoordinator.overlayProgress >= 0.99f) 1f else scrollCoordinator.overlayProgress
                             translationY = (scrollCoordinator.topHeaderHeightPx * shownRatio) - size.height
                         }
                 )
@@ -327,7 +339,7 @@ internal fun BrowserWebStage(
                             }
                             .graphicsLayer {
                                 val bottomPx = scrollCoordinator.bottomChromeHeightPx
-                                val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
+                                val shownRatio = if (pinBarsInLayout && scrollCoordinator.overlayProgress >= 0.99f) 1f else scrollCoordinator.overlayProgress
                                 translationY = bottomPx * (1f - shownRatio)
                             }
                     ) {
@@ -344,7 +356,7 @@ internal fun BrowserWebStage(
                             translationY = if (isImeVisible) {
                                 0f
                             } else {
-                                val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
+                                val shownRatio = if (pinBarsInLayout && scrollCoordinator.overlayProgress >= 0.99f) 1f else scrollCoordinator.overlayProgress
                                 val barExtraPx = (scrollCoordinator.bottomChromeHeightPx - navBottomPx).coerceAtLeast(0f)
                                 -barExtraPx * shownRatio
                             }
@@ -370,7 +382,7 @@ internal fun BrowserWebStage(
                         translationY = if (isImeVisible) {
                             0f
                         } else {
-                            val shownRatio = if (pinBarsInLayout) 1f else scrollCoordinator.overlayProgress
+                            val shownRatio = if (pinBarsInLayout && scrollCoordinator.overlayProgress >= 0.99f) 1f else scrollCoordinator.overlayProgress
                             val barExtraPx = (scrollCoordinator.bottomChromeHeightPx - navBottomPx).coerceAtLeast(0f)
                             -barExtraPx * shownRatio
                         }

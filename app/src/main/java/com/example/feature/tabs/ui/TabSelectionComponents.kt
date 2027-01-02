@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.RestorePage
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ViewAgenda
@@ -147,10 +149,13 @@ internal fun TabSelectionActionDock(
     modifier: Modifier = Modifier,
     applyNavBarsPadding: Boolean = true,
     hasAwakeWebSelected: Boolean = false,
-    onSleepSelected: () -> Unit = {}
+    onSleepSelected: () -> Unit = {},
+    onDuplicateSelected: (() -> Unit)? = null
 ) {
     val palette = rememberOrbitSurfacePalette()
     val hasSelection = selectedCount > 0
+
+    val showUtilityRow = onDuplicateSelected != null || hasAwakeWebSelected || hasGroupedSelected
 
     Surface(
         modifier = modifier
@@ -163,76 +168,74 @@ internal fun TabSelectionActionDock(
         border = BorderStroke(OrbitControlTokens.HairlineWidth, palette.hairline),
         shadowElevation = OrbitElevations.FabPressed
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OrbitPrimaryButton(
-                text = stringResource(R.string.tabs_move_group),
-                icon = Icons.Outlined.Folder,
-                enabled = hasSelection,
-                onClick = onMoveToGroup,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("tabs_batch_move_group_button")
-            )
-            if (hasAwakeWebSelected) {
-                IconButton(
-                    onClick = onSleepSelected,
-                    enabled = hasSelection,
-                    modifier = Modifier.testTag("tabs_batch_sleep_button")
+            if (showUtilityRow) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = palette.tile,
-                        border = BorderStroke(OrbitControlTokens.HairlineWidth, palette.hairline),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.Bedtime,
-                                contentDescription = stringResource(R.string.tabs_sleep_selected),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                    if (onDuplicateSelected != null) {
+                        OrbitActionPill(
+                            label = stringResource(R.string.tabs_duplicate),
+                            leadingIcon = Icons.Outlined.ContentCopy,
+                            enabled = hasSelection,
+                            onClick = onDuplicateSelected,
+                            modifier = Modifier.testTag("tabs_batch_duplicate_button")
+                        )
+                    }
+                    if (hasAwakeWebSelected) {
+                        OrbitActionPill(
+                            label = stringResource(R.string.tabs_sleep_selected),
+                            leadingIcon = Icons.Outlined.Bedtime,
+                            enabled = hasSelection,
+                            onClick = onSleepSelected,
+                            modifier = Modifier.testTag("tabs_batch_sleep_button")
+                        )
+                    }
+                    if (hasGroupedSelected) {
+                        OrbitActionPill(
+                            label = stringResource(R.string.tabs_ungroup),
+                            leadingIcon = Icons.Outlined.LinkOff,
+                            enabled = hasSelection,
+                            onClick = onUngroupSelected,
+                            modifier = Modifier.testTag("tabs_batch_ungroup_button")
+                        )
                     }
                 }
             }
-            if (hasGroupedSelected) {
-                IconButton(
-                    onClick = onUngroupSelected,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OrbitPrimaryButton(
+                    text = stringResource(R.string.tabs_move_group),
+                    icon = Icons.Outlined.Folder,
                     enabled = hasSelection,
-                    modifier = Modifier.testTag("tabs_batch_ungroup_button")
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = palette.tile,
-                        border = BorderStroke(OrbitControlTokens.HairlineWidth, palette.hairline),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.LinkOff,
-                                contentDescription = stringResource(R.string.tabs_ungroup),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
+                    onClick = onMoveToGroup,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("tabs_batch_move_group_button")
+                )
+                OrbitSecondaryButton(
+                    text = if (hasSelection) "${stringResource(R.string.action_close)} ($selectedCount)" else stringResource(R.string.action_close),
+                    icon = Icons.Outlined.DeleteOutline,
+                    enabled = hasSelection,
+                    isDestructive = true,
+                    onClick = onCloseSelected,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("tabs_batch_close_button")
+                )
             }
-            OrbitSecondaryButton(
-                text = if (hasSelection) "${stringResource(R.string.action_close)} ($selectedCount)" else stringResource(R.string.action_close),
-                icon = Icons.Outlined.DeleteOutline,
-                enabled = hasSelection,
-                isDestructive = true,
-                onClick = onCloseSelected,
-                modifier = Modifier.testTag("tabs_batch_close_button")
-            )
         }
     }
 }
@@ -422,7 +425,8 @@ internal fun TabViewModeSwitcherBar(
     onOpenSnapshots: () -> Unit,
     onOpenSandboxes: () -> Unit,
     recentlyClosedCount: Int = 0,
-    onOpenRecentlyClosed: () -> Unit = {}
+    onOpenRecentlyClosed: () -> Unit = {},
+    onRestoreLastClosed: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -477,6 +481,14 @@ internal fun TabViewModeSwitcherBar(
             onClick = onOpenRecentlyClosed,
             modifier = Modifier.testTag("tabs_recently_closed_button")
         )
+        if (recentlyClosedCount > 0 && onRestoreLastClosed != null) {
+            OrbitActionPill(
+                label = stringResource(R.string.tabs_restore_closed),
+                leadingIcon = Icons.Outlined.Restore,
+                onClick = onRestoreLastClosed,
+                modifier = Modifier.testTag("tabs_restore_last_closed_button")
+            )
+        }
         OrbitActionPill(
             label = stringResource(R.string.snapshots_title),
             leadingIcon = Icons.Outlined.RestorePage,

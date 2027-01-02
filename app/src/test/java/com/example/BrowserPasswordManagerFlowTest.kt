@@ -283,8 +283,6 @@ class BrowserPasswordManagerFlowTest {
                         existingCredentialId = null,
                         existingTitle = null
                     ),
-                    lockState = VaultLockState.UNINITIALIZED,
-                    localVaultRepository = repo,
                     onConfirmSave = { _, _ -> },
                     onConfirmSaveEdited = { title, user, pass, _ ->
                         capturedTitle = title

@@ -227,6 +227,11 @@ interface WebEngineSession {
         return {}
     }
 
+    fun extractReaderArticle(onResult: (String?) -> Unit): () -> Unit {
+        onResult(null)
+        return {}
+    }
+
     fun saveAsPdf(
         outputFile: File,
         onResult: (Result<File>) -> Unit

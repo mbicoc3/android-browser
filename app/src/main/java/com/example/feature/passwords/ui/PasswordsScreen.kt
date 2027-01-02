@@ -129,7 +129,7 @@ fun PasswordsScreen(
                 contentPadding = PaddingValues(horizontal = OrbitSpacing.md, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(PasswordsSection.entries) { section ->
+                items(items = PasswordsSection.entries, key = { it.name }) { section ->
                     OrbitSegmentPill(
                         label = section.label,
                         selected = uiState.activeSection == section,

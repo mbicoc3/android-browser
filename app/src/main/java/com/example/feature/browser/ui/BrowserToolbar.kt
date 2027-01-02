@@ -1,6 +1,12 @@
 package com.example.feature.browser.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,12 +44,11 @@ import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +90,7 @@ import com.example.core.ui.components.rememberOrbitSurfacePalette
 import com.example.core.ui.components.rememberSynchronizedTextFieldState
 import com.example.core.ui.theme.OrbitIncognitoPurple
 import com.example.core.ui.theme.OrbitMonoStyle
+import com.example.core.ui.theme.OrbitMotion
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.core.webengine.HttpsFirstPolicy
 import com.example.feature.browser.model.BrowserTabModel
@@ -125,6 +131,7 @@ fun BrowserOmniboxBar(
     applyStatusBarPadding: Boolean = true,
     showProgressBar: Boolean = true,
     showSystemAutofillAction: Boolean = false,
+    recentlyClosedCount: Int = 0,
     onSelectSearchEngine: ((SearchEngine) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -137,10 +144,13 @@ fun BrowserOmniboxBar(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val palette = rememberOrbitSurfacePalette()
-    val hasClipboardText = if (isOmniboxFocused && omniboxText.isEmpty()) {
-        OrbitClipboardHelper.hasClipboardText(context, clipboardManager)
-    } else {
-        false
+    val isOmniboxEmpty = omniboxText.isEmpty()
+    val hasClipboardText = remember(isOmniboxFocused, isOmniboxEmpty) {
+        if (isOmniboxFocused && isOmniboxEmpty) {
+            OrbitClipboardHelper.hasClipboardText(context, clipboardManager)
+        } else {
+            false
+        }
     }
     val haptic = LocalHapticFeedback.current
     val currentFocused by rememberUpdatedState(isOmniboxFocused)
@@ -217,9 +227,16 @@ fun BrowserOmniboxBar(
                         val showSearchEngineIcon = isOmniboxFocused || isStartPage
                         val inspectAction = if (!isStartPage && !isOmniboxFocused) onInspectSiteData else null
                         Box {
+                            val isLeadingClickable = (showSearchEngineIcon && onSelectSearchEngine != null) || inspectAction != null
                             Box(
                                 modifier = Modifier
-                                    .size(width = 34.dp, height = 40.dp)
+                                    .then(
+                                        if (isLeadingClickable) {
+                                            Modifier.minimumInteractiveComponentSize()
+                                        } else {
+                                            Modifier.size(width = 34.dp, height = 40.dp)
+                                        }
+                                    )
                                     .clip(CircleShape)
                                     .then(
                                         when {
@@ -346,20 +363,16 @@ fun BrowserOmniboxBar(
                                     .padding(horizontal = 3.dp)
                                     .testTag("omnibox_image_dimension_badge")
                             )
-                            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                                IconButton(
-                                    onClick = onDirectImageDownload,
-                                    modifier = Modifier
-                                        .size(OrbitSizes.CompactIconButton)
-                                        .testTag("omnibox_direct_image_download_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Download,
-                                        contentDescription = stringResource(R.string.omnibox_action_download),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                            IconButton(
+                                onClick = onDirectImageDownload,
+                                modifier = Modifier.testTag("omnibox_direct_image_download_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Download,
+                                    contentDescription = stringResource(R.string.omnibox_action_download),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                         } else if (!isOmniboxFocused && !isStartPage && (activeTab?.blockedTrackersCount ?: 0) > 0) {
                             Text(
@@ -370,109 +383,95 @@ fun BrowserOmniboxBar(
                             )
                         }
 
-                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                            if (isOmniboxFocused) {
-                                if (omniboxText.isNotEmpty() || textSync.state.text.isNotEmpty()) {
-                                    IconButton(
-                                        onClick = { textSync.clear() },
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape)
-                                            .testTag("omnibox_clear_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Close,
-                                            contentDescription = stringResource(R.string.action_clear),
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            val queryToSubmit = if (isOmniboxFocused) {
-                                                textSync.state.text.toString()
-                                            } else {
-                                                omniboxText
-                                            }
-                                            onSubmitInput(queryToSubmit)
-                                        },
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape)
-                                            .testTag("omnibox_go_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                                            contentDescription = stringResource(R.string.omnibox_action_go),
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                } else if (hasClipboardText) {
-                                    IconButton(
-                                        onClick = {
-                                            val clipText = OrbitClipboardHelper.readClipboardText(context, clipboardManager)
-                                            if (clipText.isNotBlank()) {
-                                                multiPurposeCallbacks.onPasteAndGo(clipText)
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape)
-                                            .testTag("omnibox_paste_go_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.ContentPasteGo,
-                                            contentDescription = stringResource(R.string.omnibox_action_paste_go),
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            } else if (!isStartPage) {
+                        if (isOmniboxFocused) {
+                            if (omniboxText.isNotEmpty() || textSync.state.text.isNotEmpty()) {
                                 IconButton(
-                                    onClick = onToggleQuickPanel,
-                                    modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .testTag("omnibox_quick_actions_button")
+                                    onClick = { textSync.clear() },
+                                    modifier = Modifier.testTag("omnibox_clear_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.AutoAwesome,
-                                        contentDescription = stringResource(R.string.omnibox_url_actions_desc),
-                                        tint = if (isQuickPanelOpen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                                val isLoading = activeTab?.isLoading == true
-                                val currentOnReloadOrStop by rememberUpdatedState(onReloadOrStop)
-                                val currentOnHardReload by rememberUpdatedState(onHardReload)
-                                val reloadDesc = stringResource(
-                                    if (isLoading) R.string.action_stop else R.string.action_reload
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .combinedClickable(
-                                            onClick = { currentOnReloadOrStop() },
-                                            onLongClick = if (!isLoading && currentOnHardReload != null) {
-                                                {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    currentOnHardReload?.invoke()
-                                                }
-                                            } else {
-                                                null
-                                            }
-                                        )
-                                        .testTag("omnibox_reload_button"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = if (isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh,
-                                        contentDescription = reloadDesc,
-                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = stringResource(R.string.action_clear),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
+                                IconButton(
+                                    onClick = {
+                                        val queryToSubmit = if (isOmniboxFocused) {
+                                            textSync.state.text.toString()
+                                        } else {
+                                            omniboxText
+                                        }
+                                        onSubmitInput(queryToSubmit)
+                                    },
+                                    modifier = Modifier.testTag("omnibox_go_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                                        contentDescription = stringResource(R.string.omnibox_action_go),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            } else if (hasClipboardText) {
+                                IconButton(
+                                    onClick = {
+                                        val clipText = OrbitClipboardHelper.readClipboardText(context, clipboardManager)
+                                        if (clipText.isNotBlank()) {
+                                            multiPurposeCallbacks.onPasteAndGo(clipText)
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("omnibox_paste_go_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ContentPasteGo,
+                                        contentDescription = stringResource(R.string.omnibox_action_paste_go),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        } else if (!isStartPage) {
+                            IconButton(
+                                onClick = onToggleQuickPanel,
+                                modifier = Modifier.testTag("omnibox_quick_actions_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = stringResource(R.string.omnibox_url_actions_desc),
+                                    tint = if (isQuickPanelOpen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            val isLoading = activeTab?.isLoading == true
+                            val currentOnReloadOrStop by rememberUpdatedState(onReloadOrStop)
+                            val currentOnHardReload by rememberUpdatedState(onHardReload)
+                            val reloadDesc = stringResource(
+                                if (isLoading) R.string.action_stop else R.string.action_reload
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CircleShape)
+                                    .combinedClickable(
+                                        onClick = { currentOnReloadOrStop() },
+                                        onLongClick = if (!isLoading && currentOnHardReload != null) {
+                                            {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                currentOnHardReload?.invoke()
+                                            }
+                                        } else {
+                                            null
+                                        }
+                                    )
+                                    .testTag("omnibox_reload_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh,
+                                    contentDescription = reloadDesc,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                         }
                     }
@@ -480,21 +479,16 @@ fun BrowserOmniboxBar(
 
                 if (!isStartPage) {
                     Box {
-                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                            IconButton(
-                                onClick = { showMoreMenu = true },
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .testTag("omnibox_more_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.MoreVert,
-                                    contentDescription = stringResource(R.string.action_more_options),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                        IconButton(
+                            onClick = { showMoreMenu = true },
+                            modifier = Modifier.testTag("omnibox_more_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.MoreVert,
+                                contentDescription = stringResource(R.string.action_more_options),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                         BrowserPageMoreMenu(
                             expanded = showMoreMenu,
@@ -509,7 +503,8 @@ fun BrowserOmniboxBar(
                             lastShareAppLabel = lastShareAppLabel,
                             callbacks = pageMenuCallbacks,
                             enabledExtensions = enabledExtensions,
-                            showSystemAutofillAction = showSystemAutofillAction
+                            showSystemAutofillAction = showSystemAutofillAction,
+                            recentlyClosedCount = recentlyClosedCount
                         )
                     }
                 }
@@ -529,7 +524,17 @@ fun BrowserOmniboxBar(
                 HorizontalDivider(thickness = 0.6.dp, color = palette.hairline)
             }
 
-            if (isOmniboxFocused || isQuickPanelOpen) {
+            AnimatedVisibility(
+                visible = isOmniboxFocused || isQuickPanelOpen,
+                enter = expandVertically(
+                    expandFrom = Alignment.Top,
+                    animationSpec = tween(durationMillis = OrbitMotion.FastMs)
+                ) + fadeIn(animationSpec = tween(durationMillis = OrbitMotion.FastMs)),
+                exit = shrinkVertically(
+                    shrinkTowards = Alignment.Top,
+                    animationSpec = tween(durationMillis = OrbitMotion.ProgressFadeInMs)
+                ) + fadeOut(animationSpec = tween(durationMillis = OrbitMotion.ProgressFadeInMs))
+            ) {
                 OmniboxMultiPurposePanel(
                     query = omniboxText,
                     currentUrl = currentUrl,

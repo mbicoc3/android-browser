@@ -41,7 +41,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -141,9 +140,9 @@ internal fun MiniBrowserTopBar(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 12.dp, end = 4.dp),
+                                .padding(start = 12.dp, end = 0.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             if (!hasWebPage || isFocused) {
                                 OrbitSearchEngineIcon(
@@ -218,50 +217,40 @@ internal fun MiniBrowserTopBar(
                             }
 
                             if (isFocused && textSync.state.text.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { textSync.clear() },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .testTag("mini_browser_clear_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Close,
-                                        contentDescription = stringResource(R.string.action_clear),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(OrbitSizes.IconCompact)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        val raw = textSync.state.text.toString().trim()
-                                        if (raw.isNotBlank()) {
-                                            focusManager.clearFocus()
-                                            onSubmitOmnibox(raw)
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .testTag("mini_browser_go_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                                        contentDescription = stringResource(R.string.omnibox_action_go),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = { textSync.clear() },
+                                        modifier = Modifier.testTag("mini_browser_clear_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Close,
+                                            contentDescription = stringResource(R.string.action_clear),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(OrbitSizes.IconCompact)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val raw = textSync.state.text.toString().trim()
+                                            if (raw.isNotBlank()) {
+                                                focusManager.clearFocus()
+                                                onSubmitOmnibox(raw)
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("mini_browser_go_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                                            contentDescription = stringResource(R.string.omnibox_action_go),
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             } else if (hasWebPage) {
                                 IconButton(
                                     onClick = onReloadOrStop,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .testTag("mini_browser_reload_button")
+                                    modifier = Modifier.testTag("mini_browser_reload_button")
                                 ) {
                                     Icon(
                                         imageVector = if (miniState.isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh,

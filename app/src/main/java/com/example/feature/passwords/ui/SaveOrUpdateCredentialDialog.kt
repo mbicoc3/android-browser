@@ -40,12 +40,9 @@ import com.example.core.ui.components.OrbitSheetPrimaryButton
 import com.example.core.ui.components.OrbitSheetSecondaryButton
 import com.example.core.ui.components.OrbitSheetStatusPill
 import com.example.core.ui.components.OrbitTextField
-import com.example.feature.passwords.crypto.VaultBiometricKeystoreHelper
 import com.example.feature.passwords.domain.PasswordGenerator
 import com.example.feature.passwords.domain.PasswordStrength
 import com.example.feature.passwords.model.PendingCredentialSaveRequest
-import com.example.feature.passwords.model.VaultLockState
-import com.example.feature.passwords.repository.LocalVaultRepository
 
 @Composable
 fun SaveOrUpdateCredentialDialog(
@@ -53,10 +50,6 @@ fun SaveOrUpdateCredentialDialog(
     onConfirmSave: (title: String, saveAsNew: Boolean) -> Unit,
     onNeverForSite: () -> Unit,
     onDismiss: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") lockState: VaultLockState = VaultLockState.UNLOCKED,
-    @Suppress("UNUSED_PARAMETER") localVaultRepository: LocalVaultRepository? = null,
-    @Suppress("UNUSED_PARAMETER") biometricHelper: VaultBiometricKeystoreHelper? = null,
-    @Suppress("UNUSED_PARAMETER") biometricEnabled: Boolean = false,
     onConfirmSaveEdited: ((title: String, username: String, password: String, saveAsNew: Boolean) -> Unit)? = null
 ) {
     val isUpdate = request.existingCredentialId != null

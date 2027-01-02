@@ -2,6 +2,7 @@ package com.example.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
@@ -11,10 +12,8 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,6 +28,7 @@ import com.example.core.ui.theme.OrbitBorders
 import com.example.core.ui.theme.OrbitElevations
 import com.example.core.ui.theme.OrbitShapeTokens
 import com.example.core.ui.theme.OrbitSizes
+import com.example.core.ui.theme.OrbitSpacing
 import com.example.core.ui.theme.OrbitTheme
 
 @Composable
@@ -43,7 +43,9 @@ fun OrbitFilterField(
     OrbitTextField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = modifier.testTag(testTag),
+        modifier = modifier
+            .defaultMinSize(minHeight = OrbitSpacing.touchTargetMin)
+            .testTag(testTag),
         placeholder = placeholder,
         singleLine = true,
         leadingIcon = {
@@ -55,17 +57,15 @@ fun OrbitFilterField(
         },
         trailingIcon = if (query.isNotEmpty()) {
             {
-                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                    IconButton(
-                        onClick = { onQueryChange("") },
-                        modifier = Modifier.size(OrbitSizes.CompactIconButton)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.action_clear),
-                            modifier = Modifier.size(OrbitSizes.IconCompact)
-                        )
-                    }
+                IconButton(
+                    onClick = { onQueryChange("") },
+                    modifier = Modifier.testTag("${testTag}_clear")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.action_clear),
+                        modifier = Modifier.size(OrbitSizes.IconCompact)
+                    )
                 }
             }
         } else {

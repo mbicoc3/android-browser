@@ -64,6 +64,9 @@
     <string name="tabs_recently_closed_subtitle">%1$d closed tabs ready to restore</string>
     <string name="tabs_recently_closed_private_note">Private tabs are never saved here</string>
     <string name="tabs_recently_closed_empty">No recently closed tabs</string>
+    <string name="tabs_duplicate">Duplicate</string>
+    <string name="tabs_duplicate_selected">Duplicate selected</string>
+    <string name="tabs_restore_closed">Restore closed</string>
     <string name="time_just_now">Just now</string>
     <string name="time_minutes_ago">%1$dm ago</string>
     <string name="time_hours_ago">%1$dh ago</string>
@@ -154,6 +157,8 @@
     <string name="menu_cosmetic_requires_shield">Enable Track &amp; Ad Blocker first</string>
     <string name="menu_reload_page">Reload</string>
     <string name="more_menu_hard_reload">Hard reload (no cache)</string>
+    <string name="more_menu_duplicate_tab">Duplicate tab</string>
+    <string name="more_menu_restore_closed_tab">Restore closed tab</string>
     <string name="msg_hard_reload">Hard reloading without cache</string>
     <string name="menu_copy_page_url">Copy URL</string>
     <string name="menu_select_all_page">Select All</string>
@@ -250,6 +255,7 @@
     <string name="msg_saving_offline">Saving webpage offline…</string>
     <string name="msg_saved_offline">Saved for offline reading</string>
     <string name="msg_save_offline_failed">Could not save this webpage offline</string>
+    <string name="offline_page_file_unavailable">This offline page is no longer available</string>
 
     <!-- Speed Dial Collections & Gestures -->
     <string name="shortcut_add_title">Add Shortcut</string>
@@ -597,6 +603,7 @@
     <string name="web_prompt_month_hint">Format: YYYY-MM (e.g. 2026-08)</string>
     <string name="web_prompt_week_hint">Format: YYYY-Www (e.g. 2026-W32)</string>
     <string name="web_prompt_color_invalid">Enter a valid hex color (#RGB or #RRGGBB)</string>
+    <string name="web_prompt_color_swatch_desc">Color %1$s</string>
     <string name="web_prompt_done">Done</string>
 
     <!-- HTTPS-First Mode & HTTP Warnings -->
@@ -695,4 +702,82 @@
     <string name="image_export_converting">Converting image…</string>
     <string name="image_export_preview_desc">Image conversion preview</string>
     <string name="image_export_success">Converted &amp; queued: %1$s (%2$dx%3$d)</string>
+
+    <!-- Reader Mode -->
+    <string name="more_menu_reader_mode">Reader mode</string>
+    <string name="reader_mode_title">Reader Mode</string>
+    <string name="reader_close_desc">Close reader mode</string>
+    <string name="reader_read_stats">%1$d min read · %2$d words</string>
+    <string name="reader_copy_text">Copy article text</string>
+    <string name="reader_share_article">Share article</string>
+    <string name="reader_appearance_desc">Reading appearance</string>
+    <string name="reader_font_smaller_desc">Decrease font size</string>
+    <string name="reader_font_larger_desc">Increase font size</string>
+    <string name="reader_loading">Preparing clean reading view…</string>
+    <string name="reader_empty_title">No article found</string>
+    <string name="reader_empty_unsupported">Reader Mode works on web articles and blog posts.</string>
+    <string name="reader_empty_no_article">This page does not appear to contain enough readable article text.</string>
+    <string name="reader_error_title">Could not open Reader Mode</string>
+    <string name="reader_error_no_session">The page session is not ready yet. Please try again.</string>
+    <string name="reader_error_timeout">Timed out reading this page. Wait for it to finish loading and retry.</string>
+    <string name="reader_retry">Retry</string>
+    <string name="reader_open_original">Open original</string>
+    <string name="reader_copied_message">Article text copied</string>
+
+    <!-- QR Code Scanner & Generator -->
+    <string name="more_menu_qr_code">QR code</string>
+    <string name="qr_sheet_title">QR Code</string>
+    <string name="qr_tab_scan">Scan</string>
+    <string name="qr_tab_create">Create QR</string>
+    <string name="qr_camera_permission_title">Camera access needed</string>
+    <string name="qr_camera_permission_subtitle">Allow camera access to scan QR codes offline, or pick an image from your gallery.</string>
+    <string name="qr_camera_allow_button">Allow camera</string>
+    <string name="qr_camera_unavailable_title">Camera unavailable</string>
+    <string name="qr_torch_desc">Toggle flashlight</string>
+    <string name="qr_scan_from_gallery">Scan from image</string>
+    <string name="qr_no_code_in_image">No QR code found in the selected image</string>
+    <string name="qr_action_open">Open link</string>
+    <string name="qr_action_new_tab">New tab</string>
+    <string name="qr_action_search">Search web</string>
+    <string name="qr_action_copy">Copy</string>
+    <string name="qr_action_share">Share</string>
+    <string name="qr_scan_again">Scan again</string>
+    <string name="qr_input_label">URL or text</string>
+    <string name="qr_input_placeholder">https://example.com or any text</string>
+    <string name="qr_generated_image_desc">Generated QR code</string>
+    <string name="qr_action_share_qr">Share QR</string>
+    <string name="qr_action_save_png">Save PNG</string>
+    <string name="qr_generator_empty_hint">Enter a URL or text above to generate an offline QR code.</string>
+    <string name="qr_copied_message">Copied to clipboard</string>
+    <string name="qr_share_failed">Could not share QR code image</string>
+    <string name="qr_saved_success">Saved %1$s to Pictures/Orbit Browser</string>
+    <string name="qr_save_failed">Could not save QR code image</string>
+
+    <!-- Adaptive Large-Screen & Foldable UI -->
+    <string name="site_data_select_prompt_title">Select a site</string>
+    <string name="site_data_select_prompt_subtitle">Choose any site on the left to inspect storage, cookies, and permissions.</string>
+    <string name="settings_cat_appearance">Appearance</string>
+    <string name="settings_cat_privacy">Search &amp; Privacy</string>
+    <string name="settings_cat_engine">Engine &amp; Display</string>
+    <string name="settings_cat_system">Memory &amp; Maintenance</string>
+
+    <!-- Password Vault & Generator UI -->
+    <string name="vault_health_score_title">Vault Health Score</string>
+    <string name="vault_password_weak_badge">Weak</string>
+    <string name="vault_no_breaches_found">No breaches found</string>
+    <string name="password_gen_title">Generated Password</string>
+    <string name="password_gen_length_label">Length</string>
+    <string name="proton_pass_integration_title">Proton Pass Integration</string>
+    <string name="vault_phone_lock_biometrics">Phone Lock &amp; Biometrics</string>
+    <string name="vault_auto_lock_timeout">Auto-Lock Inactivity Timeout</string>
+    <string name="vault_clipboard_clear_delay">Clipboard Auto-Clear Delay</string>
+    <string name="vault_setup_local_title">Set Up Local Vault</string>
+    <string name="vault_passwords_mismatch_error">Passwords do not match</string>
+    <string name="vault_local_locked_title">Local Vault Locked</string>
+    <string name="vault_biometric_unavailable_error">Phone lock &amp; biometric authentication unavailable</string>
+    <string name="shield_rule_evaluator_preview_title">Rule Evaluator Preview</string>
+    <string name="proton_pass_error_open_failed">Unable to open Proton Pass</string>
+    <string name="proton_pass_error_launch_unavailable">Proton Pass launch intent unavailable</string>
+    <string name="proton_pass_error_no_store">No app store found to install Proton Pass</string>
+    <string name="proton_pass_error_autofill_settings_unavailable">System Autofill settings not available on this device</string>
 </resources>

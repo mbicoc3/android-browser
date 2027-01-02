@@ -12,9 +12,11 @@ import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Laptop
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.RestorePage
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
@@ -36,6 +38,8 @@ object BrowserToolRegistry {
     const val ACTION_SHARE_PAGE = "action_share_page"
     const val ACTION_TOGGLE_INCOGNITO = "action_toggle_incognito"
     const val ACTION_OPEN_MINI_BROWSER = "action_open_mini_browser"
+    const val ACTION_READER_MODE = "action_reader_mode"
+    const val ACTION_QR_CODE = "action_qr_code"
 
     private val builtInModules: List<BrowserFeatureModule> = listOf(
         BrowserFeatureModule(
@@ -203,6 +207,24 @@ object BrowserToolRegistry {
             isInPageAction = true
         ),
         BrowserFeatureModule(
+            id = ACTION_READER_MODE,
+            title = "Reader Mode",
+            subtitle = "Distraction-free article view",
+            route = null,
+            icon = Icons.AutoMirrored.Outlined.MenuBook,
+            category = ToolCategory.UTILITIES,
+            isInPageAction = true
+        ),
+        BrowserFeatureModule(
+            id = ACTION_QR_CODE,
+            title = "QR Code",
+            subtitle = "Scan or share page QR",
+            route = null,
+            icon = Icons.Outlined.QrCode2,
+            category = ToolCategory.UTILITIES,
+            badgeText = "QR"
+        ),
+        BrowserFeatureModule(
             id = "settings",
             title = "Settings",
             subtitle = "Engine, shield & DataStore prefs",
@@ -243,6 +265,8 @@ object BrowserToolRegistry {
         "passwords",
         "settings",
         ACTION_FIND_IN_PAGE,
+        ACTION_READER_MODE,
+        ACTION_QR_CODE,
         ACTION_TOGGLE_DESKTOP,
         ACTION_SHARE_PAGE,
         ACTION_TOGGLE_INCOGNITO,

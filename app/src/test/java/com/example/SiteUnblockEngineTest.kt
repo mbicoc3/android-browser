@@ -466,6 +466,216 @@ class SiteUnblockEngineTest {
     }
 
     @Test
+    fun loopbackProxy_keepsLongHalfClosedStreamAlivePastIdleWindow() {
+        val serverSocket = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val serverThread = Thread {
+            serverSocket.accept().use { upstream ->
+                val inStream = upstream.getInputStream()
+                val buf = ByteArray(1024)
+                inStream.read(buf)
+                // Stream 6 chunks spaced 90ms apart (> 500ms total > 250ms idle timeout)
+                val out = upstream.getOutputStream()
+                repeat(6) { idx ->
+                    Thread.sleep(90L)
+                    out.write("CHUNK_$idx;".toByteArray(Charsets.ISO_8859_1))
+                    out.flush()
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
+        val proxy = OrbitLocalUnblockProxy(
+            hostResolver = { listOf(InetAddress.getByName("127.0.0.1")) },
+            initialMode = SiteUnblockMode.DOH_ONLY
+        ).apply {
+            allowLoopbackUpstreamForTests = true
+            downstreamIdleTimeoutMs = 250L
+            segmentDelayMs = 0L
+        }
+        val port = proxy.start()
+        try {
+            Socket("127.0.0.1", port).use { client ->
+                client.soTimeout = 4_000
+                client.getOutputStream().write(
+                    "CONNECT stream.test:${serverSocket.localPort} HTTP/1.1\r\nHost: stream.test:${serverSocket.localPort}\r\n\r\n"
+                        .toByteArray(Charsets.ISO_8859_1)
+                )
+                client.getOutputStream().flush()
+                val header = readHeaderUntilBlankLine(client.getInputStream())
+                assertTrue("Expected 200 tunnel header, got: $header", header.startsWith("HTTP/1.1 200"))
+
+                client.getOutputStream().write("REQ".toByteArray(Charsets.ISO_8859_1))
+                client.getOutputStream().flush()
+                client.shutdownOutput()
+
+                val received = String(client.getInputStream().readBytes(), Charsets.ISO_8859_1)
+                assertEquals("CHUNK_0;CHUNK_1;CHUNK_2;CHUNK_3;CHUNK_4;CHUNK_5;", received)
+            }
+        } finally {
+            proxy.stop()
+            runCatching { serverSocket.close() }
+            serverThread.join(2_000L)
+        }
+    }
+
+    @Test
+    fun loopbackProxy_reapsSilentHalfClosedUpstreamAfterIdleTimeout() {
+        val serverSocket = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val releaseServer = java.util.concurrent.CountDownLatch(1)
+        val serverThread = Thread {
+            runCatching {
+                serverSocket.accept().use { upstream ->
+                    upstream.getInputStream().read(ByteArray(1024))
+                    val out = upstream.getOutputStream()
+                    out.write("START".toByteArray(Charsets.ISO_8859_1))
+                    out.flush()
+                    // Hold socket silent without closing to simulate a dead upstream server
+                    releaseServer.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
+        val proxy = OrbitLocalUnblockProxy(
+            hostResolver = { listOf(InetAddress.getByName("127.0.0.1")) },
+            initialMode = SiteUnblockMode.DOH_ONLY
+        ).apply {
+            allowLoopbackUpstreamForTests = true
+            downstreamIdleTimeoutMs = 200L
+            segmentDelayMs = 0L
+        }
+        val port = proxy.start()
+        try {
+            val startMs = System.currentTimeMillis()
+            Socket("127.0.0.1", port).use { client ->
+                client.soTimeout = 3_000
+                client.getOutputStream().write(
+                    "CONNECT stall.test:${serverSocket.localPort} HTTP/1.1\r\nHost: stall.test:${serverSocket.localPort}\r\n\r\n"
+                        .toByteArray(Charsets.ISO_8859_1)
+                )
+                client.getOutputStream().flush()
+                val header = readHeaderUntilBlankLine(client.getInputStream())
+                assertTrue(header.startsWith("HTTP/1.1 200"))
+
+                client.getOutputStream().write("REQ".toByteArray(Charsets.ISO_8859_1))
+                client.getOutputStream().flush()
+                client.shutdownOutput()
+
+                val body = String(client.getInputStream().readBytes(), Charsets.ISO_8859_1)
+                val elapsedMs = System.currentTimeMillis() - startMs
+                assertEquals("START", body)
+                assertTrue("Expected idle reaper to close silent tunnel promptly (elapsed=${elapsedMs}ms)", elapsedMs < 2_000L)
+            }
+        } finally {
+            releaseServer.countDown()
+            proxy.stop()
+            runCatching { serverSocket.close() }
+            serverThread.join(2_000L)
+        }
+    }
+
+    @Test
+    fun loopbackProxy_capsWorkerThreadsAndReturns503WhenFull() {
+        assertEquals(64, OrbitLocalUnblockProxy.DEFAULT_MAX_WORKERS_PER_POOL)
+        val serverSocket = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val tunnelEstablished = java.util.concurrent.CountDownLatch(1)
+        val releaseFirst = java.util.concurrent.CountDownLatch(1)
+        val serverThread = Thread {
+            runCatching {
+                serverSocket.accept().use { firstUpstream ->
+                    tunnelEstablished.countDown()
+                    releaseFirst.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    firstUpstream.getOutputStream().write("DONE".toByteArray(Charsets.ISO_8859_1))
+                    firstUpstream.getOutputStream().flush()
+                }
+                serverSocket.accept().use { secondUpstream ->
+                    secondUpstream.getOutputStream().write("OK_AFTER".toByteArray(Charsets.ISO_8859_1))
+                    secondUpstream.getOutputStream().flush()
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
+        val proxy = OrbitLocalUnblockProxy(
+            hostResolver = { listOf(InetAddress.getByName("127.0.0.1")) },
+            initialMode = SiteUnblockMode.DOH_ONLY
+        ).apply {
+            allowLoopbackUpstreamForTests = true
+            maxWorkersPerPool = 1
+            segmentDelayMs = 0L
+        }
+        val port = proxy.start()
+        try {
+            Socket("127.0.0.1", port).use { firstClient ->
+                firstClient.soTimeout = 4_000
+                firstClient.getOutputStream().write(
+                    "CONNECT cap.test:${serverSocket.localPort} HTTP/1.1\r\nHost: cap.test:${serverSocket.localPort}\r\n\r\n"
+                        .toByteArray(Charsets.ISO_8859_1)
+                )
+                firstClient.getOutputStream().flush()
+                val firstHeader = readHeaderUntilBlankLine(firstClient.getInputStream())
+                assertTrue(firstHeader.startsWith("HTTP/1.1 200"))
+                assertTrue(tunnelEstablished.await(3, java.util.concurrent.TimeUnit.SECONDS))
+
+                // While the sole client worker is occupied, a 2nd connection must get 503 immediately.
+                Socket("127.0.0.1", port).use { overflowClient ->
+                    overflowClient.soTimeout = 3_000
+                    overflowClient.getOutputStream().write(
+                        "CONNECT overflow.test:${serverSocket.localPort} HTTP/1.1\r\nHost: overflow.test:${serverSocket.localPort}\r\n\r\n"
+                            .toByteArray(Charsets.ISO_8859_1)
+                    )
+                    overflowClient.getOutputStream().flush()
+                    val overflowHeader = readHeaderUntilBlankLine(overflowClient.getInputStream())
+                    assertTrue("Expected 503 when pool is full, got: $overflowHeader", overflowHeader.startsWith("HTTP/1.1 503"))
+                }
+
+                releaseFirst.countDown()
+                firstClient.getOutputStream().write("REQ".toByteArray(Charsets.ISO_8859_1))
+                firstClient.getOutputStream().flush()
+                firstClient.shutdownOutput()
+                assertEquals("DONE", String(firstClient.getInputStream().readBytes(), Charsets.ISO_8859_1))
+            }
+
+            // Wait briefly for the first worker to return to the pool, then verify clean recovery.
+            var recovered = false
+            repeat(20) {
+                if (recovered) return@repeat
+                runCatching {
+                    Socket("127.0.0.1", port).use { retryClient ->
+                        retryClient.soTimeout = 3_000
+                        retryClient.getOutputStream().write(
+                            "CONNECT cap.test:${serverSocket.localPort} HTTP/1.1\r\nHost: cap.test:${serverSocket.localPort}\r\n\r\n"
+                                .toByteArray(Charsets.ISO_8859_1)
+                        )
+                        retryClient.getOutputStream().flush()
+                        val header = readHeaderUntilBlankLine(retryClient.getInputStream())
+                        if (header.startsWith("HTTP/1.1 200")) {
+                            retryClient.getOutputStream().write("REQ".toByteArray(Charsets.ISO_8859_1))
+                            retryClient.getOutputStream().flush()
+                            retryClient.shutdownOutput()
+                            assertEquals("OK_AFTER", String(retryClient.getInputStream().readBytes(), Charsets.ISO_8859_1))
+                            recovered = true
+                        }
+                    }
+                }
+                if (!recovered) Thread.sleep(25L)
+            }
+            assertTrue("Expected proxy to recover cleanly once worker freed", recovered)
+        } finally {
+            releaseFirst.countDown()
+            proxy.stop()
+            runCatching { serverSocket.close() }
+            serverThread.join(2_000L)
+        }
+    }
+
+    @Test
     fun preferencesAndRegistry_exposeSiteUnblockByDefault() {
         val defaults = BrowserPreferences()
         assertEquals(SiteUnblockMode.DOH_AND_DPI, defaults.siteUnblockMode)
@@ -577,6 +787,66 @@ class SiteUnblockEngineTest {
 
         composeRule.onNodeWithTag("menu_toggle_site_unblock").assertIsDisplayed().performClick()
         assertEquals(false, toggledValue)
+    }
+
+    @Test
+    fun loopbackProxy_bufferedHeaderReader_preservesPayloadAcrossChunksAndMinimizesSyscalls() {
+        val proxy = OrbitLocalUnblockProxy(hostResolver = { emptyList() })
+
+        // 1. Single-chunk header + trailing POST body uses minimal underlying read() calls
+        val simpleHeader = "POST /upload HTTP/1.1\r\nHost: example.com\r\nContent-Length: 13\r\n\r\n"
+        val simpleBody = "BODY_DATA_123".toByteArray(Charsets.ISO_8859_1)
+        val combinedSimple = simpleHeader.toByteArray(Charsets.ISO_8859_1) + simpleBody
+        val underlyingReadCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        val countingInput = object : java.io.ByteArrayInputStream(combinedSimple) {
+            override fun read(): Int {
+                underlyingReadCalls.incrementAndGet()
+                return super.read()
+            }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                underlyingReadCalls.incrementAndGet()
+                return super.read(b, off, len)
+            }
+        }
+        val bufferedSimple = java.io.BufferedInputStream(countingInput, 8 * 1024)
+        assertEquals(simpleHeader, proxy.readHttpHeaderBlock(bufferedSimple))
+        assertTrue(
+            "Expected buffered header read to avoid 1-byte-per-call overhead, got ${underlyingReadCalls.get()} calls",
+            underlyingReadCalls.get() <= 2
+        )
+        assertArrayEquals(simpleBody, bufferedSimple.readBytes())
+
+        // 2. Multi-chunk header (> 4 KB) with trailing binary bytes preserves exact boundary
+        val paddingHeader = "X-Pad: " + "a".repeat(4_500) + "\r\n"
+        val largeHeader = "POST /big HTTP/1.1\r\nHost: example.com\r\n$paddingHeader\r\n"
+        val binaryTail = byteArrayOf(0x16, 0x03, 0x01, 0x00, 0x05, 0x42, 0x7F, -1)
+        val bufferedLarge = java.io.BufferedInputStream(
+            java.io.ByteArrayInputStream(largeHeader.toByteArray(Charsets.ISO_8859_1) + binaryTail),
+            8 * 1024
+        )
+        assertEquals(largeHeader, proxy.readHttpHeaderBlock(bufferedLarge))
+        assertArrayEquals(binaryTail, bufferedLarge.readBytes())
+
+        // 3. Truncated stream returns null
+        val truncated = java.io.BufferedInputStream(
+            java.io.ByteArrayInputStream("GET / HTTP/1.1\r\nHost: example.com\r\n".toByteArray(Charsets.ISO_8859_1)),
+            8 * 1024
+        )
+        assertEquals(null, proxy.readHttpHeaderBlock(truncated))
+
+        // 4. Oversized header exceeding 32 KB throws IOException
+        val oversized = java.io.BufferedInputStream(
+            java.io.ByteArrayInputStream(("X-Big: " + "b".repeat(40 * 1024)).toByteArray(Charsets.ISO_8859_1)),
+            8 * 1024
+        )
+        var rejectedOversized = false
+        try {
+            proxy.readHttpHeaderBlock(oversized)
+        } catch (_: java.io.IOException) {
+            rejectedOversized = true
+        }
+        assertTrue(rejectedOversized)
     }
 
     private fun readHeaderUntilBlankLine(input: java.io.InputStream): String {

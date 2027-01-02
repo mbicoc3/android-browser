@@ -27,7 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.common.FormatUtils
 import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitConfirmDialog
@@ -102,7 +104,7 @@ fun SecurityDashboardTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Vault Health Score", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.vault_health_score_title), style = MaterialTheme.typography.titleMedium)
                         OrbitBadgeChip(text = "${report.overallScore}/100")
                     }
                     LinearProgressIndicator(
@@ -133,7 +135,7 @@ fun SecurityDashboardTab(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(cred.title, style = MaterialTheme.typography.titleSmall)
-                            Text("Weak", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                            Text(stringResource(R.string.vault_password_weak_badge), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -157,7 +159,7 @@ fun SecurityDashboardTab(
                     )
                     if (uiState.hasCompletedBreachCheck) {
                         if (uiState.breachCountsById.isEmpty()) {
-                            Text("No breaches found", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.vault_no_breaches_found), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         } else {
                             uiState.breachCountsById.forEach { (credId, hits) ->
                                 val cred = uiState.credentials.firstOrNull { it.id == credId }

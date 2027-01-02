@@ -39,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -60,9 +59,9 @@ import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSheetHeader
 import com.example.core.ui.components.OrbitSheetPanel
 import com.example.core.ui.components.OrbitTextField
-import com.example.core.ui.theme.OrbitLightOnSurface
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.core.ui.theme.OrbitTabGroupColors
+import com.example.core.ui.theme.orbitContrastInkFor
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.TabGroupModel
 import com.example.feature.browser.viewmodel.BrowserTabGroupHandler
@@ -92,10 +91,11 @@ internal fun TabGroupDetailSheet(
     onDismiss: () -> Unit,
     onOpenBatchGroupPicker: (List<BrowserTabModel>) -> Unit = { list -> list.firstOrNull()?.let(onOpenGroupPickerForTab) },
     onRemoveTabsFromGroups: (Set<String>) -> Unit = {},
-    onCloseTabs: (Set<String>) -> Unit = { ids -> ids.forEach(onCloseTab) }
+    onCloseTabs: (Set<String>) -> Unit = { ids -> ids.forEach(onCloseTab) },
+    onDuplicateTabs: ((Set<String>) -> Unit)? = null
 ) {
     val accentColor = Color(group.colorHex)
-    val badgeInk = if (accentColor.luminance() > 0.56f) OrbitLightOnSurface else Color.White
+    val badgeInk = orbitContrastInkFor(accentColor)
     var menuExpanded by remember { mutableStateOf(false) }
     var sheetSelectionMode by remember(group.id) { mutableStateOf(false) }
     var sheetSelectedIds by remember(group.id) { mutableStateOf(emptySet<String>()) }
@@ -285,6 +285,13 @@ internal fun TabGroupDetailSheet(
                     sheetSelectionMode = false
                     sheetSelectedIds = emptySet()
                 },
+                onDuplicateSelected = onDuplicateTabs?.let { dupAction ->
+                    {
+                        dupAction(activeSelectedIds)
+                        sheetSelectionMode = false
+                        sheetSelectedIds = emptySet()
+                    }
+                },
                 applyNavBarsPadding = false
             )
         }
@@ -299,31 +306,37 @@ internal fun TabGroupColorPickerRow(
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         OrbitTabGroupColors.forEachIndexed { idx, (label, colorHex) ->
             val isSelected = selectedColorHex == colorHex
-            Surface(
-                shape = CircleShape,
-                color = Color(colorHex),
-                border = if (isSelected) {
-                    BorderStroke(2.5.dp, MaterialTheme.colorScheme.onSurface)
-                } else null,
+            val swatchColor = Color(colorHex)
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .clickable(role = Role.RadioButton, onClick = { onSelectColor(colorHex) })
                     .testTag("tab_group_color_$idx")
             ) {
-                if (isSelected) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Check,
-                            contentDescription = label,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                Surface(
+                    shape = CircleShape,
+                    color = swatchColor,
+                    border = if (isSelected) {
+                        BorderStroke(2.5.dp, MaterialTheme.colorScheme.onSurface)
+                    } else null,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    if (isSelected) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = label,
+                                tint = orbitContrastInkFor(swatchColor),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }

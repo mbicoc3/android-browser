@@ -33,6 +33,7 @@ internal class GeckoCompanionSessionHost(
     private val pendingPortMessages = mutableListOf<JSONObject>()
     private val pendingSiteDataRequestIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val pendingMediaDetectRequestIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val pendingReaderExtractRequestIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val portLock = Any()
 
     fun installOn(runtime: GeckoRuntime, geckoSession: GeckoSession) {
@@ -125,6 +126,25 @@ internal class GeckoCompanionSessionHost(
         }
     }
 
+    fun sendReaderExtractRequest(onResult: (String?) -> Unit): () -> Unit {
+        if (released) {
+            onResult(null)
+            return {}
+        }
+        lateinit var reqId: String
+        reqId = OrbitCompanionBridge.registerReaderExtractCallback { payload ->
+            pendingReaderExtractRequestIds.remove(reqId)
+            onResult(payload)
+        }
+        pendingReaderExtractRequestIds.add(reqId)
+        send(OrbitCompanionBridge.encodeExtractReader(reqId))
+        return {
+            if (pendingReaderExtractRequestIds.remove(reqId)) {
+                OrbitCompanionBridge.cancelReaderExtractRequest(reqId)
+            }
+        }
+    }
+
     fun pushSessionConfig(url: String?) {
         val prefs = preferencesProvider()
         val host = UrlUtils.extractHost(url).lowercase().takeIf { it.isNotBlank() }
@@ -163,6 +183,9 @@ internal class GeckoCompanionSessionHost(
         val staleMediaIds = pendingMediaDetectRequestIds.toList()
         pendingMediaDetectRequestIds.clear()
         staleMediaIds.forEach { OrbitCompanionBridge.cancelMediaDetectRequest(it) }
+        val staleReaderIds = pendingReaderExtractRequestIds.toList()
+        pendingReaderExtractRequestIds.clear()
+        staleReaderIds.forEach { OrbitCompanionBridge.cancelReaderExtractRequest(it) }
     }
 
     private val portDelegate = object : WebExtension.PortDelegate {
@@ -224,6 +247,12 @@ internal class GeckoCompanionSessionHost(
                     val reqId = json.optString("requestId")
                     if (reqId.isNotBlank()) {
                         OrbitCompanionBridge.completeMediaDetectRequest(reqId, json.optString("payload", ""))
+                    }
+                }
+                "reader_extracted" -> {
+                    val reqId = json.optString("requestId")
+                    if (reqId.isNotBlank()) {
+                        OrbitCompanionBridge.completeReaderExtractRequest(reqId, json.optString("payload", ""))
                     }
                 }
                 "blob_chunk" -> OrbitCompanionBridge.parseBlobChunk(json)?.let(blobStaging::handleChunk)

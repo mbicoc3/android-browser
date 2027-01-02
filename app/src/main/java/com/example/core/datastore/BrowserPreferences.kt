@@ -1,5 +1,7 @@
 package com.example.core.datastore
 
+import androidx.compose.runtime.Immutable
+
 import com.example.core.common.SearchEngine
 import com.example.core.common.UrlUtils
 import com.example.core.network.DohProvider
@@ -213,6 +215,7 @@ enum class BrowserAutofillMode(
 
 val DEFAULT_SPEED_DIAL_COLLECTIONS = listOf("Quick Access", "Work & Dev", "Media & Social", "Saved")
 
+@Immutable
 data class BrowserPreferences(
     val themeMode: AppThemeMode = AppThemeMode.LIGHT,
     val startBackgroundMode: StartBackgroundMode = StartBackgroundMode.IMAGE,

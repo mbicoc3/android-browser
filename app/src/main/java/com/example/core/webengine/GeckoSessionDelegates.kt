@@ -23,11 +23,35 @@ import java.util.UUID
  */
 internal object GeckoSessionDelegates {
 
+    internal val ALLOWED_EXTERNAL_SCHEMES: Set<String> = setOf(
+        "http",
+        "https",
+        "mailto",
+        "tel",
+        "sms",
+        "smsto",
+        "mms",
+        "mmsto",
+        "geo",
+        "market",
+        "upi"
+    )
+
+    internal fun isAllowedExternalScheme(rawScheme: String?): Boolean {
+        val scheme = rawScheme?.trim()?.lowercase().orEmpty()
+        return scheme in ALLOWED_EXTERNAL_SCHEMES
+    }
+
     fun parseExternalIntent(rawUrl: String): Intent? {
         val parsed = runCatching {
             Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME)
         }.getOrNull() ?: return null
-        return sanitizeExternalIntent(parsed)
+        val sanitized = sanitizeExternalIntent(parsed)
+        val innerScheme = sanitized.data?.scheme
+        if (innerScheme != null && !isAllowedExternalScheme(innerScheme)) {
+            return null
+        }
+        return sanitized
     }
 
     fun sanitizeExternalIntent(intent: Intent): Intent = intent.apply {
@@ -71,6 +95,9 @@ internal object GeckoSessionDelegates {
                     onFallbackUrl(fallback)
                 }
             }
+            return
+        }
+        if (!isAllowedExternalScheme(scheme)) {
             return
         }
         val viewIntent = sanitizeExternalIntent(Intent(Intent.ACTION_VIEW, uri))

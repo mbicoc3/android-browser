@@ -1,14 +1,21 @@
 package com.example.feature.settings.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.CleaningServices
@@ -26,11 +33,15 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.UnfoldLess
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -56,8 +67,14 @@ import com.example.core.ui.components.OrbitRadioOptionRow
 import com.example.core.ui.components.OrbitSectionHeader
 import com.example.core.ui.components.OrbitSettingNavRow
 import com.example.core.ui.components.OrbitSurfaceCard
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import com.example.core.ui.components.OrbitCategoryRailItem
 import com.example.core.ui.components.OrbitTopBar
+import com.example.core.ui.theme.LocalOrbitWindowInfo
+import com.example.core.ui.theme.OrbitBorders
 import com.example.core.ui.theme.OrbitSpacing
+import com.example.core.ui.theme.OrbitTheme
 import com.example.core.webengine.WebEngineBackend
 import com.example.feature.browser.webview.PoolMemoryStats
 import com.example.feature.passwords.autofill.SystemAutofillHelper
@@ -103,10 +120,24 @@ fun SettingsScreen(
     }
 
     LaunchedEffect(statusMessage) {
-        if (!statusMessage.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(statusMessage!!)
+        val message = statusMessage
+        if (!message.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(message)
             viewModel.clearStatusMessage()
         }
+    }
+
+    val windowInfo = LocalOrbitWindowInfo.current
+    val useTwoPane = windowInfo.useTwoPaneLayout
+    var selectedCategoryName by rememberSaveable {
+        mutableStateOf(SettingsCategory.APPEARANCE.name)
+    }
+    val selectedCategory = remember(selectedCategoryName) {
+        SettingsCategory.entries.firstOrNull { it.name == selectedCategoryName }
+            ?: SettingsCategory.APPEARANCE
+    }
+    val showCategory: (SettingsCategory) -> Boolean = { category ->
+        !useTwoPane || selectedCategory == category
     }
 
     Scaffold(
@@ -120,14 +151,52 @@ fun SettingsScreen(
             )
         }
     ) { innerPadding ->
-        LazyColumn(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .testTag("settings_list"),
-            contentPadding = PaddingValues(horizontal = OrbitSpacing.md, vertical = OrbitSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
         ) {
+            if (useTwoPane) {
+                Column(
+                    modifier = Modifier
+                        .width(248.dp)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = OrbitSpacing.sm, vertical = OrbitSpacing.sm)
+                        .testTag("settings_category_rail"),
+                    verticalArrangement = Arrangement.spacedBy(OrbitSpacing.xs)
+                ) {
+                    SettingsCategory.entries.forEach { category ->
+                        OrbitCategoryRailItem(
+                            title = stringResource(category.titleRes),
+                            icon = category.icon,
+                            selected = selectedCategory == category,
+                            onClick = { selectedCategoryName = category.name },
+                            modifier = Modifier.testTag("settings_category_${category.name.lowercase()}")
+                        )
+                    }
+                }
+                VerticalDivider(
+                    thickness = OrbitBorders.Divider,
+                    color = OrbitTheme.palette.hairline
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 760.dp)
+                        .testTag("settings_list"),
+                    contentPadding = PaddingValues(horizontal = OrbitSpacing.md, vertical = OrbitSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
+                ) {
+                    if (showCategory(SettingsCategory.APPEARANCE)) {
             item {
                 OrbitSectionHeader(title = "Appearance & Theme")
             }
@@ -166,6 +235,9 @@ fun SettingsScreen(
                 )
             }
 
+            }
+
+            if (showCategory(SettingsCategory.PRIVACY)) {
             item {
                 OrbitSectionHeader(title = stringResource(R.string.settings_search_engine))
             }
@@ -289,6 +361,9 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
+            if (showCategory(SettingsCategory.ENGINE)) {
             item {
                 OrbitSectionHeader(title = stringResource(R.string.settings_engine))
             }
@@ -343,6 +418,9 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
+            if (showCategory(SettingsCategory.SYSTEM)) {
             item {
                 OrbitSectionHeader(title = stringResource(R.string.settings_memory_section))
             }
@@ -424,8 +502,21 @@ fun SettingsScreen(
                     onClearCrashLogs = viewModel::clearCrashLogs
                 )
             }
+            }
+                }
+            }
         }
     }
+}
+
+private enum class SettingsCategory(
+    val titleRes: Int,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector
+) {
+    APPEARANCE(R.string.settings_cat_appearance, Icons.Outlined.Palette),
+    PRIVACY(R.string.settings_cat_privacy, Icons.Outlined.Shield),
+    ENGINE(R.string.settings_cat_engine, Icons.Outlined.Tune),
+    SYSTEM(R.string.settings_cat_system, Icons.Outlined.Memory)
 }
 
 @Composable

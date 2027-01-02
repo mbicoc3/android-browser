@@ -161,7 +161,7 @@ class SessionSnapshotFeatureTest {
         sqlite.close()
 
         val roomDb = Room.databaseBuilder(context, OrbitDatabase::class.java, dbName)
-            .addMigrations(OrbitDatabase.MIGRATION_11_12)
+            .addMigrations(OrbitDatabase.MIGRATION_11_12, OrbitDatabase.MIGRATION_12_13)
             .allowMainThreadQueries()
             .build()
         try {

@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -34,6 +38,8 @@ import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitSectionHeader
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTopBar
+import com.example.core.ui.theme.LocalOrbitWindowInfo
+import com.example.core.ui.theme.OrbitAdaptiveContainer
 import com.example.core.ui.theme.OrbitSpacing
 
 /**
@@ -47,6 +53,7 @@ fun ToolsHubScreen(
     onBack: () -> Unit
 ) {
     val groupedModules = remember { BrowserToolRegistry.getGroupedModules() }
+    val windowInfo = LocalOrbitWindowInfo.current
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -58,60 +65,106 @@ fun ToolsHubScreen(
             )
         }
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(OrbitSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
+        OrbitAdaptiveContainer(
+            modifier = Modifier.padding(innerPadding),
+            maxContentWidth = 1040.dp
         ) {
-            groupedModules.forEach { (category, modules) ->
-                item(key = "cat_${category.name}") {
-                    OrbitSectionHeader(title = category.title)
-                }
-                items(modules.filter { it.id != "tools_hub" }, key = { it.id }) { module ->
-                    OrbitSurfaceCard(
-                        onClick = {
-                            if (module.route != null) {
-                                onOpenRoute(module.route)
-                            } else {
-                                onTriggerInPageTool(module)
-                            }
-                        },
-                        modifier = Modifier.testTag("hub_module_${module.id}")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = OrbitSpacing.md, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+            if (windowInfo.useNavigationRail) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 260.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("tools_hub_adaptive_grid"),
+                    contentPadding = PaddingValues(OrbitSpacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
+                ) {
+                    groupedModules.forEach { (category, modules) ->
+                        item(
+                            key = "cat_${category.name}",
+                            span = { GridItemSpan(maxLineSpan) }
                         ) {
-                            Icon(
-                                imageVector = module.icon,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                            OrbitSectionHeader(title = category.title)
+                        }
+                        items(modules.filter { it.id != "tools_hub" }, key = { it.id }) { module ->
+                            ToolsHubModuleCard(
+                                module = module,
+                                onOpenRoute = onOpenRoute,
+                                onTriggerInPageTool = onTriggerInPageTool
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = module.title,
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                            }
-                            module.badgeText?.let {
-                                OrbitBadgeChip(text = it)
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("tools_hub_compact_list"),
+                    contentPadding = PaddingValues(OrbitSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
+                ) {
+                    groupedModules.forEach { (category, modules) ->
+                        item(key = "cat_${category.name}") {
+                            OrbitSectionHeader(title = category.title)
+                        }
+                        items(modules.filter { it.id != "tools_hub" }, key = { it.id }) { module ->
+                            ToolsHubModuleCard(
+                                module = module,
+                                onOpenRoute = onOpenRoute,
+                                onTriggerInPageTool = onTriggerInPageTool
                             )
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ToolsHubModuleCard(
+    module: BrowserFeatureModule,
+    onOpenRoute: (String) -> Unit,
+    onTriggerInPageTool: (BrowserFeatureModule) -> Unit
+) {
+    OrbitSurfaceCard(
+        onClick = {
+            if (module.route != null) {
+                onOpenRoute(module.route)
+            } else {
+                onTriggerInPageTool(module)
+            }
+        },
+        modifier = Modifier.testTag("hub_module_${module.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = OrbitSpacing.md, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = module.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = module.title,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+            module.badgeText?.let {
+                OrbitBadgeChip(text = it)
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

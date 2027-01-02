@@ -2,6 +2,7 @@ package com.example.core.ui.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 // Orbit MS Edge Mobile Inspired Dark Palette (Clean Charcoal Neutral — zero muddy blue washes)
 val OrbitDarkBackground = Color(0xFF141517)
@@ -119,6 +120,19 @@ val OrbitTabGroupColors: List<Pair<String, Long>> = listOf(
     "Teal" to OrbitPresetHexes.Teal
 )
 
+/**
+ * Picks the higher-contrast foreground ink (`OrbitLightOnSurface` vs `Color.White`)
+ * for an arbitrary solid swatch or badge background using WCAG relative luminance ratio.
+ */
+fun orbitContrastInkFor(background: Color): Color {
+    val bgLum = background.luminance()
+    val darkLum = OrbitLightOnSurface.luminance()
+    val whiteLum = Color.White.luminance()
+    val darkContrast = (maxOf(bgLum, darkLum) + 0.05f) / (minOf(bgLum, darkLum) + 0.05f)
+    val whiteContrast = (maxOf(bgLum, whiteLum) + 0.05f) / (minOf(bgLum, whiteLum) + 0.05f)
+    return if (darkContrast >= whiteContrast) OrbitLightOnSurface else Color.White
+}
+
 @Immutable
 data class OrbitSurfacePalette(
     val isDark: Boolean,
@@ -166,4 +180,50 @@ fun buildOrbitSurfacePalette(
         activeBorder = primary.copy(alpha = OrbitAlphas.ActiveBorderSoft)
     )
 }
+
+@Immutable
+data class OrbitReaderThemeColors(
+    val background: Color,
+    val surface: Color,
+    val onSurface: Color,
+    val onSurfaceMuted: Color,
+    val divider: Color,
+    val accent: Color,
+    val codeBackground: Color,
+    val isDark: Boolean
+)
+
+val OrbitReaderLightColors = OrbitReaderThemeColors(
+    background = Color(0xFFFAFAFA),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF1F2328),
+    onSurfaceMuted = Color(0xFF5E6672),
+    divider = Color(0x1F1F2328),
+    accent = Color(0xFF2D3139),
+    codeBackground = Color(0xFFF0F2F5),
+    isDark = false
+)
+
+val OrbitReaderSepiaColors = OrbitReaderThemeColors(
+    background = Color(0xFFF4ECD8),
+    surface = Color(0xFFEDE3CA),
+    onSurface = Color(0xFF3A2F1F),
+    onSurfaceMuted = Color(0xFF6B5B44),
+    divider = Color(0x283A2F1F),
+    accent = Color(0xFF5C4527),
+    codeBackground = Color(0xFFE5D9BD),
+    isDark = false
+)
+
+val OrbitReaderDarkColors = OrbitReaderThemeColors(
+    background = Color(0xFF141518),
+    surface = Color(0xFF1D1F24),
+    onSurface = Color(0xFFE7E9EE),
+    onSurfaceMuted = Color(0xFFA0A7B4),
+    divider = Color(0x29FFFFFF),
+    accent = Color(0xFFD5DAE3),
+    codeBackground = Color(0xFF23262D),
+    isDark = true
+)
+
 

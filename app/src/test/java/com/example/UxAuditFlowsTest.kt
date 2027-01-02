@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
 import com.example.core.datastore.AppThemeMode
@@ -159,7 +160,7 @@ class UxAuditFlowsTest {
         backgroundMode = StartBackgroundMode.SOLID
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("customize_reset_wallpaper").assertIsDisplayed()
+        composeRule.onNodeWithTag("customize_reset_wallpaper").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("customize_image_url_button").performClick()
         composeRule.onNodeWithTag("customize_url_input").assert(
             SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(""))

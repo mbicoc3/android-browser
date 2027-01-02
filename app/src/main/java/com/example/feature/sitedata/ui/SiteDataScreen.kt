@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,7 +49,10 @@ import com.example.core.ui.components.OrbitPopupMenuItem
 import com.example.core.ui.components.OrbitSectionHeader
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitTopBar
+import com.example.core.ui.theme.LocalOrbitWindowInfo
+import com.example.core.ui.theme.OrbitBorders
 import com.example.core.ui.theme.OrbitSpacing
+import com.example.core.ui.theme.OrbitTheme
 import com.example.core.webengine.SitePermissionsStore
 import com.example.feature.sitedata.model.SiteFilterMode
 import com.example.feature.sitedata.model.SiteSortOrder
@@ -77,8 +81,10 @@ fun SiteDataScreen(
         }
     }
 
+    val windowInfo = LocalOrbitWindowInfo.current
+    val useTwoPane = windowInfo.useTwoPaneLayout
     val isInDetail = state.selectedOrigin != null
-    BackHandler(enabled = isInDetail) {
+    BackHandler(enabled = isInDetail && !useTwoPane) {
         viewModel.closeSiteDetail()
     }
 
@@ -87,14 +93,14 @@ fun SiteDataScreen(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             OrbitTopBar(
-                title = if (isInDetail) {
+                title = if (isInDetail && !useTwoPane) {
                     UrlUtils.extractHost(state.selectedOrigin)
                 } else {
                     stringResource(R.string.site_data_title)
                 },
                 subtitle = null,
                 onBackClick = {
-                    if (isInDetail) {
+                    if (isInDetail && !useTwoPane) {
                         viewModel.closeSiteDetail()
                     } else {
                         onBack()
@@ -103,52 +109,11 @@ fun SiteDataScreen(
             )
         }
     ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .imePadding(),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 720.dp)
+        val listPaneContent: @Composable (Modifier) -> Unit = { paneMod ->
+            LazyColumn(
+                modifier = paneMod.fillMaxSize(),
+                contentPadding = PaddingValues(OrbitSpacing.md)
             ) {
-                if (isInDetail) {
-                    val activeOrigin = state.selectedOrigin!!
-                    SiteDetailContent(
-                        origin = activeOrigin,
-                        inspection = state.siteInspection,
-                        isInspecting = state.isInspectingSite,
-                        isClearing = state.isClearing,
-                        onBackToList = viewModel::closeSiteDetail,
-                        onRefreshProbe = { viewModel.inspectSite(activeOrigin) },
-                        onClearCategory = { category, key ->
-                            viewModel.clearSiteCategory(activeOrigin, category, key)
-                        },
-                        onRequestClearAllSite = {
-                            pendingClearSiteOrigin = activeOrigin
-                            pendingReturnToList = false
-                        },
-                        sitePermissionsSlot = {
-                            SitePermissionsCard(
-                                origin = activeOrigin,
-                                snapshot = permissionsSnapshot,
-                                onSetSitePermission = { type, decision ->
-                                    permissionsStore.setSiteDecision(activeOrigin, type, decision)
-                                },
-                                onResetSitePermissions = {
-                                    permissionsStore.resetSitePermissions(activeOrigin)
-                                }
-                            )
-                        }
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(OrbitSpacing.md)
-                    ) {
                         item(key = "telemetry") {
                             StorageTelemetryCard(
                                 metrics = state.metrics,
@@ -203,7 +168,7 @@ fun SiteDataScreen(
                                     modifier = Modifier.weight(1f),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    items(SiteFilterMode.entries) { mode ->
+                                    items(items = SiteFilterMode.entries, key = { it.name }) { mode ->
                                         OrbitSegmentPill(
                                             label = mode.label,
                                             selected = state.filterMode == mode,
@@ -277,7 +242,91 @@ fun SiteDataScreen(
                                     }
                                 )
                             }
+                }
+            }
+        }
+
+        val detailPaneContent: @Composable (String, Boolean, Modifier) -> Unit = { activeOrigin, handleBack, paneMod ->
+            SiteDetailContent(
+                origin = activeOrigin,
+                inspection = state.siteInspection,
+                isInspecting = state.isInspectingSite,
+                isClearing = state.isClearing,
+                onBackToList = viewModel::closeSiteDetail,
+                onRefreshProbe = { viewModel.inspectSite(activeOrigin) },
+                onClearCategory = { category, key ->
+                    viewModel.clearSiteCategory(activeOrigin, category, key)
+                },
+                onRequestClearAllSite = {
+                    pendingClearSiteOrigin = activeOrigin
+                    pendingReturnToList = false
+                },
+                sitePermissionsSlot = {
+                    SitePermissionsCard(
+                        origin = activeOrigin,
+                        snapshot = permissionsSnapshot,
+                        onSetSitePermission = { type, decision ->
+                            permissionsStore.setSiteDecision(activeOrigin, type, decision)
+                        },
+                        onResetSitePermissions = {
+                            permissionsStore.resetSitePermissions(activeOrigin)
                         }
+                    )
+                },
+                modifier = paneMod,
+                enableBackHandler = handleBack
+            )
+        }
+
+        if (useTwoPane) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .imePadding()
+                    .testTag("site_data_two_pane_layout")
+            ) {
+                listPaneContent(Modifier.weight(0.46f))
+                VerticalDivider(
+                    thickness = OrbitBorders.Divider,
+                    color = OrbitTheme.palette.hairline
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(0.54f)
+                        .fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val activeOrigin = state.selectedOrigin
+                    if (activeOrigin != null) {
+                        detailPaneContent(activeOrigin, false, Modifier.fillMaxSize())
+                    } else {
+                        OrbitEmptyState(
+                            title = stringResource(R.string.site_data_select_prompt_title),
+                            subtitle = stringResource(R.string.site_data_select_prompt_subtitle),
+                            modifier = Modifier.padding(OrbitSpacing.lg)
+                        )
+                    }
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .imePadding(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 720.dp)
+                ) {
+                    val activeOrigin = state.selectedOrigin
+                    if (activeOrigin != null) {
+                        detailPaneContent(activeOrigin, true, Modifier.fillMaxSize())
+                    } else {
+                        listPaneContent(Modifier.fillMaxSize())
                     }
                 }
             }

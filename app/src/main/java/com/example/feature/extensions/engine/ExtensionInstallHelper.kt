@@ -3,6 +3,7 @@ package com.example.feature.extensions.engine
 import android.net.Uri
 import org.mozilla.geckoview.WebExtension
 import java.io.File
+import java.io.InputStream
 import java.util.zip.ZipFile
 
 /**
@@ -27,22 +28,92 @@ internal object ExtensionInstallHelper {
     }
 
     /**
-     * Verifies a staged local `.xpi` file is a valid ZIP archive containing `manifest.json`
-     * before handing it off to GeckoView.
+     * Verifies a staged local `.xpi` file is a valid, bounded ZIP archive containing
+     * `manifest.json` before handing it off to GeckoView.
      */
-    fun validateXpiArchive(file: File): Result<Unit> {
+    fun validateXpiArchive(
+        file: File,
+        maxEntries: Int = MAX_ARCHIVE_ENTRIES,
+        maxManifestBytes: Long = MAX_MANIFEST_BYTES,
+        maxTotalUncompressedBytes: Long = MAX_TOTAL_UNCOMPRESSED_BYTES
+    ): Result<Unit> {
         if (!file.exists() || !file.isFile || file.length() <= 0L) {
             return Result.failure(IllegalArgumentException("Selected .xpi file is empty or unreadable"))
         }
         return runCatching {
+            require(maxEntries > 0 && maxManifestBytes >= 0L && maxTotalUncompressedBytes >= 0L) {
+                "Invalid archive validation limits"
+            }
             ZipFile(file).use { zip ->
                 val manifestEntry = zip.getEntry("manifest.json")
+                    ?.takeIf { !it.isDirectory }
                     ?: error("Not a valid Firefox extension: manifest.json is missing")
-                check(manifestEntry.size <= MAX_MANIFEST_BYTES) {
-                    "Extension manifest.json is unexpectedly large"
+                if (manifestEntry.size > maxManifestBytes) {
+                    error("Extension manifest.json is unexpectedly large")
+                }
+                val manifestBytes = zip.getInputStream(manifestEntry).use { input ->
+                    countStreamBytesBounded(
+                        input = input,
+                        limitBytes = maxManifestBytes,
+                        errorMessage = "Extension manifest.json is unexpectedly large"
+                    )
+                }
+                check(manifestBytes <= maxTotalUncompressedBytes) {
+                    "Extension archive exceeds maximum uncompressed size"
+                }
+
+                var entryCount = 0
+                var totalUncompressedBytes = manifestBytes
+                var skippedCheckedManifest = false
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    entryCount++
+                    check(entryCount <= maxEntries) {
+                        "Extension archive contains too many entries"
+                    }
+                    if (!skippedCheckedManifest && entry.name == manifestEntry.name && !entry.isDirectory) {
+                        skippedCheckedManifest = true
+                        continue
+                    }
+                    if (entry.isDirectory) continue
+
+                    val remainingBudget = maxTotalUncompressedBytes - totalUncompressedBytes
+                    val declaredSize = entry.size
+                    val entryBytes = if (declaredSize < 0L) {
+                        zip.getInputStream(entry).use { input ->
+                            countStreamBytesBounded(
+                                input = input,
+                                limitBytes = remainingBudget,
+                                errorMessage = "Extension archive exceeds maximum uncompressed size"
+                            )
+                        }
+                    } else {
+                        check(declaredSize <= remainingBudget) {
+                            "Extension archive exceeds maximum uncompressed size"
+                        }
+                        declaredSize
+                    }
+                    totalUncompressedBytes += entryBytes
                 }
             }
         }
+    }
+
+    internal fun countStreamBytesBounded(
+        input: InputStream,
+        limitBytes: Long,
+        errorMessage: String
+    ): Long {
+        val buffer = ByteArray(8 * 1024)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            check(read.toLong() <= limitBytes - total) { errorMessage }
+            total += read.toLong()
+        }
+        return total
     }
 
     fun formatInstallError(error: Throwable?): String {
@@ -77,5 +148,7 @@ internal object ExtensionInstallHelper {
             "Extension install failed (code $code)"
     }
 
-    private const val MAX_MANIFEST_BYTES = 5L * 1024L * 1024L
+    internal const val MAX_ARCHIVE_ENTRIES = 10_000
+    internal const val MAX_MANIFEST_BYTES = 5L * 1024L * 1024L
+    internal const val MAX_TOTAL_UNCOMPRESSED_BYTES = 200L * 1024L * 1024L
 }

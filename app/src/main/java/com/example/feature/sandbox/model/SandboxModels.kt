@@ -1,5 +1,7 @@
 package com.example.feature.sandbox.model
 
+import androidx.compose.runtime.Immutable
+
 import androidx.compose.ui.graphics.Color
 import com.example.core.ui.theme.DEFAULT_SANDBOX_COLOR_HEX
 import com.example.core.ui.theme.OrbitPresetHexes
@@ -32,6 +34,7 @@ object SandboxPresets {
     )
 }
 
+@Immutable
 data class SandboxModel(
     val id: String,
     val name: String,
@@ -49,6 +52,7 @@ data class SandboxModel(
     val accentColor: Color get() = Color(colorHex)
 }
 
+@Immutable
 data class SandboxUiState(
     val sandboxes: List<SandboxModel> = emptyList(),
     val isMultiProfileSupported: Boolean = false,

@@ -1,6 +1,7 @@
 package com.example.core.webengine
 
 import android.content.Context
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import com.example.feature.browser.webview.OrbitScrollBarMath
@@ -12,7 +13,10 @@ import kotlin.math.abs
  * Coordinates Opera-style vertical axis locking, web-content touch isolation, finger-linked
  * toolbar scrubbing, and compositor momentum fling transitions for [OrbitGeckoContainer].
  */
-internal class OrbitGeckoScrollController(context: Context) {
+internal class OrbitGeckoScrollController(
+    context: Context,
+    private val nowMsProvider: () -> Long = { SystemClock.uptimeMillis() }
+) {
 
     private enum class GestureAxis { NONE, VERTICAL, HORIZONTAL }
 
@@ -49,6 +53,7 @@ internal class OrbitGeckoScrollController(context: Context) {
     private val topRevealSafePx = 10f * density
     private val flingHideScrollDeltaPx = 48f * density
     private val flingShowScrollDeltaPx = 56f * density
+    private val maxSingleFrameFlingDeltaPx = (MAX_SINGLE_FRAME_FLING_DELTA_DP * density).coerceAtLeast(180f)
 
     private var downRawY = 0f
     private var barTrackLastRawY = 0f
@@ -67,6 +72,9 @@ internal class OrbitGeckoScrollController(context: Context) {
     private var gestureStartScrollY = 0
     private var hasScrolledDuringGesture = false
     private var flingScrollAccum = 0
+    private var isUserFlingActive = false
+    private var flingStartTimeMs = 0L
+    private var lastFlingFrameTimeMs = 0L
 
     fun resetForBoundSession(scrollY: Int) {
         lastReportedScrollY = scrollY
@@ -76,6 +84,16 @@ internal class OrbitGeckoScrollController(context: Context) {
         touchDetailPendingThisGesture = false
         moveDetailQueriesThisGesture = 0
         hasScrolledDuringGesture = false
+        clearUserFlingState()
+        resetBarTrackingState()
+    }
+
+    fun onNavigationReset(scrollY: Int = lastReportedScrollY) {
+        lastReportedScrollY = scrollY
+        gestureStartScrollY = scrollY
+        gestureAxis = GestureAxis.NONE
+        hasScrolledDuringGesture = false
+        clearUserFlingState()
         resetBarTrackingState()
     }
 
@@ -92,6 +110,7 @@ internal class OrbitGeckoScrollController(context: Context) {
         downRawY = rawY
         downEventTimeMs = eventTimeMs
         barTrackLastRawY = rawY
+        clearUserFlingState()
         resetBarTrackingState()
         barsStartedHiddenThisGesture = barsCurrentlyHidden
         gestureAxis = GestureAxis.NONE
@@ -112,6 +131,7 @@ internal class OrbitGeckoScrollController(context: Context) {
         moveDetailQueriesThisGesture = 0
         barAccumDy = 0f
         hasClearedBarSlop = false
+        clearUserFlingState()
         settleScrubOnMultiTouch()
     }
 
@@ -244,13 +264,19 @@ internal class OrbitGeckoScrollController(context: Context) {
         val coordinator = chromeScrollCoordinator
         if (coordinator?.isScrubbing == true) return scrollY > 0
 
-        if (barsCurrentlyHidden && scrollY <= topRevealSafePx && scrollY < prevScrollY) {
+        val delta = scrollY - prevScrollY
+        val activeFling = if (!isPointerDown && delta != 0) {
+            validateAndAdvanceUserFling(abs(delta))
+        } else {
+            false
+        }
+
+        if (barsCurrentlyHidden && scrollY <= topRevealSafePx && scrollY < prevScrollY && (isPointerDown || activeFling)) {
             setBarsHiddenStateAndNotify(hidden = false, coordinator = coordinator)
             return scrollY > 0
         }
 
-        if (!isPointerDown && scrollY != prevScrollY) {
-            val delta = scrollY - prevScrollY
+        if (activeFling && delta != 0) {
             flingScrollAccum = if ((delta > 0 && flingScrollAccum < 0) || (delta < 0 && flingScrollAccum > 0)) {
                 delta
             } else {
@@ -275,6 +301,12 @@ internal class OrbitGeckoScrollController(context: Context) {
     fun onFinishGesture(event: MotionEvent, scrollY: Int, velocityY: Float, isCancelled: Boolean = false) {
         isPointerDown = false
         val coordinator = chromeScrollCoordinator
+        val shouldStartUserFling = !isCancelled &&
+            scrollToHideEnabled &&
+            !wasMultiTouchGesture &&
+            !touchInputBlockedForBars &&
+            gestureAxis == GestureAxis.VERTICAL &&
+            hasClearedBarSlop
         if (!isCancelled && scrollToHideEnabled && !wasMultiTouchGesture && !touchInputBlockedForBars && gestureAxis != GestureAxis.HORIZONTAL) {
             if (coordinator != null && hasClearedBarSlop) {
                 val targetVisible = OrbitScrollBarMath.resolveReleaseVisibility(
@@ -301,6 +333,14 @@ internal class OrbitGeckoScrollController(context: Context) {
         } else {
             coordinator?.settleIfInterrupted()
         }
+        if (shouldStartUserFling) {
+            val nowMs = nowMsProvider()
+            isUserFlingActive = true
+            flingStartTimeMs = nowMs
+            lastFlingFrameTimeMs = nowMs
+        } else {
+            clearUserFlingState()
+        }
         hasClearedBarSlop = false
         touchDetailPendingThisGesture = false
         moveDetailQueriesThisGesture = 0
@@ -312,6 +352,7 @@ internal class OrbitGeckoScrollController(context: Context) {
         isPointerDown = false
         touchDetailPendingThisGesture = false
         moveDetailQueriesThisGesture = 0
+        clearUserFlingState()
     }
 
     fun resetAll() {
@@ -322,6 +363,7 @@ internal class OrbitGeckoScrollController(context: Context) {
         moveDetailQueriesThisGesture = 0
         gestureAxis = GestureAxis.NONE
         hasScrolledDuringGesture = false
+        clearUserFlingState()
         resetBarTrackingState()
         chromeScrollCoordinator?.settleIfInterrupted()
     }
@@ -367,6 +409,29 @@ internal class OrbitGeckoScrollController(context: Context) {
         onScrollBarsVisibilityChanged?.invoke(!hidden)
     }
 
+    private fun validateAndAdvanceUserFling(absDeltaPx: Int): Boolean {
+        if (!isUserFlingActive) return false
+        val nowMs = nowMsProvider()
+        val idleElapsed = (nowMs - lastFlingFrameTimeMs).coerceAtLeast(0L)
+        val totalElapsed = (nowMs - flingStartTimeMs).coerceAtLeast(0L)
+        if (idleElapsed > FLING_FRAME_IDLE_MS ||
+            totalElapsed > FLING_MAX_WINDOW_MS ||
+            absDeltaPx > maxSingleFrameFlingDeltaPx
+        ) {
+            clearUserFlingState()
+            flingScrollAccum = 0
+            return false
+        }
+        lastFlingFrameTimeMs = nowMs
+        return true
+    }
+
+    private fun clearUserFlingState() {
+        isUserFlingActive = false
+        flingStartTimeMs = 0L
+        lastFlingFrameTimeMs = 0L
+    }
+
     private fun resetBarTrackingState() {
         barAccumDy = 0f
         barNetDragDy = 0f
@@ -379,5 +444,8 @@ internal class OrbitGeckoScrollController(context: Context) {
         private const val MAX_MOVE_DETAIL_QUERIES = 1
         internal const val PULL_DETAIL_GRACE_MS = 65L
         internal const val PULL_IMMEDIATE_OVERRIDE_SLOP_MULT = 4.2f
+        internal const val FLING_FRAME_IDLE_MS = 450L
+        internal const val FLING_MAX_WINDOW_MS = 2200L
+        internal const val MAX_SINGLE_FRAME_FLING_DELTA_DP = 280f
     }
 }

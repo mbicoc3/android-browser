@@ -63,7 +63,7 @@ import com.example.core.database.entity.VaultNoteEntity
         TabGroupEntity::class,
         SessionSnapshotEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = true
 )
 abstract class OrbitDatabase : RoomDatabase() {
@@ -371,6 +371,16 @@ abstract class OrbitDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_browser_tabs_position` ON `browser_tabs` (`position`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_browser_tabs_sandboxId` ON `browser_tabs` (`sandboxId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_browser_tabs_groupId` ON `browser_tabs` (`groupId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_downloads_status` ON `downloads` (`status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_downloads_createdAt` ON `downloads` (`createdAt`)")
+            }
+        }
+
         internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_2_3,
             MIGRATION_3_4,
@@ -381,7 +391,8 @@ abstract class OrbitDatabase : RoomDatabase() {
             MIGRATION_8_9,
             MIGRATION_9_10,
             MIGRATION_10_11,
-            MIGRATION_11_12
+            MIGRATION_11_12,
+            MIGRATION_12_13
         )
 
         fun getInstance(context: Context): OrbitDatabase {

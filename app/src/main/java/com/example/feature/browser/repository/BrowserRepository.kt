@@ -337,9 +337,52 @@ class BrowserRepository(
         }
     }
 
+    suspend fun syncStandardTabOrder(tabs: List<BrowserTabModel>, activeTabId: String?) {
+        val standardTabs = tabs.filter { !it.isIncognito }
+        if (standardTabs.isEmpty()) return
+        val now = System.currentTimeMillis()
+        tabWriteMutex.withLock {
+            val resolvedActiveId = when {
+                !activeTabId.isNullOrBlank() && standardTabs.any { it.id == activeTabId } -> activeTabId
+                else -> {
+                    val existingActiveId = tabDao.getStandardTabsSnapshot().firstOrNull { it.isActive }?.id
+                    existingActiveId?.takeIf { id -> standardTabs.any { it.id == id } }
+                        ?: standardTabs.maxByOrNull { it.lastActiveAt }?.id
+                }
+            }
+            val entities = standardTabs.mapIndexed { idx, tab ->
+                BrowserTabEntity(
+                    id = tab.id,
+                    title = tab.title,
+                    url = tab.url,
+                    isIncognito = false,
+                    isDesktopMode = tab.isDesktopMode,
+                    isActive = tab.id == resolvedActiveId,
+                    position = idx,
+                    updatedAt = tab.lastActiveAt.takeIf { it > 0L } ?: now,
+                    sandboxId = tab.sandboxId,
+                    groupId = tab.groupId
+                )
+            }
+            tabDao.upsertAll(entities)
+        }
+    }
+
     suspend fun deleteStandardTab(tabId: String) {
         tabWriteMutex.withLock {
             tabDao.deleteTab(tabId)
+        }
+    }
+
+    suspend fun deleteStandardTabs(tabIds: Collection<String>) {
+        if (tabIds.isEmpty()) return
+        val ids = tabIds.distinct()
+        tabWriteMutex.withLock {
+            if (ids.size == 1) {
+                tabDao.deleteTab(ids.first())
+            } else {
+                tabDao.deleteTabs(ids)
+            }
         }
     }
 

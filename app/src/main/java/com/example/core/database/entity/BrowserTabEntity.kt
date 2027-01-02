@@ -1,9 +1,17 @@
 package com.example.core.database.entity
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "browser_tabs")
+@Entity(
+    tableName = "browser_tabs",
+    indices = [
+        Index(value = ["position"]),
+        Index(value = ["sandboxId"]),
+        Index(value = ["groupId"])
+    ]
+)
 data class BrowserTabEntity(
     @PrimaryKey val id: String,
     val title: String,

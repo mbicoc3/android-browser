@@ -13,12 +13,9 @@ import com.example.feature.passwords.autofill.SystemAutofillHelper
 import com.example.feature.passwords.domain.DomainMatcher
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
-import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.StorageController
 import java.io.File
-import java.io.FileOutputStream
-import java.lang.ref.WeakReference
 
 /**
  * Mozilla GeckoView-backed [WebEngineSession] wrapping [GeckoSession] and Orbit's
@@ -44,6 +41,8 @@ class GeckoWebEngineSession(
 
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val displayBridge = GeckoSessionDisplayBridge(mainHandler, appContext)
+    private val recoveryWatchdog = GeckoSessionRecoveryWatchdog(mainHandler)
     private val blobStaging = GeckoBlobStagingHelper(
         appContext = appContext,
         onDownloadStaged = ::dispatchDownloadRequest,
@@ -87,7 +86,6 @@ class GeckoWebEngineSession(
     @Volatile private var currentDocHost: String? = null
     @Volatile private var desktopMode: Boolean = initialDesktopMode
     @Volatile private var latestSessionState: GeckoSession.SessionState? = null
-    @Volatile private var attachedGeckoViewRef: WeakReference<GeckoView>? = null
     @Volatile private var isOpen = false
     @Volatile private var hasEverOpened = false
     @Volatile private var needsDisplayRebind = false
@@ -103,10 +101,8 @@ class GeckoWebEngineSession(
     @Volatile private var hasCompositedSinceAttach = false
     @Volatile private var blankRecoveryAttemptedForOpen = false
     @Volatile private var isCurrentlyLoading = false
-    @Volatile private var lastCrashRecoveryAtMs = 0L
     @Volatile private var lastLoadFailed = false
     @Volatile private var fallbackTabUrl: String? = initialDispatchedUrl
-    @Volatile private var pendingBlankWatchdog: Runnable? = null
 
     val isDesktopModeEnabled: Boolean get() = desktopMode
 
@@ -118,24 +114,12 @@ class GeckoWebEngineSession(
     init {
         GeckoSessionDelegates.setAppContext(appContext)
         val prefs = preferencesProvider()
-        val settings = GeckoSessionSettings.Builder()
-            .usePrivateMode(isIncognito)
-            .apply {
-                if (!isIncognito && !sandboxProfileName.isNullOrBlank()) {
-                    contextId(sandboxProfileName)
-                }
-            }
-            .useTrackingProtection(prefs.blockTrackers)
-            .allowJavascript(prefs.javaScriptEnabled)
-            .userAgentMode(
-                if (initialDesktopMode) {
-                    GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
-                } else {
-                    GeckoSessionSettings.USER_AGENT_MODE_MOBILE
-                }
-            )
-            .build()
-
+        val settings = GeckoSessionFeatureOps.buildInitialSettings(
+            isIncognito = isIncognito,
+            sandboxProfileName = sandboxProfileName,
+            initialDesktopMode = initialDesktopMode,
+            prefs = prefs
+        )
         geckoSession = GeckoSession(settings)
         attachDelegates()
         if (!deferOpen) {
@@ -147,29 +131,26 @@ class GeckoWebEngineSession(
     }
 
     fun attachGeckoView(view: GeckoView?) {
-        val previous = attachedGeckoViewRef?.get()
-        if (previous !== view) {
+        if (displayBridge.attach(view)) {
             hasCompositedSinceAttach = false
         }
-        attachedGeckoViewRef = view?.let { WeakReference(it) }
     }
 
     fun detachGeckoView(view: GeckoView) {
-        if (attachedGeckoViewRef?.get() === view) {
-            attachedGeckoViewRef = null
+        if (displayBridge.detach(view)) {
             hasCompositedSinceAttach = false
-            cancelBlankWatchdog()
+            recoveryWatchdog.cancel()
         }
     }
 
     internal fun onHostWindowHidden() {
         hasCompositedSinceAttach = false
-        cancelBlankWatchdog()
+        recoveryWatchdog.cancel()
     }
 
     internal fun onHostWindowVisible() {
         if (isDestroyed || !isAppInForeground) return
-        val view = attachedGeckoViewRef?.get() as? OrbitGeckoView ?: return
+        val view = displayBridge.currentView() as? OrbitGeckoView ?: return
         if (!geckoSession.isOpen) return
         val needsRefresh = GeckoSessionRuntimeSupport.shouldRefreshSurfaceOnForeground(
             isAppForeground = isAppInForeground,
@@ -200,7 +181,7 @@ class GeckoWebEngineSession(
     internal fun setAppForeground(inForeground: Boolean) {
         isAppInForeground = inForeground
         if (!inForeground) {
-            cancelBlankWatchdog()
+            recoveryWatchdog.cancel()
         }
     }
 
@@ -217,40 +198,19 @@ class GeckoWebEngineSession(
     }
 
     internal fun rebindDisplayIfNeeded(force: Boolean = false) {
-        if (isDestroyed) return
-        val perform = {
-            val view = attachedGeckoViewRef?.get()
-            if (view != null && !isDestroyed && geckoSession.isOpen) {
-                if (force || needsDisplayRebind || view.session !== geckoSession) {
-                    needsDisplayRebind = false
-                    if (view.session != null) {
-                        runCatching { view.releaseSession() }
-                    }
-                    runCatching { view.setSession(geckoSession) }
-                    if (view is OrbitGeckoView) {
-                        view.refreshSurfaceIfAttached()
-                    } else {
-                        view.requestLayout()
-                        view.postInvalidateOnAnimation()
-                    }
-                }
-            }
-        }
-        if (Looper.myLooper() == Looper.getMainLooper()) perform() else mainHandler.post { perform() }
+        displayBridge.rebindIfNeeded(
+            geckoSession = geckoSession,
+            isDestroyed = { isDestroyed },
+            needsDisplayRebind = { needsDisplayRebind },
+            onRebindConsumed = { needsDisplayRebind = false },
+            force = force
+        )
     }
 
     fun applyRuntimeSettings(isDesktopMode: Boolean, preferences: BrowserPreferences) {
         val desktopChanged = desktopMode != isDesktopMode
         desktopMode = isDesktopMode
-        geckoSession.settings.apply {
-            allowJavascript = preferences.javaScriptEnabled
-            useTrackingProtection = preferences.blockTrackers
-            userAgentMode = if (isDesktopMode) {
-                GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
-            } else {
-                GeckoSessionSettings.USER_AGENT_MODE_MOBILE
-            }
-        }
+        GeckoSessionFeatureOps.applyRuntimeSettings(geckoSession, isDesktopMode, preferences)
         companionHost.pushSessionConfig(_currentUrl)
         if (desktopChanged && !UrlUtils.isStartPage(_currentUrl)) {
             reloadInternal(bypassCache = false)
@@ -259,7 +219,7 @@ class GeckoWebEngineSession(
 
     override fun loadUrl(url: String) {
         if (isDestroyed || url.isBlank()) return
-        cancelBlankWatchdog()
+        recoveryWatchdog.cancel()
         deferredExternalOpenPending = false
         lastLoadFailed = false
         needsRecoveryOnResume = false
@@ -281,7 +241,7 @@ class GeckoWebEngineSession(
 
     private fun reloadInternal(bypassCache: Boolean) {
         if (isDestroyed) return
-        cancelBlankWatchdog()
+        recoveryWatchdog.cancel()
         deferredExternalOpenPending = false
         val flags = GeckoSessionRuntimeSupport.resolveReloadFlags(
             forceBypassCache = bypassCache,
@@ -303,18 +263,10 @@ class GeckoWebEngineSession(
         )
         if (reopened || needsDisplayRebind || wasUnrendered) {
             rebindDisplayIfNeeded(force = true)
-            (attachedGeckoViewRef?.get() as? OrbitGeckoView)?.refreshSurfaceIfAttached()
+            displayBridge.refreshAttachedSurface()
         }
         if (isAppInForeground && !isSessionActive) {
-            isSessionActive = true
-            isEngineActive = true
-            isEngineFocused = true
-            runCatching {
-                geckoSession.setActive(true)
-                geckoSession.setFocused(true)
-                GeckoRuntimeManager.webExtensionControllerOrNull()?.setTabActive(geckoSession, true)
-            }
-            GeckoRuntimeManager.getSessionExtensionHost()?.onSessionActiveChanged(tabId, geckoSession, true)
+            activateEngineFocus(notifyHost = true)
         }
         isCurrentlyLoading = true
         if (shouldLoad && !recoveryUrl.isNullOrBlank()) {
@@ -349,19 +301,12 @@ class GeckoWebEngineSession(
             return
         }
         ensureOpen()
-        geckoSession.finder.find(query, 0).accept(
-            { res -> if (res != null) callbacks.onFindMatchesUpdated(tabId, res.current, res.total) },
-            { _ -> callbacks.onFindMatchesUpdated(tabId, 0, 0) }
-        )
+        GeckoSessionFeatureOps.findAllAsync(geckoSession, tabId, query, callbacks)
     }
 
     override fun findNext(forward: Boolean) {
         if (isDestroyed || (!isOpen && !geckoSession.isOpen)) return
-        val flags = if (forward) 0 else GeckoSession.FINDER_FIND_BACKWARDS
-        geckoSession.finder.find(null, flags).accept(
-            { res -> if (res != null) callbacks.onFindMatchesUpdated(tabId, res.current, res.total) },
-            { _ -> }
-        )
+        GeckoSessionFeatureOps.findNext(geckoSession, tabId, forward, callbacks)
     }
 
     override fun clearMatches() {
@@ -378,7 +323,7 @@ class GeckoWebEngineSession(
 
     override fun pauseSession() {
         if (isDestroyed) return
-        cancelBlankWatchdog()
+        recoveryWatchdog.cancel()
         syncExternalOpenStateIfNeeded()
         if (!isOpen && !geckoSession.isOpen) {
             isSessionActive = false
@@ -428,31 +373,13 @@ class GeckoWebEngineSession(
         val shouldActivate = !isSessionActive || forceActiveSync || reopened || shouldRecoverNow
         if (shouldActivate && isAppInForeground) {
             val wasActive = isSessionActive
-            isSessionActive = true
-            isEngineActive = true
-            isEngineFocused = true
-            runCatching { geckoSession.setActive(true) }
-            runCatching {
-                geckoSession.setFocused(true)
-                GeckoRuntimeManager.webExtensionControllerOrNull()?.setTabActive(geckoSession, true)
-            }
-            if (!wasActive || forceActiveSync) {
-                GeckoRuntimeManager.getSessionExtensionHost()?.onSessionActiveChanged(tabId, geckoSession, true)
-            }
-            val view = attachedGeckoViewRef?.get()
-            val needsSurfaceRefresh = view is OrbitGeckoView && (
-                GeckoSessionRuntimeSupport.shouldRefreshSurfaceOnForeground(
-                    isAppForeground = isAppInForeground,
-                    isViewAttached = view.isAttachedToWindow,
-                    hasCompositedSinceAttach = hasCompositedSinceAttach,
-                    needsDisplayRebind = needsDisplayRebind
-                ) || view.session !== geckoSession
+            activateEngineFocus(notifyHost = !wasActive || forceActiveSync)
+            displayBridge.refreshSurfaceAfterActivate(
+                geckoSession = geckoSession,
+                isAppForeground = isAppInForeground,
+                hasCompositedSinceAttach = hasCompositedSinceAttach,
+                needsDisplayRebind = needsDisplayRebind
             )
-            if (needsSurfaceRefresh) {
-                view.refreshSurfaceIfAttached()
-            } else {
-                view?.postInvalidateOnAnimation()
-            }
         }
         if (shouldRecoverNow) {
             restoreOrReloadAfterProcessLoss()
@@ -477,7 +404,7 @@ class GeckoWebEngineSession(
 
     override fun restoreSessionState(inState: Bundle): Boolean {
         val snapshot = GeckoSessionRuntimeSupport.readSessionSnapshot(inState) ?: return false
-        cancelBlankWatchdog()
+        recoveryWatchdog.cancel()
         ensureOpen(markRecoveryIfReopened = false)
         hasCompositedSinceOpen = false
         hasCompositedSinceAttach = false
@@ -498,12 +425,7 @@ class GeckoWebEngineSession(
     }
 
     override fun captureVisualPreview(onResult: (Bitmap?) -> Unit) {
-        val gv = attachedGeckoViewRef?.get()
-        if (gv == null || isDestroyed || !gv.isAttachedToWindow || gv.width <= 0 || gv.height <= 0) {
-            onResult(null)
-            return
-        }
-        gv.capturePixels().accept({ bmp -> onResult(bmp) }, { _ -> onResult(null) })
+        GeckoSessionFeatureOps.captureVisualPreview(displayBridge.currentView(), isDestroyed, onResult)
     }
 
     override fun fillCredentials(
@@ -544,51 +466,41 @@ class GeckoWebEngineSession(
         return companionHost.sendMediaDetectRequest(onResult)
     }
 
+    override fun extractReaderArticle(onResult: (String?) -> Unit): () -> Unit {
+        if (isDestroyed) {
+            onResult(null)
+            return {}
+        }
+        return companionHost.sendReaderExtractRequest(onResult)
+    }
+
     override fun saveAsPdf(outputFile: File, onResult: (Result<File>) -> Unit) {
         syncExternalOpenStateIfNeeded()
         if (isDestroyed || (!isOpen && !geckoSession.isOpen)) {
             onResult(Result.failure(IllegalStateException("Session closed")))
             return
         }
-        geckoSession.saveAsPdf().accept(
-            { stream ->
-                if (stream == null) {
-                    onResult(Result.failure(IllegalStateException("Empty PDF stream")))
-                    return@accept
-                }
-                blobStaging.executeIo {
-                    val res = runCatching {
-                        stream.use { input -> FileOutputStream(outputFile).use { input.copyTo(it) } }
-                        outputFile
-                    }
-                    mainHandler.post { onResult(res) }
-                }
-            },
-            { err -> onResult(Result.failure(err ?: IllegalStateException("PDF export failed"))) }
+        GeckoSessionFeatureOps.saveAsPdf(
+            geckoSession = geckoSession,
+            outputFile = outputFile,
+            mainHandler = mainHandler,
+            executeIo = blobStaging::executeIo,
+            onResult = onResult
         )
     }
 
     override fun destroySession() {
         if (isDestroyed) return
         isDestroyed = true
-        cancelBlankWatchdog()
+        recoveryWatchdog.cancel()
         companionHost.release()
         blobStaging.release()
         isSessionActive = false
         isEngineActive = false
         isEngineFocused = false
         val performTeardown = {
-            val attachedView = attachedGeckoViewRef?.get()
-            attachedGeckoViewRef?.clear()
-            attachedGeckoViewRef = null
             GeckoRuntimeManager.getSessionExtensionHost()?.unregisterSession(tabId, geckoSession)
-            if (attachedView != null) {
-                runCatching {
-                    if (attachedView.session === geckoSession) {
-                        attachedView.releaseSession()
-                    }
-                }
-            }
+            displayBridge.releaseForDestroy(geckoSession)
             runCatching {
                 if (isOpen || geckoSession.isOpen) {
                     GeckoRuntimeManager.webExtensionControllerOrNull()?.setTabActive(geckoSession, false)
@@ -599,10 +511,24 @@ class GeckoWebEngineSession(
                 }
             }
         }
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
             performTeardown()
         } else {
             mainHandler.post { performTeardown() }
+        }
+    }
+
+    private fun activateEngineFocus(notifyHost: Boolean) {
+        isSessionActive = true
+        isEngineActive = true
+        isEngineFocused = true
+        runCatching { geckoSession.setActive(true) }
+        runCatching {
+            geckoSession.setFocused(true)
+            GeckoRuntimeManager.webExtensionControllerOrNull()?.setTabActive(geckoSession, true)
+        }
+        if (notifyHost) {
+            GeckoRuntimeManager.getSessionExtensionHost()?.onSessionActiveChanged(tabId, geckoSession, true)
         }
     }
 
@@ -679,7 +605,7 @@ class GeckoWebEngineSession(
 
     private fun handleContentProcessLost() {
         if (isDestroyed) return
-        cancelBlankWatchdog()
+        recoveryWatchdog.cancel()
         isOpen = false
         isSessionActive = false
         isEngineActive = false
@@ -694,12 +620,10 @@ class GeckoWebEngineSession(
         val hasRecoverable = hasRecoverableTarget()
         val canRecoverNow = GeckoSessionRuntimeSupport.shouldRecoverProcessLossImmediately(
             isAppForeground = isAppInForeground,
-            isViewAttached = attachedGeckoViewRef?.get() != null
+            isViewAttached = displayBridge.isViewAttached()
         )
         if (canRecoverNow) {
-            val nowMs = System.currentTimeMillis()
-            if (GeckoSessionRuntimeSupport.shouldAttemptCrashRecovery(hasRecoverable, lastCrashRecoveryAtMs, nowMs)) {
-                lastCrashRecoveryAtMs = nowMs
+            if (recoveryWatchdog.shouldAttemptCrashRecovery(hasRecoverable, System.currentTimeMillis())) {
                 needsRecoveryOnResume = false
                 mainHandler.post {
                     if (isDestroyed || !isAppInForeground) {
@@ -708,16 +632,8 @@ class GeckoWebEngineSession(
                     }
                     ensureOpen(markRecoveryIfReopened = false)
                     rebindDisplayIfNeeded(force = true)
-                    if (attachedGeckoViewRef?.get() != null) {
-                        isSessionActive = true
-                        isEngineActive = true
-                        isEngineFocused = true
-                        runCatching {
-                            geckoSession.setActive(true)
-                            geckoSession.setFocused(true)
-                            GeckoRuntimeManager.webExtensionControllerOrNull()?.setTabActive(geckoSession, true)
-                        }
-                        GeckoRuntimeManager.getSessionExtensionHost()?.onSessionActiveChanged(tabId, geckoSession, true)
+                    if (displayBridge.isViewAttached()) {
+                        activateEngineFocus(notifyHost = true)
                     }
                     restoreOrReloadAfterProcessLoss()
                 }
@@ -737,7 +653,7 @@ class GeckoWebEngineSession(
 
     private fun restoreOrReloadAfterProcessLoss() {
         if (isDestroyed) return
-        cancelBlankWatchdog()
+        recoveryWatchdog.cancel()
         val recoveryUrl = pickEffectiveRecoveryUrl()
         val savedState = latestSessionState
         if (savedState != null) {
@@ -755,58 +671,39 @@ class GeckoWebEngineSession(
         }
     }
 
-    private fun pickEffectiveRecoveryUrl(): String? =
-        GeckoSessionRuntimeSupport.pickRecoverableUrl(
-            currentUrl = _currentUrl,
-            pendingTargetUrl = _pendingTargetUrl,
-            lastDispatchedUrl = _lastDispatchedUrl ?: fallbackTabUrl
-        ) ?: fallbackTabUrl?.takeIf { !UrlUtils.isStartPage(it) && it != UrlUtils.POPUP_BLANK_URL }
+    private fun pickEffectiveRecoveryUrl(): String? = recoveryWatchdog.pickEffectiveRecoveryUrl(
+        currentUrl = _currentUrl,
+        pendingTargetUrl = _pendingTargetUrl,
+        lastDispatchedUrl = _lastDispatchedUrl,
+        fallbackTabUrl = fallbackTabUrl
+    )
 
     private fun hasRecoverableTarget(): Boolean =
         latestSessionState != null || !pickEffectiveRecoveryUrl().isNullOrBlank()
 
-    private fun cancelBlankWatchdog() {
-        pendingBlankWatchdog?.let { mainHandler.removeCallbacks(it) }
-        pendingBlankWatchdog = null
-    }
-
     private fun scheduleBlankRecoveryWatchdogIfNeeded() {
-        if (!GeckoSessionRuntimeSupport.shouldTriggerBlankSessionRecovery(
-                isAppForeground = isAppInForeground,
-                isViewAttached = attachedGeckoViewRef?.get() != null,
-                isSessionActive = isSessionActive,
-                hasCompositedSinceOpen = hasCompositedSinceOpen,
-                isCurrentlyLoading = isCurrentlyLoading,
-                hasRecoverableTarget = hasRecoverableTarget(),
-                recoveryAttemptedForOpen = blankRecoveryAttemptedForOpen
-            )
-        ) {
-            return
-        }
-        cancelBlankWatchdog()
-        val task = Runnable {
-            pendingBlankWatchdog = null
-            if (isDestroyed) return@Runnable
-            if (GeckoSessionRuntimeSupport.shouldTriggerBlankSessionRecovery(
+        recoveryWatchdog.scheduleBlankRecoveryIfNeeded(
+            shouldTrigger = {
+                GeckoSessionRuntimeSupport.shouldTriggerBlankSessionRecovery(
                     isAppForeground = isAppInForeground,
-                    isViewAttached = attachedGeckoViewRef?.get() != null,
+                    isViewAttached = displayBridge.isViewAttached(),
                     isSessionActive = isSessionActive,
                     hasCompositedSinceOpen = hasCompositedSinceOpen,
                     isCurrentlyLoading = isCurrentlyLoading,
                     hasRecoverableTarget = hasRecoverableTarget(),
                     recoveryAttemptedForOpen = blankRecoveryAttemptedForOpen
                 )
-            ) {
-                val recoveryUrl = pickEffectiveRecoveryUrl() ?: return@Runnable
+            },
+            isDestroyed = { isDestroyed },
+            pickRecoveryUrl = ::pickEffectiveRecoveryUrl,
+            onTriggerRecovery = { recoveryUrl ->
                 blankRecoveryAttemptedForOpen = true
                 rebindDisplayIfNeeded(force = true)
                 isCurrentlyLoading = true
                 _pendingTargetUrl = recoveryUrl
                 runCatching { geckoSession.loadUri(recoveryUrl) }
             }
-        }
-        pendingBlankWatchdog = task
-        mainHandler.postDelayed(task, GeckoSessionRuntimeSupport.BLANK_RECOVERY_WATCHDOG_MS)
+        )
     }
 
     private fun dispatchDownloadRequest(req: EngineDownloadRequest) {
@@ -879,13 +776,13 @@ class GeckoWebEngineSession(
                     get() = self.isCurrentlyLoading
                     set(value) {
                         self.isCurrentlyLoading = value
-                        if (value) self.cancelBlankWatchdog()
+                        if (value) self.recoveryWatchdog.cancel()
                     }
                 override var hasCompositedSinceOpen: Boolean
                     get() = self.hasCompositedSinceOpen
                     set(value) {
                         self.hasCompositedSinceOpen = value
-                        if (value) self.cancelBlankWatchdog()
+                        if (value) self.recoveryWatchdog.cancel()
                     }
                 override var hasCompositedSinceAttach: Boolean
                     get() = self.hasCompositedSinceAttach
@@ -903,7 +800,7 @@ class GeckoWebEngineSession(
                     lastKnownScrollY = scrollY
                     onScrollPositionChanged(scrollY)
                 }
-                override fun printContext(): Context? = self.attachedGeckoViewRef?.get()?.context ?: self.appContext
+                override fun printContext(): Context? = self.displayBridge.printContext()
             }
         )
     }

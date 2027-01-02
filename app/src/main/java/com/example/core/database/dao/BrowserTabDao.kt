@@ -27,6 +27,9 @@ interface BrowserTabDao {
     @Query("DELETE FROM browser_tabs WHERE id = :tabId")
     suspend fun deleteTab(tabId: String)
 
+    @Query("DELETE FROM browser_tabs WHERE id IN (:tabIds)")
+    suspend fun deleteTabs(tabIds: List<String>)
+
     @Query("DELETE FROM browser_tabs WHERE sandboxId = :sandboxId")
     suspend fun deleteTabsBySandbox(sandboxId: String)
 

@@ -1,5 +1,8 @@
 package com.example.feature.browser.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -94,7 +97,9 @@ fun OmniboxMultiPurposePanel(
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
-    val hasClipboardText = OrbitClipboardHelper.hasClipboardText(context, clipboardManager)
+    val hasClipboardText = remember(isInputFocused, isStartPage, currentUrl) {
+        OrbitClipboardHelper.hasClipboardText(context, clipboardManager)
+    }
     val trimmedQuery = query.trim()
     val queryIsDirectUrl = remember(trimmedQuery) { UrlUtils.looksLikeDirectUrl(trimmedQuery) }
 
@@ -114,6 +119,12 @@ fun OmniboxMultiPurposePanel(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(max = maxPanelHeight)
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = 0.88f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
             .verticalScroll(rememberScrollState())
             .padding(bottom = OrbitSpacing.xs)
     ) {
@@ -202,7 +213,11 @@ fun OmniboxMultiPurposePanel(
                 contentPadding = PaddingValues(horizontal = OrbitSpacing.sm, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                items(SearchEngine.entries) { engine ->
+                items(
+                    items = SearchEngine.entries,
+                    key = { it.id },
+                    contentType = { "engine_pill" }
+                ) { engine ->
                     OrbitSegmentPill(
                         label = engine.displayName,
                         selected = engine == activeSearchEngine,
@@ -286,8 +301,7 @@ fun OmniboxMultiPurposePanel(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(
-                        onClick = { callbacks.onFillOmniboxText(suggestion) },
-                        modifier = Modifier.size(36.dp)
+                        onClick = { callbacks.onFillOmniboxText(suggestion) }
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.NorthWest,

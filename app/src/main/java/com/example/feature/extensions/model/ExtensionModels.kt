@@ -1,9 +1,11 @@
 package com.example.feature.extensions.model
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.Stable
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebExtension
 
+@Stable
 data class InstalledExtensionUi(
     val id: String,
     val name: String,

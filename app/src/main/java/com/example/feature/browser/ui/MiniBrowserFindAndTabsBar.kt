@@ -38,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -238,41 +239,47 @@ internal fun MiniRunningTabsStrip(
                 stringResource(R.string.mini_browser_main_tabs_label)
             }
             val modeCount = if (showMainTabs) effectiveMiniTabs.size else tabs.size
-            Surface(
-                onClick = { showMainTabs = !showMainTabs },
-                shape = CircleShape,
-                color = if (showMainTabs) palette.activeFill else palette.tile,
-                border = BorderStroke(
-                    width = OrbitBorders.Hairline,
-                    color = if (showMainTabs) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f) else palette.hairline
-                ),
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .height(32.dp)
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .clickable { showMainTabs = !showMainTabs }
                     .testTag("mini_strip_mode_toggle")
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                Surface(
+                    shape = CircleShape,
+                    color = if (showMainTabs) palette.activeFill else palette.tile,
+                    border = BorderStroke(
+                        width = OrbitBorders.Hairline,
+                        color = if (showMainTabs) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f) else palette.hairline
+                    ),
+                    modifier = Modifier.height(32.dp)
                 ) {
-                    Icon(
-                        imageVector = if (showMainTabs) Icons.Outlined.Public else Icons.Outlined.Tab,
-                        contentDescription = null,
-                        tint = if (showMainTabs) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = modeLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (showMainTabs) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = modeCount.toString(),
-                        style = OrbitTextStyles.MonoCaption,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (showMainTabs) Icons.Outlined.Public else Icons.Outlined.Tab,
+                            contentDescription = null,
+                            tint = if (showMainTabs) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = modeLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (showMainTabs) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = modeCount.toString(),
+                            style = OrbitTextStyles.MonoCaption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -280,49 +287,60 @@ internal fun MiniRunningTabsStrip(
         if (!showMainTabs) {
             item(key = "mini_add_tab") {
                 val atLimit = effectiveMiniTabs.size >= MINI_BROWSER_MAX_TABS
-                Surface(
-                    onClick = onNewMiniTab,
-                    enabled = !atLimit,
-                    shape = CircleShape,
-                    color = palette.panel,
-                    border = BorderStroke(OrbitBorders.Hairline, palette.hairline),
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = !atLimit, onClick = onNewMiniTab)
                         .testTag("mini_browser_new_mini_tab_button")
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = stringResource(R.string.mini_browser_new_mini_tab),
-                            tint = if (atLimit) {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                            modifier = Modifier.size(16.dp)
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.panel,
+                        border = BorderStroke(OrbitBorders.Hairline, palette.hairline),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = stringResource(R.string.mini_browser_new_mini_tab),
+                                tint = if (atLimit) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }
 
             if (activeMainHasDiffWebUrl) {
                 item(key = "mini_pull_active") {
-                    Surface(
-                        onClick = onPullActiveTabToMini,
-                        shape = CircleShape,
-                        color = palette.panel,
-                        border = BorderStroke(OrbitBorders.Hairline, palette.hairline),
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onPullActiveTabToMini)
                             .testTag("mini_browser_pull_active_tab")
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.ArrowDownward,
-                                contentDescription = stringResource(R.string.mini_browser_pull_main),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(15.dp)
-                            )
+                        Surface(
+                            shape = CircleShape,
+                            color = palette.panel,
+                            border = BorderStroke(OrbitBorders.Hairline, palette.hairline),
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ArrowDownward,
+                                    contentDescription = stringResource(R.string.mini_browser_pull_main),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -340,34 +358,28 @@ internal fun MiniRunningTabsStrip(
                 val accent = if (miniTab.isIncognito) OrbitIncognitoPurple else MaterialTheme.colorScheme.primary
                 val showClose = effectiveMiniTabs.size > 1
 
-                Surface(
-                    shape = CircleShape,
-                    color = if (isSelected) palette.activeFill else palette.panel,
-                    border = BorderStroke(
-                        width = if (isSelected) 1.dp else OrbitBorders.Hairline,
-                        color = if (isSelected) accent.copy(alpha = 0.55f) else palette.hairline
-                    ),
-                    modifier = Modifier
-                        .height(32.dp)
-                        .clip(CircleShape)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.height(48.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.widthIn(max = 160.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isSelected) palette.activeFill else palette.panel,
+                        border = BorderStroke(
+                            width = if (isSelected) 1.dp else OrbitBorders.Hairline,
+                            color = if (isSelected) accent.copy(alpha = 0.55f) else palette.hairline
+                        ),
+                        modifier = Modifier.height(32.dp)
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                             modifier = Modifier
-                                .weight(1f, fill = false)
-                                .clickable { onSelectMiniTab(miniTab.id) }
+                                .widthIn(max = 160.dp)
                                 .padding(
                                     start = 10.dp,
-                                    end = if (showClose) 4.dp else 10.dp,
-                                    top = 6.dp,
-                                    bottom = 6.dp
-                                )
-                                .testTag("mini_tab_${miniTab.id}")
+                                    end = if (showClose) 36.dp else 10.dp
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             when {
                                 miniTab.isIncognito -> Icon(
@@ -399,11 +411,23 @@ internal fun MiniRunningTabsStrip(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                    }
+                    Row(
+                        modifier = Modifier.matchParentSize(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clickable { onSelectMiniTab(miniTab.id) }
+                                .testTag("mini_tab_${miniTab.id}")
+                        )
                         if (showClose) {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(width = 28.dp, height = 32.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .clickable { onCloseMiniTab(miniTab.id) }
                                     .testTag("mini_tab_close_${miniTab.id}")
@@ -412,7 +436,9 @@ internal fun MiniRunningTabsStrip(
                                     imageVector = Icons.Outlined.Close,
                                     contentDescription = stringResource(R.string.mini_browser_close_mini_tab),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier
+                                        .padding(start = 12.dp)
+                                        .size(13.dp)
                                 )
                             }
                         }
@@ -421,22 +447,28 @@ internal fun MiniRunningTabsStrip(
             }
         } else {
             item(key = "mini_new_main_tab") {
-                Surface(
-                    onClick = onNewMainTab,
-                    shape = CircleShape,
-                    color = palette.panel,
-                    border = BorderStroke(OrbitBorders.Hairline, palette.hairline),
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onNewMainTab)
                         .testTag("mini_browser_new_tab_button")
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = stringResource(R.string.mini_browser_new_main_tab),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.panel,
+                        border = BorderStroke(OrbitBorders.Hairline, palette.hairline),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = stringResource(R.string.mini_browser_new_main_tab),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -451,15 +483,10 @@ internal fun MiniRunningTabsStrip(
                         ?: UrlUtils.extractHost(tab.url).ifBlank { stringResource(R.string.tabs_default_title) }
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = if (isMainActive) palette.activeFill else palette.panel,
-                    border = BorderStroke(
-                        width = if (isMainActive) 1.dp else OrbitBorders.Hairline,
-                        color = if (isMainActive) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f) else palette.hairline
-                    ),
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .height(32.dp)
+                        .minimumInteractiveComponentSize()
                         .clip(CircleShape)
                         .combinedClickable(
                             onClick = { onSelectMainTab(tab.id) },
@@ -467,46 +494,56 @@ internal fun MiniRunningTabsStrip(
                         )
                         .testTag("mini_running_tab_${tab.id}")
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .widthIn(max = 152.dp)
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isMainActive) palette.activeFill else palette.panel,
+                        border = BorderStroke(
+                            width = if (isMainActive) 1.dp else OrbitBorders.Hairline,
+                            color = if (isMainActive) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f) else palette.hairline
+                        ),
+                        modifier = Modifier.height(32.dp)
                     ) {
-                        when {
-                            tab.isIncognito -> Icon(
-                                imageVector = Icons.Outlined.Security,
-                                contentDescription = null,
-                                tint = OrbitIncognitoPurple,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            isMainActive -> Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
-                            )
-                            else -> Icon(
-                                imageVector = Icons.Outlined.Tab,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(12.dp)
+                        Row(
+                            modifier = Modifier
+                                .widthIn(max = 152.dp)
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            when {
+                                tab.isIncognito -> Icon(
+                                    imageVector = Icons.Outlined.Security,
+                                    contentDescription = null,
+                                    tint = OrbitIncognitoPurple,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                isMainActive -> Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
+                                else -> Icon(
+                                    imageVector = Icons.Outlined.Tab,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (isMainActive) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = if (isMainActive) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (isMainActive) FontWeight.SemiBold else FontWeight.Medium
-                            ),
-                            color = if (isMainActive) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
             }

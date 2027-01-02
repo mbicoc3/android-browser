@@ -1,6 +1,7 @@
 package com.example.core.network
 
 import com.example.core.datastore.SiteUnblockMode
+import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -51,8 +52,14 @@ class OrbitLocalUnblockProxy(
     internal var allowLoopbackUpstreamForTests: Boolean = false
     internal var segmentDelayMs: Long = 4L
     internal var firstByteTimeoutMs: Int = DEFAULT_FIRST_BYTE_TIMEOUT_MS
+    internal var downstreamIdleTimeoutMs: Long = DEFAULT_DOWNSTREAM_IDLE_TIMEOUT_MS
+    internal var maxWorkersPerPool: Int = DEFAULT_MAX_WORKERS_PER_POOL
     @Volatile
     internal var onBypassRecorded: (() -> Unit)? = null
+
+    @Volatile
+    internal var lastClientIoError: String? = null
+        private set
 
     private val running = AtomicBoolean(false)
     private val bypassedRequests = AtomicLong(0L)
@@ -64,7 +71,10 @@ class OrbitLocalUnblockProxy(
     private var serverSocket: ServerSocket? = null
 
     @Volatile
-    private var executor: ThreadPoolExecutor? = null
+    private var clientExecutor: ThreadPoolExecutor? = null
+
+    @Volatile
+    private var downstreamExecutor: ThreadPoolExecutor? = null
 
     @Volatile
     private var acceptThread: Thread? = null
@@ -84,13 +94,16 @@ class OrbitLocalUnblockProxy(
 
         val loopback = InetAddress.getByName("127.0.0.1")
         val bound = ServerSocket(0, 64, loopback)
-        val pool = createWorkerPool()
+        val cap = maxWorkersPerPool.coerceIn(1, MAX_ALLOWED_WORKERS_PER_POOL)
+        val cPool = createWorkerPool("orbit-unblock-client", cap)
+        val dPool = createWorkerPool("orbit-unblock-down", cap)
         serverSocket = bound
-        executor = pool
+        clientExecutor = cPool
+        downstreamExecutor = dPool
         running.set(true)
 
         val thread = Thread(
-            { acceptLoop(bound, pool) },
+            { acceptLoop(bound, cPool) },
             "orbit-unblock-accept-${bound.localPort}"
         ).apply {
             isDaemon = true
@@ -107,26 +120,32 @@ class OrbitLocalUnblockProxy(
         serverSocket = null
         acceptThread?.interrupt()
         acceptThread = null
-        executor?.shutdownNow()
-        executor = null
+        clientExecutor?.shutdownNow()
+        clientExecutor = null
+        downstreamExecutor?.shutdownNow()
+        downstreamExecutor = null
         activeConnections.set(0)
     }
 
-    private fun createWorkerPool(): ThreadPoolExecutor {
+    private fun createWorkerPool(prefix: String, maxThreads: Int): ThreadPoolExecutor {
+        val safeMax = maxThreads.coerceIn(1, MAX_ALLOWED_WORKERS_PER_POOL)
+        val safeCore = minOf(CORE_WORKERS_PER_POOL, safeMax)
         val factory = ThreadFactory { runnable ->
-            Thread(runnable, "orbit-unblock-worker-${threadSeq.getAndIncrement()}").apply {
+            Thread(runnable, "$prefix-${threadSeq.getAndIncrement()}").apply {
                 isDaemon = true
             }
         }
         return ThreadPoolExecutor(
-            16,
-            1024,
-            30L,
+            safeCore,
+            safeMax,
+            WORKER_KEEP_ALIVE_SECONDS,
             TimeUnit.SECONDS,
             SynchronousQueue(),
             factory,
             ThreadPoolExecutor.AbortPolicy()
-        )
+        ).apply {
+            allowCoreThreadTimeOut(true)
+        }
     }
 
     private fun acceptLoop(server: ServerSocket, pool: ThreadPoolExecutor) {
@@ -136,10 +155,14 @@ class OrbitLocalUnblockProxy(
             } catch (_: IOException) {
                 break
             }
-            val submitted = runCatching {
+            val submitted = try {
                 pool.execute { handleClient(client) }
                 true
-            }.getOrDefault(false)
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                false
+            } catch (_: OutOfMemoryError) {
+                false
+            }
             if (!submitted) {
                 runCatching {
                     client.getOutputStream().write(RESPONSE_503)
@@ -157,7 +180,7 @@ class OrbitLocalUnblockProxy(
             clientSocket.tcpNoDelay = true
             clientSocket.soTimeout = HEADER_READ_TIMEOUT_MS
 
-            val clientIn = clientSocket.getInputStream()
+            val clientIn = BufferedInputStream(clientSocket.getInputStream(), HEADER_BUFFER_BYTES)
             val clientOut = clientSocket.getOutputStream()
 
             val headerText = readHttpHeaderBlock(clientIn) ?: return
@@ -244,8 +267,11 @@ class OrbitLocalUnblockProxy(
             }
         } catch (_: HeaderTooLargeException) {
             runCatching { writeErrorResponse(clientSocket.getOutputStream(), RESPONSE_400) }
-        } catch (_: IOException) {
-            // Normal socket closure / aborted page navigation
+        } catch (e: IOException) {
+            // Normal socket closure / aborted page navigation; capture unexpected active-proxy IO failures
+            if (running.get() && !clientSocket.isClosed) {
+                lastClientIoError = e.message ?: e.javaClass.simpleName
+            }
         } finally {
             closeQuietly(upstreamSocket)
             closeQuietly(clientSocket)
@@ -388,13 +414,15 @@ class OrbitLocalUnblockProxy(
         val upstreamIn = upstreamSocket.getInputStream()
         val upstreamOut = upstreamSocket.getOutputStream()
         val downstreamDone = CountDownLatch(1)
+        val lastDownstreamActivityMs = AtomicLong(System.currentTimeMillis())
 
         val downTask = Runnable {
             try {
                 pumpStream(
                     input = upstreamIn,
                     output = clientOut,
-                    socketToClearTimeoutOnFirstByte = upstreamSocket
+                    socketToClearTimeoutOnFirstByte = upstreamSocket,
+                    activityTimestampMs = lastDownstreamActivityMs
                 )
                 runCatching { clientSocket.shutdownOutput() }
             } catch (_: IOException) {
@@ -405,10 +433,17 @@ class OrbitLocalUnblockProxy(
             }
         }
 
-        val submitted = runCatching {
-            executor?.execute(downTask) ?: throw IOException("Proxy executor stopped")
+        val submitted = try {
+            val dPool = downstreamExecutor ?: throw IOException("Proxy executor stopped")
+            dPool.execute(downTask)
             true
-        }.getOrDefault(false)
+        } catch (_: IOException) {
+            false
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            false
+        } catch (_: OutOfMemoryError) {
+            false
+        }
 
         if (!submitted) {
             downstreamDone.countDown()
@@ -424,13 +459,47 @@ class OrbitLocalUnblockProxy(
             closeQuietly(upstreamSocket)
             closeQuietly(clientSocket)
         }
-        runCatching { downstreamDone.await(60, TimeUnit.SECONDS) }
+        awaitDownstreamCompletion(
+            downstreamDone = downstreamDone,
+            lastDownstreamActivityMs = lastDownstreamActivityMs,
+            idleTimeoutMs = downstreamIdleTimeoutMs
+        )
+    }
+
+    internal fun awaitDownstreamCompletion(
+        downstreamDone: CountDownLatch,
+        lastDownstreamActivityMs: AtomicLong,
+        idleTimeoutMs: Long,
+        pollIntervalMs: Long = DOWNSTREAM_POLL_INTERVAL_MS
+    ): Boolean {
+        val safeIdleMs = idleTimeoutMs.coerceAtLeast(1L)
+        val safePollMs = pollIntervalMs.coerceIn(1L, safeIdleMs)
+        // Reset idle baseline when waiting begins after client upload/request finishes.
+        val nowStart = System.currentTimeMillis()
+        lastDownstreamActivityMs.updateAndGet { prev -> if (prev < nowStart) nowStart else prev }
+
+        while (running.get()) {
+            try {
+                if (downstreamDone.await(safePollMs, TimeUnit.MILLISECONDS)) {
+                    return true
+                }
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+            val idleMs = System.currentTimeMillis() - lastDownstreamActivityMs.get()
+            if (idleMs >= safeIdleMs) {
+                return false
+            }
+        }
+        return downstreamDone.count == 0L
     }
 
     private fun pumpStream(
         input: InputStream,
         output: OutputStream,
-        socketToClearTimeoutOnFirstByte: Socket? = null
+        socketToClearTimeoutOnFirstByte: Socket? = null,
+        activityTimestampMs: AtomicLong? = null
     ) {
         val buffer = ByteArray(RELAY_BUFFER_BYTES)
         var clearedTimeout = socketToClearTimeoutOnFirstByte == null
@@ -442,6 +511,7 @@ class OrbitLocalUnblockProxy(
                     clearedTimeout = true
                     runCatching { socketToClearTimeoutOnFirstByte?.soTimeout = 0 }
                 }
+                activityTimestampMs?.set(System.currentTimeMillis())
                 output.write(buffer, 0, read)
                 output.flush()
             }
@@ -473,25 +543,51 @@ class OrbitLocalUnblockProxy(
     }
 
     /**
-     * Reads strictly until `\r\n\r\n` one byte at a time so zero subsequent TLS/POST
-     * payload bytes are buffered out of [input].
+     * Reads strictly until `\r\n\r\n` using bounded buffered chunks and rewinds any unread
+     * trailing bytes via `mark`/`reset` so subsequent TLS/POST payload bytes stay intact in [input].
      */
-    private fun readHttpHeaderBlock(input: InputStream): String? {
+    internal fun readHttpHeaderBlock(input: BufferedInputStream): String? {
         val out = ByteArrayOutputStream(512)
+        val scratch = ByteArray(HEADER_READ_CHUNK_BYTES)
         var state = 0
         while (out.size() < MAX_HEADER_BYTES) {
-            val b = input.read()
-            if (b == -1) return null
-            out.write(b)
-            state = when (state) {
-                0 -> if (b == '\r'.code) 1 else 0
-                1 -> if (b == '\n'.code) 2 else if (b == '\r'.code) 1 else 0
-                2 -> if (b == '\r'.code) 3 else 0
-                3 -> if (b == '\n'.code) {
-                    return String(out.toByteArray(), Charsets.ISO_8859_1)
-                } else if (b == '\r'.code) 1 else 0
-                else -> 0
+            val remaining = MAX_HEADER_BYTES - out.size()
+            val toRead = minOf(scratch.size, remaining)
+            input.mark(toRead)
+            val n = input.read(scratch, 0, toRead)
+            if (n == -1) return null
+
+            var headerEnd = -1
+            for (i in 0 until n) {
+                val b = scratch[i].toInt() and 0xFF
+                if (state == 3 && b == '\n'.code) {
+                    headerEnd = i + 1
+                    break
+                }
+                state = when (state) {
+                    0 -> if (b == '\r'.code) 1 else 0
+                    1 -> if (b == '\n'.code) 2 else if (b == '\r'.code) 1 else 0
+                    2 -> if (b == '\r'.code) 3 else 0
+                    3 -> if (b == '\r'.code) 1 else 0
+                    else -> 0
+                }
             }
+            if (headerEnd != -1) {
+                out.write(scratch, 0, headerEnd)
+                input.reset()
+                var skipped = 0L
+                while (skipped < headerEnd.toLong()) {
+                    val s = input.skip(headerEnd.toLong() - skipped)
+                    if (s <= 0L) {
+                        if (input.read() == -1) break
+                        skipped++
+                    } else {
+                        skipped += s
+                    }
+                }
+                return String(out.toByteArray(), Charsets.ISO_8859_1)
+            }
+            out.write(scratch, 0, n)
         }
         throw HeaderTooLargeException()
     }
@@ -512,14 +608,22 @@ class OrbitLocalUnblockProxy(
     private class HeaderTooLargeException : IOException()
 
     companion object {
+        internal const val CORE_WORKERS_PER_POOL = 4
+        internal const val DEFAULT_MAX_WORKERS_PER_POOL = 64
+        private const val MAX_ALLOWED_WORKERS_PER_POOL = 64
+        private const val WORKER_KEEP_ALIVE_SECONDS = 20L
         private const val HEADER_READ_TIMEOUT_MS = 10_000
         private const val CONNECT_TIMEOUT_MS = 6_000
         private const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 25_000
+        private const val DEFAULT_DOWNSTREAM_IDLE_TIMEOUT_MS = 120_000L
+        private const val DOWNSTREAM_POLL_INTERVAL_MS = 1_000L
         private const val TLS_FRAGMENT_PROBE_TIMEOUT_MS = 6_000
         private const val PLAIN_FALLBACK_TTL_MS = 10 * 60 * 1_000L
         private const val MAX_FALLBACK_CACHE = 512
         private const val MAX_DIAL_CANDIDATES = 4
         private const val MAX_HEADER_BYTES = 32 * 1024
+        private const val HEADER_BUFFER_BYTES = 8 * 1024
+        private const val HEADER_READ_CHUNK_BYTES = 2 * 1024
         private const val RELAY_BUFFER_BYTES = 16 * 1024
 
         private val RESTRICTED_NON_WEB_PORTS = setOf(25, 110, 119, 143, 465, 587, 993, 995)

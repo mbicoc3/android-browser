@@ -15,12 +15,10 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -30,7 +28,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.ui.components.OrbitControlTokens
@@ -81,19 +78,15 @@ fun FindInPageBar(
                 ),
                 trailingIcon = if (query.isNotEmpty()) {
                     {
-                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                            IconButton(
-                                onClick = { onQueryChange("") },
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .testTag("find_in_page_clear")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = stringResource(R.string.action_clear),
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
+                        IconButton(
+                            onClick = { onQueryChange("") },
+                            modifier = Modifier.testTag("find_in_page_clear")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.action_clear),
+                                modifier = Modifier.size(14.dp)
+                            )
                         }
                     }
                 } else null,

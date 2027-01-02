@@ -44,12 +44,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import com.example.R
 import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitConfirmDialog
 import com.example.core.ui.components.OrbitGhostButton
@@ -211,7 +213,7 @@ private fun VaultOnboardingCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(28.dp)
                 )
-                Text("Set Up Local Vault", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.vault_setup_local_title), style = MaterialTheme.typography.titleLarge)
             }
 
             if (canUseDeviceAuth) {
@@ -278,7 +280,7 @@ private fun VaultOnboardingCard(
                     label = "Confirm Master Password",
                     isError = mismatch,
                     supportingText = if (mismatch) {
-                        { Text("Passwords do not match") }
+                        { Text(stringResource(R.string.vault_passwords_mismatch_error)) }
                     } else null,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
@@ -355,7 +357,7 @@ private fun VaultLockedCard(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(26.dp)
                     )
-                    Text("Local Vault Locked", style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.vault_local_locked_title), style = MaterialTheme.typography.titleLarge)
                 }
                 OrbitBadgeChip(text = "AES-256")
             }

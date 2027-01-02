@@ -133,3 +133,35 @@ internal object BrowserTabSelectionHelper {
         }
     }
 }
+
+internal class BrowserTabHistoryTracker {
+    private val lock = Any()
+    private val history = mutableListOf<String>()
+
+    fun recordActiveTab(previousTabId: String?, nextTabId: String) = synchronized(lock) {
+        BrowserTabSelectionHelper.recordActiveTab(history, previousTabId, nextTabId)
+    }
+
+    fun seedHistory(tabs: List<BrowserTabModel>, activeTabId: String) = synchronized(lock) {
+        BrowserTabSelectionHelper.seedHistory(history, tabs, activeTabId)
+    }
+
+    fun removeTabs(closedIds: Set<String>) = synchronized(lock) {
+        BrowserTabSelectionHelper.removeTabsFromHistory(history, closedIds)
+    }
+
+    fun clearAndRecord(tabId: String) = synchronized(lock) {
+        history.clear()
+        BrowserTabSelectionHelper.recordActiveTab(history, null, tabId)
+    }
+
+    fun removeAndRecord(removedIds: Set<String>, nextActiveId: String) = synchronized(lock) {
+        BrowserTabSelectionHelper.removeTabsFromHistory(history, removedIds)
+        if (nextActiveId.isNotBlank()) {
+            BrowserTabSelectionHelper.recordActiveTab(history, null, nextActiveId)
+        }
+    }
+
+    fun snapshot(): List<String> = synchronized(lock) { history.toList() }
+}
+

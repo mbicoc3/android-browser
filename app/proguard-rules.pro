@@ -14,9 +14,6 @@
 }
 -keep @com.squareup.moshi.JsonClass class com.example.** { *; }
 -keep class com.example.**JsonAdapter { *; }
--keep class com.example.feature.sitedata.engine.**JsonAdapter { *; }
--keep class com.example.feature.snapshots.model.**JsonAdapter { *; }
--keep class com.example.core.network.**JsonAdapter { *; }
 -keepclassmembers class com.example.core.network.** { *; }
 -keepclassmembers class com.example.feature.sitedata.engine.**Dto { *; }
 

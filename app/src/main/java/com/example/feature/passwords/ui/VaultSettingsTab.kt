@@ -169,7 +169,7 @@ fun VaultSettingsTab(
                             Icon(Icons.Outlined.Fingerprint, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
-                                Text("Phone Lock & Biometrics", style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(R.string.vault_phone_lock_biometrics), style = MaterialTheme.typography.titleMedium)
                             }
                         }
                         OrbitSwitch(
@@ -240,7 +240,7 @@ fun VaultSettingsTab(
                     modifier = Modifier.padding(OrbitSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Auto-Lock Inactivity Timeout", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.vault_auto_lock_timeout), style = MaterialTheme.typography.titleSmall)
                     val timeouts = listOf(
                         60_000L to "1 min",
                         300_000L to "5 min",
@@ -260,7 +260,7 @@ fun VaultSettingsTab(
                         }
                     }
 
-                    Text("Clipboard Auto-Clear Delay", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.vault_clipboard_clear_delay), style = MaterialTheme.typography.titleSmall)
                     val delays = listOf(15 to "15s", 30 to "30s", 60 to "60s", 0 to "Off")
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

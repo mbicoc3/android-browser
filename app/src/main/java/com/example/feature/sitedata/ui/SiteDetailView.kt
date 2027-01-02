@@ -69,9 +69,10 @@ fun SiteDetailContent(
     onClearCategory: (SiteDataCategory, String?) -> Unit,
     onRequestClearAllSite: () -> Unit,
     sitePermissionsSlot: (@Composable () -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enableBackHandler: Boolean = true
 ) {
-    BackHandler(onBack = onBackToList)
+    BackHandler(enabled = enableBackHandler, onBack = onBackToList)
 
     if (isInspecting && inspection == null) {
         Box(

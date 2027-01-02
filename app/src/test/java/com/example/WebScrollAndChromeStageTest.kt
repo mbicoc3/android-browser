@@ -522,6 +522,205 @@ class WebScrollAndChromeStageTest {
         composeRule.onNodeWithTag("browser_page_progress_bar").assertDoesNotExist()
     }
 
+    @Test
+    fun orbitGeckoContainer_ignoresAnchorJumpAndBfcacheRestoreButKeepsRealUserFling() {
+        val context = composeRule.activity
+        val frameClock = androidx.compose.runtime.BroadcastFrameClock()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + frameClock)
+        val coordinator = WebChromeScrollCoordinator(
+            initialTopBarPx = 48f,
+            initialBottomBarPx = 52f,
+            scope = scope
+        )
+        var simulatedScrollY = 0
+        val transitions = mutableListOf<Boolean>()
+        val container = OrbitGeckoContainer(context).apply {
+            scrollToHideEnabled = true
+            chromeScrollCoordinator = coordinator
+            currentScrollYProvider = { simulatedScrollY }
+            onScrollBarsVisibilityChanged = { visible -> transitions.add(visible) }
+        }
+
+        // 1. Programmatic / anchor jump with no vertical user gesture must NOT hide bars
+        simulatedScrollY = 2000
+        container.onGeckoScrollChanged(2000)
+        assertFalse(container.isBarsCurrentlyHidden)
+        assertTrue(transitions.isEmpty())
+
+        // 2. Back (BFCache) scroll restore after onNavigationReset must NOT hide bars
+        simulatedScrollY = 0
+        container.onNavigationReset(0)
+        simulatedScrollY = 1200
+        container.onGeckoScrollChanged(1200)
+        assertFalse(container.isBarsCurrentlyHidden)
+        assertTrue(transitions.isEmpty())
+
+        // 3. Discontinuous jump right after a real vertical lift must NOT trigger fake fling hide
+        simulatedScrollY = 200
+        container.onNavigationReset(200)
+        val t0 = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, 120f, 500f, 0)
+        val slopMove = MotionEvent.obtain(t0, t0 + 250L, MotionEvent.ACTION_MOVE, 120f, 480f, 0)
+        val up = MotionEvent.obtain(t0, t0 + 300L, MotionEvent.ACTION_UP, 120f, 480f, 0)
+        container.dispatchTouchEvent(down)
+        container.dispatchTouchEvent(slopMove)
+        container.dispatchTouchEvent(up)
+        down.recycle(); slopMove.recycle(); up.recycle()
+        assertFalse(container.isBarsCurrentlyHidden)
+
+        simulatedScrollY = 2200
+        container.onGeckoScrollChanged(2200)
+        assertFalse(container.isBarsCurrentlyHidden)
+
+        // 4. Genuine incremental momentum fling frames after a vertical swipe DO hide bars
+        simulatedScrollY = 200
+        container.onNavigationReset(200)
+        val t1 = SystemClock.uptimeMillis()
+        val down2 = MotionEvent.obtain(t1, t1, MotionEvent.ACTION_DOWN, 120f, 500f, 0)
+        val slopMove2 = MotionEvent.obtain(t1, t1 + 250L, MotionEvent.ACTION_MOVE, 120f, 480f, 0)
+        val up2 = MotionEvent.obtain(t1, t1 + 300L, MotionEvent.ACTION_UP, 120f, 480f, 0)
+        container.dispatchTouchEvent(down2)
+        container.dispatchTouchEvent(slopMove2)
+        container.dispatchTouchEvent(up2)
+        down2.recycle(); slopMove2.recycle(); up2.recycle()
+        assertFalse(container.isBarsCurrentlyHidden)
+
+        simulatedScrollY = 260
+        container.onGeckoScrollChanged(260)
+        simulatedScrollY = 330
+        container.onGeckoScrollChanged(330)
+        assertTrue(container.isBarsCurrentlyHidden)
+        assertEquals(listOf(false), transitions)
+
+        scope.cancel()
+    }
+
+    @Test
+    fun browserWebStage_sameBaseUrlFragmentAndLoadingToggleDoNotResetHiddenBars() {
+        val appContext = ApplicationProvider.getApplicationContext<Context>()
+        val container = AppContainer(appContext)
+        val viewModel = BrowserViewModel(
+            repository = container.browserRepository,
+            sandboxRepository = container.sandboxRepository
+        )
+        val pool = OrbitSessionPool(
+            contentBlocker = object : ContentBlockerEngine {
+                override fun evaluateRequest(
+                    requestUrl: String,
+                    documentHost: String?,
+                    category: WebResourceCategory
+                ): BlockDecision = BlockDecision(shouldBlock = false)
+
+                override fun cosmeticCssForHost(host: String?): String? = null
+            },
+            sessionFactory = { _, tab, _, _, _, _, _, _, _, _ ->
+                object : WebEngineSession {
+                    override val backend = WebEngineBackend.MOZILLA_GECKOVIEW
+                    override val currentUrl = tab.url
+                    override val currentTitle = tab.title
+                    override fun loadUrl(url: String) = Unit
+                    override fun reload() = Unit
+                    override fun stopLoading() = Unit
+                    override fun goBack() = Unit
+                    override fun goForward() = Unit
+                    override fun findAllAsync(query: String) = Unit
+                    override fun findNext(forward: Boolean) = Unit
+                    override fun clearMatches() = Unit
+                    override fun evaluateScript(script: String, onResult: ((String?) -> Unit)?) = Unit
+                    override fun clearHttpCache() = Unit
+                    override fun pauseSession() = Unit
+                    override fun resumeSession() = Unit
+                    override fun saveSessionState(outState: Bundle): Boolean = false
+                    override fun restoreSessionState(inState: Bundle): Boolean = false
+                    override fun destroySession() = Unit
+                }
+            }
+        )
+        var tabState by mutableStateOf(
+            BrowserTabModel(
+                id = "tab-frag-guard",
+                title = "Article",
+                url = "https://example.com/post",
+                isLoading = false
+            )
+        )
+        var showBarsState by mutableStateOf(true)
+        val visibilityEvents = mutableListOf<Boolean>()
+
+        composeRule.setContent {
+            OrbitBrowserTheme(themeMode = AppThemeMode.DARK) {
+                val snackbarHostState = remember { SnackbarHostState() }
+                BrowserWebStage(
+                    context = composeRule.activity,
+                    activeTab = tabState,
+                    preferences = BrowserPreferences(hideBarsOnScroll = true),
+                    viewModel = viewModel,
+                    sessionPool = pool,
+                    chromeUiHandlers = EngineChromeUiHandlers(),
+                    pullRefreshCallbacks = object : PullRefreshCallbacks {
+                        override fun onPullProgress(fraction: Float) = Unit
+                        override fun onPullTriggered() = Unit
+                        override fun onPullCancelled() = Unit
+                    },
+                    canAllowHideBars = true,
+                    showBars = showBarsState,
+                    isFullscreenVideo = false,
+                    isImeVisible = false,
+                    imeBottomPx = 0,
+                    isOmniboxFocused = false,
+                    isQuickPanelOpen = false,
+                    findInPageVisible = false,
+                    pullRefreshFraction = 0f,
+                    isPullRefreshing = false,
+                    snackbarHostState = snackbarHostState,
+                    onContextMenuRequested = {},
+                    onDownloadRequested = { _, _, _ -> },
+                    onScrollBarsVisibilityChanged = { visibilityEvents.add(it) },
+                    topChrome = {
+                        Box(Modifier.fillMaxWidth().height(48.dp).testTag("frag_top_chrome"))
+                    },
+                    bottomChrome = {
+                        Box(Modifier.fillMaxWidth().height(52.dp).testTag("frag_bottom_chrome"))
+                    }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        // Hide bars as user scrolled down
+        composeRule.runOnUiThread { showBarsState = false }
+        composeRule.mainClock.advanceTimeBy(250)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        composeRule.waitForIdle()
+        visibilityEvents.clear()
+
+        // Same baseUrl + #fragment and isLoading flicker must NOT reset bars
+        composeRule.runOnUiThread {
+            tabState = tabState.copy(url = "https://example.com/post#comments", isLoading = true)
+        }
+        composeRule.mainClock.advanceTimeBy(150)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        composeRule.waitForIdle()
+        assertTrue("Fragment/loading toggle must not force-show hidden bars", visibilityEvents.isEmpty())
+        assertEquals(
+            0f,
+            composeRule.onNodeWithTag("browser_web_viewport_container").fetchSemanticsNode().boundsInRoot.top,
+            2f
+        )
+
+        // Real new document URL snaps bars cleanly shown
+        composeRule.runOnUiThread {
+            tabState = tabState.copy(url = "https://example.com/next-post", isLoading = true)
+        }
+        composeRule.mainClock.advanceTimeBy(50)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        composeRule.waitForIdle()
+        assertEquals(listOf(true), visibilityEvents)
+
+        pool.destroyAll()
+        viewModel.closeAllTabs()
+    }
+
     private fun findGeckoContainerInActivity(root: ViewGroup): OrbitGeckoContainer? {
         for (i in 0 until root.childCount) {
             val child = root.getChildAt(i)

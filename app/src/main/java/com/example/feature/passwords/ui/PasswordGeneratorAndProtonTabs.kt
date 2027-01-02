@@ -24,7 +24,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.ui.components.OrbitBadgeChip
 import com.example.core.ui.components.OrbitCheckboxRow
 import com.example.core.ui.components.OrbitPrimaryButton
@@ -66,7 +68,7 @@ fun PasswordGeneratorTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Generated Password", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.password_gen_title), style = MaterialTheme.typography.titleMedium)
                         OrbitBadgeChip(text = "${strength.strength.label} · ${strength.entropyBits}b")
                     }
                     Text(
@@ -120,7 +122,7 @@ fun PasswordGeneratorTab(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Length", style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.password_gen_length_label), style = MaterialTheme.typography.titleSmall)
                         Text("${opts.length} characters", style = MaterialTheme.typography.labelLarge)
                     }
                     OrbitSlider(
@@ -200,7 +202,7 @@ fun ProtonPassTab(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Outlined.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("Proton Pass Integration", style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.proton_pass_integration_title), style = MaterialTheme.typography.titleMedium)
                         }
                         IconButton(onClick = onRefreshStatus) {
                             Icon(Icons.Outlined.Refresh, contentDescription = "Refresh status")
@@ -216,6 +218,11 @@ fun ProtonPassTab(
                         )
                     }
 
+                    val openFailedError = stringResource(R.string.proton_pass_error_open_failed)
+                    val launchUnavailableError = stringResource(R.string.proton_pass_error_launch_unavailable)
+                    val noStoreError = stringResource(R.string.proton_pass_error_no_store)
+                    val autofillSettingsUnavailableError = stringResource(R.string.proton_pass_error_autofill_settings_unavailable)
+
                     Row(horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)) {
                         if (status?.isInstalled == true) {
                             OrbitPrimaryButton(
@@ -225,9 +232,9 @@ fun ProtonPassTab(
                                     val intent = protonPassIntegration.buildOpenProtonPassIntent()
                                     if (intent != null) {
                                         runCatching { context.startActivity(intent) }
-                                            .onFailure { onError("Unable to open Proton Pass") }
+                                            .onFailure { onError(openFailedError) }
                                     } else {
-                                        onError("Proton Pass launch intent unavailable")
+                                        onError(launchUnavailableError)
                                     }
                                 },
                                 modifier = Modifier.weight(1f)
@@ -240,7 +247,7 @@ fun ProtonPassTab(
                                     runCatching {
                                         context.startActivity(protonPassIntegration.buildInstallProtonPassIntent())
                                     }.onFailure {
-                                        onError("No app store found to install Proton Pass")
+                                        onError(noStoreError)
                                     }
                                 },
                                 modifier = Modifier.weight(1f)
@@ -254,7 +261,7 @@ fun ProtonPassTab(
                                 runCatching {
                                     context.startActivity(protonPassIntegration.buildAutofillSettingsIntent())
                                 }.onFailure {
-                                    onError("System Autofill settings not available on this device")
+                                    onError(autofillSettingsUnavailableError)
                                 }
                             },
                             modifier = Modifier.weight(1f)

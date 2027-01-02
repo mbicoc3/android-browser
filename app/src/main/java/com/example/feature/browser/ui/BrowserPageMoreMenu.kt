@@ -20,15 +20,19 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.BookmarkAdded
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.OfflinePin
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
@@ -82,7 +86,11 @@ data class BrowserPageMenuCallbacks(
     val onOpenExtensionAction: (String) -> Unit = {},
     val onOpenExtensionOptions: (String) -> Unit = {},
     val onTriggerSystemAutofill: () -> Unit = {},
-    val onHardReload: () -> Unit = {}
+    val onHardReload: () -> Unit = {},
+    val onDuplicateTab: () -> Unit = {},
+    val onRestoreClosedTab: () -> Unit = {},
+    val onOpenReaderMode: (() -> Unit)? = null,
+    val onOpenQrCode: (() -> Unit)? = null
 )
 
 @Composable
@@ -99,7 +107,8 @@ fun BrowserPageMoreMenu(
     lastShareAppLabel: String,
     callbacks: BrowserPageMenuCallbacks,
     enabledExtensions: List<InstalledExtensionUi> = emptyList(),
-    showSystemAutofillAction: Boolean = false
+    showSystemAutofillAction: Boolean = false,
+    recentlyClosedCount: Int = 0
 ) {
     val context = LocalContext.current
     val isOfflineArchive = UrlUtils.isOfflineArchiveUrl(currentUrl)
@@ -311,6 +320,30 @@ fun BrowserPageMoreMenu(
             modifier = Modifier.testTag("more_menu_find_in_page")
         )
 
+        if (callbacks.onOpenReaderMode != null && !isOfflineArchive) {
+            OrbitPopupMenuItem(
+                text = stringResource(R.string.more_menu_reader_mode),
+                icon = Icons.AutoMirrored.Outlined.MenuBook,
+                onClick = {
+                    onDismiss()
+                    callbacks.onOpenReaderMode.invoke()
+                },
+                modifier = Modifier.testTag("more_menu_reader_mode")
+            )
+        }
+
+        if (callbacks.onOpenQrCode != null) {
+            OrbitPopupMenuItem(
+                text = stringResource(R.string.more_menu_qr_code),
+                icon = Icons.Outlined.QrCode2,
+                onClick = {
+                    onDismiss()
+                    callbacks.onOpenQrCode.invoke()
+                },
+                modifier = Modifier.testTag("more_menu_qr_code")
+            )
+        }
+
         OrbitPopupMenuItem(
             text = stringResource(R.string.more_menu_save_offline),
             icon = Icons.Outlined.OfflinePin,
@@ -331,6 +364,38 @@ fun BrowserPageMoreMenu(
                     callbacks.onHardReload()
                 },
                 modifier = Modifier.testTag("more_menu_hard_reload")
+            )
+        }
+
+        OrbitPopupMenuItem(
+            text = stringResource(R.string.more_menu_duplicate_tab),
+            icon = Icons.Outlined.ContentCopy,
+            onClick = {
+                onDismiss()
+                callbacks.onDuplicateTab()
+            },
+            modifier = Modifier.testTag("more_menu_duplicate_tab")
+        )
+
+        if (recentlyClosedCount > 0) {
+            OrbitPopupMenuItem(
+                text = stringResource(R.string.more_menu_restore_closed_tab),
+                icon = Icons.Outlined.Restore,
+                trailing = if (recentlyClosedCount > 1) {
+                    {
+                        OrbitBadgeChip(
+                            text = recentlyClosedCount.toString(),
+                            isSubtle = true
+                        )
+                    }
+                } else {
+                    null
+                },
+                onClick = {
+                    onDismiss()
+                    callbacks.onRestoreClosedTab()
+                },
+                modifier = Modifier.testTag("more_menu_restore_closed_tab")
             )
         }
 
@@ -372,9 +437,7 @@ fun BrowserPageMoreMenu(
                                         onDismiss()
                                         callbacks.onOpenExtensionOptions(ext.id)
                                     },
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .testTag("more_menu_extension_options_${ext.id}")
+                                    modifier = Modifier.testTag("more_menu_extension_options_${ext.id}")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Tune,

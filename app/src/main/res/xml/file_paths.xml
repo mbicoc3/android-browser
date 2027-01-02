@@ -12,4 +12,7 @@
     <cache-path
         name="open_cache"
         path="open_cache/" />
+    <cache-path
+        name="qr_share"
+        path="qr_share/" />
 </paths>

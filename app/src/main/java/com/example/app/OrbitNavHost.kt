@@ -17,6 +17,7 @@ import com.example.core.datastore.BrowserPreferences
 import com.example.core.di.AppContainer
 import com.example.core.navigation.BrowserRoutes
 import com.example.core.registry.BrowserToolRegistry
+import com.example.core.ui.theme.ProvideOrbitWindowInfo
 import com.example.feature.bookmarks.ui.BookmarksScreen
 import com.example.feature.bookmarks.viewmodel.BookmarksViewModel
 import com.example.feature.browser.ui.BrowserScreen
@@ -94,6 +95,7 @@ fun OrbitNavHost(
         }
     }
 
+    ProvideOrbitWindowInfo {
     NavHost(
         navController = navController,
         startDestination = BrowserRoutes.BROWSER
@@ -239,12 +241,23 @@ fun OrbitNavHost(
                 onUndoCloseTab = { browserViewModel.undoLastCloseTab() },
                 onRestoreClosedTab = { recordId ->
                     val restoredId = browserViewModel.restoreClosedTab(recordId)
-                    if (restoredId != null) navController.popBackStack()
+                    if (restoredId != null) {
+                        navController.popBackStack(BrowserRoutes.BROWSER, inclusive = false)
+                    }
                 },
                 onRemoveRecentlyClosedTab = browserViewModel::removeRecentlyClosedTab,
                 onClearRecentlyClosedTabs = browserViewModel::clearRecentlyClosedTabs,
                 onDismissClosedUndoEvent = browserViewModel::dismissClosedUndoEvent,
                 onCloseDuplicateTabs = browserViewModel::closeDuplicateTabs,
+                onDuplicateTabs = { ids -> browserViewModel.duplicateTabs(ids) },
+                onRestoreLastClosedTab = {
+                    val restoredId = browserViewModel.restoreLastClosedTab()
+                    if (restoredId != null) {
+                        navController.popBackStack(BrowserRoutes.BROWSER, inclusive = false)
+                    }
+                },
+                statusBanner = browserState.statusBanner,
+                onDismissBanner = browserViewModel::dismissBanner,
                 onBack = { navController.popBackStack() }
             )
         }
@@ -505,6 +518,7 @@ fun OrbitNavHost(
                 onBack = { navController.popBackStack() }
             )
         }
+    }
     }
 
     extensionState.pendingPrompt?.let { prompt ->

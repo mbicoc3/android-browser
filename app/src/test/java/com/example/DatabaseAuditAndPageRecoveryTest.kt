@@ -158,6 +158,23 @@ class DatabaseAuditAndPageRecoveryTest {
     }
 
     @Test
+    fun resolveLiveImeBottomPx_tracksLiveInsetAndFiltersPhantomOemChin() {
+        val metrics = com.example.core.webengine.OrbitViewportMetrics
+        // Frame 0 and phantom 52dp OEM chin remain 0 so bottom chrome/resume pill don't jump
+        assertEquals(0, metrics.resolveLiveImeBottomPx(rawImePx = 0, navBottomPx = 48, minKeyboardPx = 220, navMarginPx = 44))
+        assertEquals(0, metrics.resolveLiveImeBottomPx(rawImePx = 140, navBottomPx = 48, minKeyboardPx = 220, navMarginPx = 44))
+        // Negative/invalid inset clamps safely to 0
+        assertEquals(0, metrics.resolveLiveImeBottomPx(rawImePx = -12, navBottomPx = 48, minKeyboardPx = 220, navMarginPx = 44))
+        // Live IME animation tracks smoothly once past the threshold (no instant jump to final target)
+        assertEquals(260, metrics.resolveLiveImeBottomPx(rawImePx = 260, navBottomPx = 48, minKeyboardPx = 220, navMarginPx = 44))
+        assertEquals(540, metrics.resolveLiveImeBottomPx(rawImePx = 540, navBottomPx = 48, minKeyboardPx = 220, navMarginPx = 44))
+        assertEquals(840, metrics.resolveLiveImeBottomPx(rawImePx = 840, navBottomPx = 48, minKeyboardPx = 220, navMarginPx = 44))
+        // Tall navigation bar raises threshold accordingly
+        assertEquals(0, metrics.resolveLiveImeBottomPx(rawImePx = 240, navBottomPx = 220, minKeyboardPx = 220, navMarginPx = 44))
+        assertEquals(280, metrics.resolveLiveImeBottomPx(rawImePx = 280, navBottomPx = 220, minKeyboardPx = 220, navMarginPx = 44))
+    }
+
+    @Test
     fun browserWebCallbackHandler_stalledLoadWatchdogClearsStuckSpinner() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = openInMemoryDb(context)

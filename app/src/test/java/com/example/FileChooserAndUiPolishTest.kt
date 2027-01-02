@@ -256,4 +256,75 @@ class FileChooserAndUiPolishTest {
         val treeUri = Uri.parse("content://com.android.externalstorage.documents/tree/primary%3ADocuments")
         assertEquals(treeUri, GeckoFilePromptStaging.stageSingleUri(context, treeUri))
     }
+
+    @Test
+    fun fileChooserPendingStore_preservesOnConfigChangeAndCleansOnRealDispose() {
+        val store = com.example.feature.browser.ui.EngineFileChooserPendingStore
+        store.clearAllForTest()
+        val tempFile = File.createTempFile("orbit_pending_cam_", ".jpg").apply { writeText("jpeg") }
+        try {
+            var callbackInvoked = false
+            var callbackValue: Array<Uri>? = arrayOf(Uri.parse("content://sentinel"))
+            val deleted = mutableListOf<File?>()
+            val key = "slot-1"
+
+            store.put(
+                key,
+                com.example.feature.browser.ui.PendingFileChooserSession(
+                    callback = {
+                        callbackInvoked = true
+                        callbackValue = it
+                    },
+                    cameraFile = tempFile,
+                    cameraUri = Uri.fromFile(tempFile)
+                )
+            )
+
+            // Config change must NOT delete the capture file or cancel the callback
+            val disposedForConfig = store.onHostDisposed(
+                key = key,
+                isChangingConfigurations = true,
+                deleteCaptureFile = { deleted += it }
+            )
+            assertFalse(disposedForConfig)
+            assertFalse(callbackInvoked)
+            assertTrue(deleted.isEmpty())
+            assertTrue(tempFile.exists())
+            assertEquals(tempFile, store.get(key)?.cameraFile)
+
+            // Genuine disposal MUST delete the capture file, cancel the callback with null, and clear the slot
+            val disposedForExit = store.onHostDisposed(
+                key = key,
+                isChangingConfigurations = false,
+                deleteCaptureFile = {
+                    deleted += it
+                    it?.delete()
+                }
+            )
+            assertTrue(disposedForExit)
+            assertTrue(callbackInvoked)
+            assertNull(callbackValue)
+            assertEquals(listOf<File?>(tempFile), deleted)
+            assertFalse(tempFile.exists())
+            assertNull(store.get(key))
+        } finally {
+            tempFile.delete()
+            store.clearAllForTest()
+        }
+    }
+
+    @Test
+    fun mainActivity_handlesUiModeAndFontScaleConfigChanges() {
+        val context = RuntimeEnvironment.getApplication()
+        val info = context.packageManager.getActivityInfo(
+            android.content.ComponentName(context, MainActivity::class.java),
+            0
+        )
+        val required = android.content.pm.ActivityInfo.CONFIG_UI_MODE or
+            android.content.pm.ActivityInfo.CONFIG_FONT_SCALE
+        assertTrue(
+            "MainActivity configChanges must include uiMode and fontScale",
+            (info.configChanges and required) == required
+        )
+    }
 }

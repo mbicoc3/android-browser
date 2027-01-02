@@ -71,6 +71,84 @@ class Beta068FixesTest {
     }
 
     @Test
+    fun extensionInstallHelper_enforcesZipLimitsAndBoundedStreaming() {
+        val dir = Files.createTempDirectory("orbit_xpi_limits").toFile()
+        try {
+            val manifest = """{"manifest_version":2,"name":"Demo","version":"1.0"}""".toByteArray()
+
+            // Entry-count limit enforcement
+            val manyEntries = File(dir, "many.xpi")
+            ZipOutputStream(FileOutputStream(manyEntries)).use { zos ->
+                zos.putNextEntry(ZipEntry("manifest.json"))
+                zos.write(manifest)
+                zos.closeEntry()
+                repeat(4) { idx ->
+                    zos.putNextEntry(ZipEntry("file_$idx.txt"))
+                    zos.write("ok".toByteArray())
+                    zos.closeEntry()
+                }
+            }
+            assertTrue(ExtensionInstallHelper.validateXpiArchive(manyEntries, maxEntries = 3).isFailure)
+            assertTrue(ExtensionInstallHelper.validateXpiArchive(manyEntries, maxEntries = 5).isSuccess)
+
+            // Total uncompressed size limit enforcement
+            val largeArchive = File(dir, "large.xpi")
+            ZipOutputStream(FileOutputStream(largeArchive)).use { zos ->
+                zos.putNextEntry(ZipEntry("manifest.json"))
+                zos.write(manifest)
+                zos.closeEntry()
+                zos.putNextEntry(ZipEntry("payload.bin"))
+                zos.write(ByteArray(4096) { 1 })
+                zos.closeEntry()
+            }
+            assertTrue(
+                ExtensionInstallHelper.validateXpiArchive(
+                    largeArchive,
+                    maxTotalUncompressedBytes = 1024L
+                ).isFailure
+            )
+            assertTrue(
+                ExtensionInstallHelper.validateXpiArchive(
+                    largeArchive,
+                    maxTotalUncompressedBytes = 10_000L
+                ).isSuccess
+            )
+
+            // Oversized manifest stream enforcement
+            assertTrue(
+                ExtensionInstallHelper.validateXpiArchive(
+                    largeArchive,
+                    maxManifestBytes = 16L
+                ).isFailure
+            )
+
+            // Bounded stream counter enforces cap safely when entry size is unknown (-1)
+            val streamData = ByteArray(1024) { 7 }
+            assertEquals(
+                1024L,
+                ExtensionInstallHelper.countStreamBytesBounded(
+                    input = streamData.inputStream(),
+                    limitBytes = 1024L,
+                    errorMessage = "too large"
+                )
+            )
+            var exceeded = false
+            try {
+                ExtensionInstallHelper.countStreamBytesBounded(
+                    input = streamData.inputStream(),
+                    limitBytes = 512L,
+                    errorMessage = "too large"
+                )
+            } catch (_: IllegalStateException) {
+                exceeded = true
+            }
+            assertTrue(exceeded)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun extensionInstallHelper_formatsMozillaErrorCodesClearly() {
         assertTrue(
             ExtensionInstallHelper.formatInstallCode(WebExtension.InstallException.ErrorCodes.ERROR_SIGNEDSTATE_REQUIRED)

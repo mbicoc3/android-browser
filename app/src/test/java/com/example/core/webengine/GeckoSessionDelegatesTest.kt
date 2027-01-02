@@ -106,4 +106,39 @@ class GeckoSessionDelegatesTest {
         assertEquals("1024", GeckoSessionDelegates.extractHeaderCaseInsensitive(headers, "content-length"))
         assertNull(GeckoSessionDelegates.extractHeaderCaseInsensitive(headers, "Content-Disposition"))
     }
+
+    @Test
+    fun externalSchemeAllowlist_permitsSafeSchemesAndBlocksDangerousDirectOrWrappedSchemes() {
+        assertTrue(GeckoSessionDelegates.isAllowedExternalScheme("https"))
+        assertTrue(GeckoSessionDelegates.isAllowedExternalScheme("MAILTO"))
+        assertTrue(GeckoSessionDelegates.isAllowedExternalScheme("tel"))
+        assertTrue(GeckoSessionDelegates.isAllowedExternalScheme("geo"))
+        assertTrue(GeckoSessionDelegates.isAllowedExternalScheme("market"))
+        assertTrue(GeckoSessionDelegates.isAllowedExternalScheme("upi"))
+
+        assertFalse(GeckoSessionDelegates.isAllowedExternalScheme("file"))
+        assertFalse(GeckoSessionDelegates.isAllowedExternalScheme("content"))
+        assertFalse(GeckoSessionDelegates.isAllowedExternalScheme("javascript"))
+        assertFalse(GeckoSessionDelegates.isAllowedExternalScheme("data"))
+        assertFalse(GeckoSessionDelegates.isAllowedExternalScheme("android-app"))
+        assertFalse(GeckoSessionDelegates.isAllowedExternalScheme(""))
+        assertFalse(GeckoSessionDelegates.isAllowedExternalScheme(null))
+
+        assertNull(GeckoSessionDelegates.parseExternalIntent("intent:///etc/passwd#Intent;scheme=file;end"))
+        assertNull(GeckoSessionDelegates.parseExternalIntent("intent://secret#Intent;scheme=content;end"))
+        assertNull(GeckoSessionDelegates.parseExternalIntent("intent://alert(1)#Intent;scheme=javascript;end"))
+        assertNotNull(GeckoSessionDelegates.parseExternalIntent("intent://example.com/item#Intent;scheme=https;end"))
+
+        val app = context as android.app.Application
+        var fallbackInvoked = false
+        GeckoSessionDelegates.launchExternalUri(app, "file:///etc/passwd") { fallbackInvoked = true }
+        GeckoSessionDelegates.launchExternalUri(app, "content://com.example.fileprovider/secret") { fallbackInvoked = true }
+        GeckoSessionDelegates.launchExternalUri(app, "javascript:alert(1)") { fallbackInvoked = true }
+        GeckoSessionDelegates.launchExternalUri(
+            app,
+            "intent:///etc/passwd#Intent;scheme=file;S.browser_fallback_url=https://example.com;end"
+        ) { fallbackInvoked = true }
+        assertFalse(fallbackInvoked)
+        assertNull(org.robolectric.Shadows.shadowOf(app).nextStartedActivity)
+    }
 }

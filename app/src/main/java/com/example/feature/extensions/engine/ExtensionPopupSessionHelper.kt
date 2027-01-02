@@ -10,9 +10,12 @@ import com.example.core.webengine.EngineDownloadRequest
 import com.example.core.webengine.GeckoSessionDelegates
 import com.example.feature.extensions.model.ExtensionPermissionPromptUi
 import com.example.feature.extensions.model.InstalledExtensionUi
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -91,6 +94,10 @@ internal object ExtensionPopupNavigationHelper {
 
 internal object ExtensionPopupSessionHelper {
 
+    private val defaultPopupIoScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }
+    )
+
     fun createConfiguredPopupSession(
         appContext: Context,
         runtime: GeckoRuntime,
@@ -100,7 +107,7 @@ internal object ExtensionPopupSessionHelper {
         onOpenExternalUrl: (GeckoSession, String) -> Unit,
         onInstallExtensionUrl: (String) -> Unit = {},
         onDownloadRequest: (EngineDownloadRequest) -> Unit = {},
-        executeIo: (() -> Unit) -> Unit = { task -> Thread(task).start() },
+        executeIo: (() -> Unit) -> Unit = { task -> defaultPopupIoScope.launch { task() } },
         onTitleChanged: (GeckoSession, String) -> Unit = { _, _ -> },
         onProgressChanged: (GeckoSession, Boolean, Int) -> Unit = { _, _, _ -> },
         chromeHandlersProvider: () -> EngineChromeUiHandlers? = { null }
@@ -193,18 +200,39 @@ internal object ExtensionPopupSessionHelper {
     }
 }
 
-internal class ExtensionIconStore {
+internal class ExtensionIconStore(
+    parentScope: CoroutineScope? = null
+) {
     private val icons = ConcurrentHashMap<String, Bitmap>()
     private val lastRequestedIconHash = ConcurrentHashMap<String, Int>()
     private val inFlightIds = ConcurrentHashMap.newKeySet<String>()
-    private val iconCompareScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val compareJobs = ConcurrentHashMap<String, Job>()
+    private val compareSupervisor = SupervisorJob(parentScope?.coroutineContext?.get(Job))
+    private val iconCompareScope = CoroutineScope(
+        compareSupervisor + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> }
+    )
+
+    internal val isScopeActive: Boolean
+        get() = compareSupervisor.isActive
 
     fun getCachedIcon(extensionId: String): Bitmap? = icons[extensionId]
 
     fun remove(extensionId: String) {
+        compareJobs.remove(extensionId)?.cancel()
         icons.remove(extensionId)
         lastRequestedIconHash.remove(extensionId)
         inFlightIds.remove(extensionId)
+    }
+
+    fun close() {
+        compareSupervisor.cancel()
+        compareJobs.clear()
+        inFlightIds.clear()
+    }
+
+    fun cancelPendingComparisons() {
+        compareSupervisor.cancelChildren()
+        compareJobs.clear()
     }
 
     fun syncIcons(
@@ -236,12 +264,15 @@ internal class ExtensionIconStore {
                             ) {
                                 onIconUpdated(ext.id, bmp)
                             } else if (previous !== bmp) {
-                                iconCompareScope.launch {
+                                compareJobs.remove(ext.id)?.cancel()
+                                val job = iconCompareScope.launch {
                                     val differs = !areBitmapsEqual(previous, bmp)
                                     if (differs && icons[ext.id] === bmp) {
                                         onIconUpdated(ext.id, bmp)
                                     }
                                 }
+                                compareJobs[ext.id] = job
+                                job.invokeOnCompletion { compareJobs.remove(ext.id, job) }
                             }
                         }
                     },

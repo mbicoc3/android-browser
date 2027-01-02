@@ -213,4 +213,43 @@ class PasswordVaultCryptoAndDomainTest {
         assertEquals(1, parsed.skippedDuplicates)
         assertEquals(1, parsed.skippedInvalid)
     }
+
+    @Test
+    fun csvCodec_guardsAllFormulaTriggersAndRoundTripsLosslessly() {
+        val creds = listOf(
+            Credential("1", "=Title", "=user", "=Pass!1", "https://eq.example", "=note", null, false, 1, 1),
+            Credential("2", "+Title", "+user", "+Pass!2", "https://plus.example", "+note", null, false, 1, 1),
+            Credential("3", "-Title", "-user", "-Pass!3", "https://minus.example", "-note", null, false, 1, 1),
+            Credential("4", "@Title", "@user", "@Pass!4", "https://at.example", "@note", null, false, 1, 1),
+            Credential("5", "TabTitle", "tabuser", "\tPass!5", "https://tab.example", "tab note", null, false, 1, 1),
+            Credential("6", "CrTitle", "cruser", "\rPass!6", "https://cr.example", "cr note", null, false, 1, 1),
+            Credential("7", "QuoteTitle", "quser", "'@Pass!7", "https://quote.example", "'normal note", null, false, 1, 1),
+            Credential("8", "PlainQuote", "puser", "'plain8", "https://plainq.example", "ok", null, false, 1, 1)
+        )
+
+        val csv = CredentialCsvCodec.exportCsv(creds)
+        assertTrue(csv.contains("'=Pass!1"))
+        assertTrue(csv.contains("'+Pass!2"))
+        assertTrue(csv.contains("'-Pass!3"))
+        assertTrue(csv.contains("'@Pass!4"))
+        assertTrue(csv.contains("'\tPass!5"))
+        assertTrue(csv.contains("\"'\rPass!6\""))
+        assertTrue(csv.contains("''@Pass!7"))
+        assertTrue(csv.contains("'plain8"))
+
+        val reimported = CredentialCsvCodec.parseCsv(csv, emptyList())
+        assertEquals(0, reimported.skippedInvalid)
+        assertEquals(0, reimported.skippedDuplicates)
+        assertEquals(creds.size, reimported.uniqueToImport.size)
+        creds.zip(reimported.uniqueToImport).forEach { (original, imported) ->
+            assertEquals(original.title, imported.title)
+            assertEquals(original.username.orEmpty(), imported.username)
+            assertEquals(original.password, imported.password)
+            assertEquals(original.notes, imported.notes)
+        }
+
+        val duplicateCheck = CredentialCsvCodec.parseCsv(csv, creds)
+        assertEquals(0, duplicateCheck.uniqueToImport.size)
+        assertEquals(creds.size, duplicateCheck.skippedDuplicates)
+    }
 }

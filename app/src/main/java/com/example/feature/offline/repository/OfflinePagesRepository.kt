@@ -59,7 +59,7 @@ class OfflinePagesRepository(
                 return@withContext Result.failure(IllegalStateException("Saved offline file is empty"))
             }
             if (existing != null && existing.filePath != savedFile.absolutePath) {
-                runCatching { File(existing.filePath).delete() }
+                resolveSafeArchiveFile(existing.filePath, allowedArchiveDirectories())?.delete()
             }
             val entity = OfflinePageEntity(
                 id = existing?.id ?: 0L,
@@ -74,8 +74,14 @@ class OfflinePagesRepository(
         }
     }
 
+    suspend fun resolveOpenableFile(page: OfflinePageEntity): File? = withContext(Dispatchers.IO) {
+        resolveSafeArchiveFile(page.filePath, allowedArchiveDirectories())
+    }
+
     suspend fun deletePage(page: OfflinePageEntity) = withContext(Dispatchers.IO) {
-        runCatching { File(page.filePath).delete() }
+        resolveSafeArchiveFile(page.filePath, allowedArchiveDirectories())?.let { safeFile ->
+            runCatching { safeFile.delete() }
+        }
         offlinePageDao.deleteById(page.id)
     }
 
@@ -85,6 +91,13 @@ class OfflinePagesRepository(
         offlinePageDao.clearAll()
     }
 
+    private fun allowedArchiveDirectories(): List<File> = buildList {
+        appContext.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)?.let {
+            add(File(it, OFFLINE_DIR))
+        }
+        add(File(appContext.filesDir, OFFLINE_DIR))
+    }
+
     private fun ensureArchiveDirectory(): File {
         val base = appContext.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: appContext.filesDir
         return File(base, OFFLINE_DIR).apply { mkdirs() }
@@ -92,6 +105,23 @@ class OfflinePagesRepository(
 
     companion object {
         const val OFFLINE_DIR = "orbit_offline_pages"
+
+        internal fun resolveSafeArchiveFile(
+            filePath: String,
+            allowedDirs: List<File>
+        ): File? {
+            if (filePath.isBlank()) return null
+            val candidate = runCatching { File(filePath).canonicalFile }.getOrNull() ?: return null
+            val isInsideAllowedDir = allowedDirs.any { dir ->
+                val canonicalDir = runCatching { dir.canonicalFile }.getOrNull() ?: return@any false
+                val dirPath = canonicalDir.path
+                val prefix = if (dirPath.endsWith(File.separator)) dirPath else dirPath + File.separator
+                candidate.path.startsWith(prefix)
+            }
+            if (!isInsideAllowedDir) return null
+            if (!candidate.exists() || !candidate.isFile) return null
+            return candidate
+        }
 
         fun buildArchiveFileName(
             title: String,

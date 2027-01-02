@@ -17,8 +17,7 @@ import java.util.UUID
 internal class BrowserTabGroupHandler(
     private val scope: CoroutineScope,
     private val uiState: MutableStateFlow<BrowserUiState>,
-    private val repository: BrowserRepository,
-    private val persistTabById: (String) -> Unit
+    private val repository: BrowserRepository
 ) {
 
     fun createGroupForTab(
@@ -62,10 +61,11 @@ internal class BrowserTabGroupHandler(
                 }
             )
         }
-        matchingIds.forEach { persistTabById(it) }
+        val updatedSnapshot = uiState.value
         scope.launch {
             if (!newGroup.isIncognito) {
                 repository.saveTabGroup(newGroup)
+                persistStandardTabOrder(updatedSnapshot)
             }
             syncPrunedStandardGroups()
         }
@@ -101,12 +101,13 @@ internal class BrowserTabGroupHandler(
                 }
             )
         }
-        eligibleIds.forEach { persistTabById(it) }
+        val updatedSnapshot = uiState.value
         scope.launch {
             if (!targetGroup.isIncognito) {
-                uiState.value.tabGroups.firstOrNull { it.id == groupId }?.let {
+                updatedSnapshot.tabGroups.firstOrNull { it.id == groupId }?.let {
                     repository.saveTabGroup(it)
                 }
+                persistStandardTabOrder(updatedSnapshot)
             }
             syncPrunedStandardGroups()
         }
@@ -134,8 +135,14 @@ internal class BrowserTabGroupHandler(
                 }
             )
         }
-        affectedIds.forEach { persistTabById(it) }
-        scope.launch { syncPrunedStandardGroups() }
+        val updatedSnapshot = uiState.value
+        val hasStandard = affectedTabs.any { !it.isIncognito }
+        scope.launch {
+            if (hasStandard) {
+                persistStandardTabOrder(updatedSnapshot)
+            }
+            syncPrunedStandardGroups()
+        }
     }
 
     fun renameAndRecolorGroup(groupId: String, title: String, colorHex: Long) {
@@ -174,9 +181,14 @@ internal class BrowserTabGroupHandler(
                 tabGroups = state.tabGroups.filterNot { it.id == groupId }
             )
         }
-        affectedTabs.forEach { persistTabById(it.id) }
         if (!wasIncognito) {
-            scope.launch { repository.deleteTabGroup(groupId) }
+            val updatedSnapshot = uiState.value
+            scope.launch {
+                if (affectedTabs.isNotEmpty()) {
+                    persistStandardTabOrder(updatedSnapshot)
+                }
+                repository.deleteTabGroup(groupId)
+            }
         }
     }
 
@@ -300,12 +312,20 @@ internal class BrowserTabGroupHandler(
                 statusBanner = "Grouped ${updatedGroupAssignments.size} tabs"
             )
         }
-        updatedGroupAssignments.keys.forEach { persistTabById(it) }
         if (!isIncognitoMode) {
+            val updatedSnapshot = uiState.value
             scope.launch {
                 newGroups.forEach { repository.saveTabGroup(it) }
+                persistStandardTabOrder(updatedSnapshot)
             }
         }
+    }
+
+    private suspend fun persistStandardTabOrder(snapshot: BrowserUiState) {
+        val activeStandardId = snapshot.tabs.firstOrNull {
+            it.id == snapshot.activeTabId && !it.isIncognito
+        }?.id
+        repository.syncStandardTabOrder(snapshot.tabs, activeStandardId)
     }
 
     fun pruneEmptyGroupsAfterTabRemoval() {

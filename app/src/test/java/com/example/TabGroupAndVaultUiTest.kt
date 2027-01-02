@@ -120,8 +120,7 @@ class TabGroupAndVaultUiTest {
             val handler = BrowserTabGroupHandler(
                 scope = scope,
                 uiState = stateFlow,
-                repository = repo,
-                persistTabById = {}
+                repository = repo
             )
 
             // 1. Auto-group by domain should group the two github.com tabs into "GitHub"
@@ -343,8 +342,7 @@ class TabGroupAndVaultUiTest {
             val handler = BrowserTabGroupHandler(
                 scope = scope,
                 uiState = stateFlow,
-                repository = repo,
-                persistTabById = {}
+                repository = repo
             )
 
             handler.createGroupForTabs(setOf("bt1", "bt2"), "Work", OrbitTabGroupColors[1].second)

@@ -22,12 +22,10 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -213,24 +211,23 @@ internal fun StartPageMiniPreview(
         contentAlignment = Alignment.Center
     ) {
         if (!isIncognito && backgroundMode == StartBackgroundMode.IMAGE && wallpaperUri.isNotBlank()) {
-            val resolvedSource: Any = remember(wallpaperUri) {
-                if (wallpaperUri.startsWith("/")) {
-                    File(wallpaperUri).takeIf { it.exists() } ?: wallpaperUri
-                } else {
-                    wallpaperUri
-                }
+            val resolvedSource = com.example.core.ui.components.rememberResolvedWallpaperModel(
+                wallpaperUri = wallpaperUri,
+                fallbackModel = null
+            )
+            if (resolvedSource != null) {
+                AsyncImage(
+                    model = resolvedSource,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.25f))
+                )
             }
-            AsyncImage(
-                model = resolvedSource,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.25f))
-            )
         }
         if (compact) {
             Icon(
@@ -293,34 +290,30 @@ internal fun TabCloseButton(
     onClose: () -> Unit,
     borderless: Boolean = true
 ) {
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-        IconButton(
-            onClick = onClose,
-            modifier = Modifier
-                .size(28.dp)
-                .testTag("close_tab_$tabId")
-        ) {
-            if (borderless) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = stringResource(R.string.action_close),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-            } else {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                    modifier = Modifier.size(22.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.action_close),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
+    IconButton(
+        onClick = onClose,
+        modifier = Modifier.testTag("close_tab_$tabId")
+    ) {
+        if (borderless) {
+            Icon(
+                imageVector = Icons.Outlined.Close,
+                contentDescription = stringResource(R.string.action_close),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+        } else {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                modifier = Modifier.size(22.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(13.dp)
+                    )
                 }
             }
         }

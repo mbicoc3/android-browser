@@ -102,6 +102,7 @@ internal fun BrowserWebTopChrome(
             showProgressBar = false,
             showSystemAutofillAction = state.preferences.systemAutofillEnabled &&
                 (!activeTab.isIncognito || state.preferences.systemAutofillInPrivateTabs),
+            recentlyClosedCount = state.recentlyClosedTabs.size,
             onSelectSearchEngine = onSelectSearchEngine
         )
         AnimatedVisibility(visible = state.findInPageVisible) {

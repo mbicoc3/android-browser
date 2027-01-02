@@ -23,11 +23,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +50,7 @@ import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTopBar
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.offline.viewmodel.OfflinePagesViewModel
-import java.io.File
+import kotlinx.coroutines.launch
 
 @Composable
 fun OfflinePagesScreen(
@@ -57,9 +60,13 @@ fun OfflinePagesScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showClearDialog by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val fileUnavailableMessage = stringResource(R.string.offline_page_file_unavailable)
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             OrbitTopBar(
                 title = stringResource(R.string.offline_pages_title),
@@ -120,8 +127,14 @@ fun OfflinePagesScreen(
                         OfflinePageRowCard(
                             page = page,
                             onOpen = {
-                                val fileUri = Uri.fromFile(File(page.filePath)).toString()
-                                onOpenOfflineUrl(fileUri)
+                                coroutineScope.launch {
+                                    val safeFile = viewModel.resolveOpenableFile(page)
+                                    if (safeFile != null) {
+                                        onOpenOfflineUrl(Uri.fromFile(safeFile).toString())
+                                    } else {
+                                        snackbarHostState.showSnackbar(fileUnavailableMessage)
+                                    }
+                                }
                             },
                             onDelete = { viewModel.deletePage(page) }
                         )

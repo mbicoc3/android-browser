@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
@@ -193,7 +193,10 @@ private fun ChoicePromptSheet(
                 .clip(OrbitShapeTokens.Tile)
                 .background(palette.tile)
         ) {
-            items(request.items) { option ->
+            itemsIndexed(
+                items = request.items,
+                key = { index, option -> "${index}_${option.id}" }
+            ) { _, option ->
                 when {
                     option.separator -> HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),

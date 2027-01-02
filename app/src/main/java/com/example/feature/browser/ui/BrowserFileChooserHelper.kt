@@ -11,6 +11,10 @@ import com.example.core.webengine.EngineFileCaptureMode
 import com.example.core.webengine.EngineFileChooserRequest
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 internal data class FileChooserIntentPlan(
     val launchIntent: Intent,
@@ -25,6 +29,7 @@ internal object BrowserFileChooserHelper {
 
     private const val CAMERA_CAPTURE_DIR = "camera_captures"
     private const val STALE_CAPTURE_AGE_MS = 2L * 60L * 60L * 1000L
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun needsCameraPermission(request: EngineFileChooserRequest): Boolean {
         if (request.isDirectory) return false
@@ -211,6 +216,13 @@ internal object BrowserFileChooserHelper {
         if (file == null) return
         runCatching {
             if (file.exists()) file.delete()
+        }
+    }
+
+    fun deleteCaptureFileAsync(file: File?) {
+        if (file == null) return
+        cleanupScope.launch {
+            deleteCaptureFile(file)
         }
     }
 

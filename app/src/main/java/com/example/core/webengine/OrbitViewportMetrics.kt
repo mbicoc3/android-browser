@@ -119,6 +119,23 @@ object OrbitViewportMetrics {
     )
 
     /**
+     * Computes a live IME bottom inset in pixels from `WindowInsets.ime`, ignoring small phantom
+     * OEM navigation/chin insets (e.g. HyperOS/MIUI 48-56dp strips) without jumping ahead to
+     * `imeAnimationTarget` on frame 0.
+     */
+    fun resolveLiveImeBottomPx(
+        rawImePx: Int,
+        navBottomPx: Int,
+        minKeyboardPx: Int,
+        navMarginPx: Int
+    ): Int {
+        val safeIme = rawImePx.coerceAtLeast(0)
+        val safeNav = navBottomPx.coerceAtLeast(0)
+        val threshold = maxOf(minKeyboardPx.coerceAtLeast(0), safeNav + navMarginPx.coerceAtLeast(0))
+        return if (safeIme >= threshold) safeIme else 0
+    }
+
+    /**
      * Computes a safe IME bottom inset in pixels that ignores small phantom OEM navigation/chin
      * insets (e.g. HyperOS/MIUI 48-56dp strips) and stale non-zero `imeAnimationTarget` values.
      */
@@ -136,6 +153,15 @@ object OrbitViewportMetrics {
         val threshold = maxOf(minKeyboardPx.coerceAtLeast(0), safeNav + navMarginPx.coerceAtLeast(0))
         val targetCandidate = if (!isTargetStale && safeTarget >= threshold) safeTarget else 0
         if (targetCandidate > 0) return targetCandidate
-        return if ((isTargetStale || safeTarget == 0) && safeIme >= threshold) safeIme else 0
+        return if (isTargetStale || safeTarget == 0) {
+            resolveLiveImeBottomPx(
+                rawImePx = safeIme,
+                navBottomPx = safeNav,
+                minKeyboardPx = minKeyboardPx,
+                navMarginPx = navMarginPx
+            )
+        } else {
+            0
+        }
     }
 }

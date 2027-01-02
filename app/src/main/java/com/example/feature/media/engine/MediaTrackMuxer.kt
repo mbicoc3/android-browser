@@ -30,7 +30,8 @@ object MediaTrackMuxer {
         if (outputFile.exists()) outputFile.delete()
 
         val videoExtractor = MediaExtractor()
-        val audioExtractor = if (audioFile != null && audioFile.exists() && audioFile.length() > 0L) {
+        val validAudioFile = audioFile?.takeIf { it.exists() && it.length() > 0L }
+        val audioExtractor = if (validAudioFile != null) {
             MediaExtractor()
         } else null
         var muxer: MediaMuxer? = null
@@ -54,9 +55,9 @@ object MediaTrackMuxer {
             var activeAudioExtractor: MediaExtractor? = null
             var activeAudioTrackIdx = -1
 
-            if (audioExtractor != null) {
+            if (audioExtractor != null && validAudioFile != null) {
                 runCatching {
-                    audioExtractor.setDataSource(audioFile!!.absolutePath)
+                    audioExtractor.setDataSource(validAudioFile.absolutePath)
                     val extAudioIdx = findTrackIndex(audioExtractor, "audio/")
                     if (extAudioIdx >= 0) {
                         audioExtractor.selectTrack(extAudioIdx)

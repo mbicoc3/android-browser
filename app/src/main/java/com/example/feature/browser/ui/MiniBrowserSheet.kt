@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -412,10 +412,11 @@ internal fun MiniBrowserSheetContent(
             showMainTabsInitially = showMainTabsInitially
         )
 
+        val liveImeBottomPx = WindowInsets.ime.getBottom(density)
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.imeAnimationTarget)
+                .windowInsetsPadding(WindowInsets.ime)
         ) {
             val maxViewportCapDp = if (constraints.hasBoundedHeight && maxHeight.value.isFinite()) {
                 (maxHeight - 56.dp).coerceAtLeast(220.dp)
@@ -438,7 +439,11 @@ internal fun MiniBrowserSheetContent(
                 ),
                 label = "mini_browser_height"
             )
-            val displayViewportHeight = if (resizeController.isDragging) targetViewportHeight else animatedHeight
+            val displayViewportHeight = if (resizeController.isDragging || liveImeBottomPx > 0) {
+                targetViewportHeight
+            } else {
+                animatedHeight
+            }
             val dragAnchorHeightHolder = remember { floatArrayOf(displayViewportHeight.value) }
             if (!resizeController.isDragging) {
                 dragAnchorHeightHolder[0] = displayViewportHeight.value

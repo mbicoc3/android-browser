@@ -52,6 +52,7 @@ import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTextField
 import com.example.core.ui.components.OrbitTopBar
+import com.example.core.ui.theme.OrbitAdaptiveContainer
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.bookmarks.viewmodel.BookmarksViewModel
 
@@ -82,12 +83,13 @@ fun BookmarksScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        OrbitAdaptiveContainer(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(innerPadding)
-                .imePadding()
+                .imePadding(),
+            maxContentWidth = 840.dp
         ) {
+            Column(modifier = Modifier.fillMaxSize()) {
             OrbitFilterField(
                 query = state.filterQuery,
                 onQueryChange = viewModel::onQueryChange,
@@ -101,7 +103,11 @@ fun BookmarksScreen(
                     contentPadding = PaddingValues(horizontal = OrbitSpacing.md, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
                 ) {
-                    items(state.folders) { folder ->
+                    items(
+                        items = state.folders,
+                        key = { it },
+                        contentType = { "folder_pill" }
+                    ) { folder ->
                         OrbitSegmentPill(
                             label = folder,
                             selected = folder == state.selectedFolder,
@@ -148,7 +154,11 @@ fun BookmarksScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(OrbitSpacing.sm)
                 ) {
-                    items(state.bookmarks, key = { it.id }) { bookmark ->
+                    items(
+                        items = state.bookmarks,
+                        key = { it.id },
+                        contentType = { "bookmark_row" }
+                    ) { bookmark ->
                         BookmarkRowCard(
                             bookmark = bookmark,
                             onClick = { onOpenUrl(bookmark.url) },
@@ -157,6 +167,7 @@ fun BookmarksScreen(
                     }
                 }
             }
+        }
         }
     }
 

@@ -38,7 +38,6 @@ import com.example.feature.browser.ui.RecentWallpapersSection
 import com.example.feature.browser.ui.SetWallpaperUrlDialog
 import com.example.feature.browser.ui.WallpaperAdjustDialog
 import com.example.feature.browser.ui.WallpaperAdjustInput
-import java.io.File
 
 @Composable
 internal fun SettingsStartBackgroundSection(
@@ -61,11 +60,9 @@ internal fun SettingsStartBackgroundSection(
         }
     }
 
-    val localWallpaper = remember(prefs.startWallpaperUri) {
-        if (prefs.startWallpaperUri.startsWith("/")) {
-            File(prefs.startWallpaperUri).takeIf { it.exists() }
-        } else null
-    }
+    val localWallpaper = com.example.core.ui.components.rememberLocalFileSnapshot(
+        path = prefs.startWallpaperUri
+    )
     OrbitSurfaceCard {
         Column(
             modifier = Modifier
@@ -78,7 +75,7 @@ internal fun SettingsStartBackgroundSection(
                     prefs.startBackgroundMode == StartBackgroundMode.SOLID ->
                         "Solid Color"
                     localWallpaper != null ->
-                        "Custom Image (${FormatUtils.formatByteSize(localWallpaper.length())})"
+                        "Custom Image (${FormatUtils.formatByteSize(localWallpaper.lengthBytes)})"
                     prefs.startWallpaperUri == DEFAULT_START_WALLPAPER_URL ->
                         "Default Image"
                     else ->

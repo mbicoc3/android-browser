@@ -53,7 +53,7 @@ class GeckoExtensionManager(
     private val refreshInFlight = AtomicBoolean(false)
     private val refreshQueued = AtomicBoolean(false)
     private val pendingRefreshRunnable = Runnable { refreshExtensions() }
-    private val iconStore = ExtensionIconStore()
+    private val iconStore = ExtensionIconStore(parentScope = scope)
     private val popupChromeHandlersRef = AtomicReference<EngineChromeUiHandlers?>(null)
     private val promptCoordinator = ExtensionPermissionPromptCoordinator(
         onShowPrompt = { prompt -> _uiState.update { it.copy(pendingPrompt = prompt) } },

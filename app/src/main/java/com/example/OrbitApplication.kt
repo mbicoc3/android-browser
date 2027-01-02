@@ -70,6 +70,16 @@ class OrbitApplication : Application(), Configuration.Provider, ImageLoaderFacto
         }
     }
 
+    internal fun launchBackgroundTask(label: String, block: suspend () -> Unit) {
+        appScope.launch {
+            runCatching {
+                block()
+            }.onFailure { throwable ->
+                Log.w(TAG, "Background task '$label' failed", throwable)
+            }
+        }
+    }
+
     override fun onTerminate() {
         appScope.cancel()
         super.onTerminate()

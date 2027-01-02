@@ -3,13 +3,13 @@ package com.example.feature.browser.ui
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -35,13 +35,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.ui.components.OrbitDialog
 import com.example.core.ui.components.OrbitPrimaryButton
 import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitTextField
+import com.example.core.ui.theme.orbitContrastInkFor
 import com.example.core.webengine.EngineDateTimeMode
 import com.example.core.webengine.EngineWebPromptRequest
 import java.time.Instant
@@ -195,6 +200,7 @@ internal fun ColorPromptDialog(
             paletteColors.forEach { hex ->
                 val color = parseColorOrNull(hex) ?: MaterialTheme.colorScheme.primary
                 val selected = resolvedHex != null && hex.equals(resolvedHex, ignoreCase = true)
+                val swatchDescription = stringResource(R.string.web_prompt_color_swatch_desc, hex)
                 Box(
                     modifier = Modifier
                         .size(48.dp)
@@ -205,14 +211,20 @@ internal fun ColorPromptDialog(
                             color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
                             shape = CircleShape
                         )
-                        .clickable { hexInput = hex },
+                        .semantics { contentDescription = swatchDescription }
+                        .selectable(
+                            selected = selected,
+                            role = Role.RadioButton,
+                            onClick = { hexInput = hex }
+                        )
+                        .testTag("web_prompt_color_${hex.removePrefix("#").lowercase(Locale.US)}"),
                     contentAlignment = Alignment.Center
                 ) {
                     if (selected) {
                         Icon(
                             imageVector = Icons.Outlined.Check,
                             contentDescription = null,
-                            tint = if (isLightColor(color)) Color.Black else Color.White,
+                            tint = orbitContrastInkFor(color),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -320,6 +332,3 @@ internal fun normalizeHexColorOrNull(raw: String): String? {
 }
 
 private fun parseColorOrNull(hex: String): Color? = runCatching { Color(AndroidColor.parseColor(hex)) }.getOrNull()
-
-private fun isLightColor(color: Color): Boolean =
-    (0.299f * color.red + 0.587f * color.green + 0.114f * color.blue) > 0.6f

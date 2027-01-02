@@ -33,6 +33,7 @@ import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitTextField
 import com.example.core.ui.theme.OrbitBrowserTheme
+import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.browser.ui.AddSpeedDialDialog
 import com.example.feature.browser.ui.BrowserPageMenuCallbacks
 import com.example.feature.browser.ui.BrowserPageMoreMenu
@@ -107,11 +108,11 @@ class OrbitUnifiedControlsAndModalsTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uniform_input").assertHeightIsAtLeast(OrbitControlTokens.InputMinHeight)
-        composeRule.onNodeWithTag("uniform_primary").assertHeightIsEqualTo(OrbitControlTokens.ControlHeight)
-        composeRule.onNodeWithTag("uniform_secondary").assertHeightIsEqualTo(OrbitControlTokens.ControlHeight)
-        composeRule.onNodeWithTag("uniform_ghost").assertHeightIsEqualTo(OrbitControlTokens.ControlHeight)
-        composeRule.onNodeWithTag("uniform_segment").assertHeightIsEqualTo(OrbitControlTokens.CapsuleHeight)
-        composeRule.onNodeWithTag("uniform_action_pill").assertHeightIsEqualTo(OrbitControlTokens.CapsuleHeight)
+        composeRule.onNodeWithTag("uniform_primary").assertHeightIsEqualTo(OrbitSpacing.touchTargetMin)
+        composeRule.onNodeWithTag("uniform_secondary").assertHeightIsEqualTo(OrbitSpacing.touchTargetMin)
+        composeRule.onNodeWithTag("uniform_ghost").assertHeightIsEqualTo(OrbitSpacing.touchTargetMin)
+        composeRule.onNodeWithTag("uniform_segment").assertHeightIsEqualTo(OrbitSpacing.touchTargetMin)
+        composeRule.onNodeWithTag("uniform_action_pill").assertHeightIsEqualTo(OrbitSpacing.touchTargetMin)
     }
 
     @Test

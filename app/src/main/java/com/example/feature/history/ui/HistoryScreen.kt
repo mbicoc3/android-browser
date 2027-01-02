@@ -46,6 +46,7 @@ import com.example.core.ui.components.OrbitGhostButton
 import com.example.core.ui.components.OrbitSectionHeader
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTopBar
+import com.example.core.ui.theme.OrbitAdaptiveContainer
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.history.viewmodel.HistoryViewModel
 
@@ -79,12 +80,13 @@ fun HistoryScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        OrbitAdaptiveContainer(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(innerPadding)
-                .imePadding()
+                .imePadding(),
+            maxContentWidth = 840.dp
         ) {
+            Column(modifier = Modifier.fillMaxSize()) {
             OrbitFilterField(
                 query = state.searchQuery,
                 onQueryChange = viewModel::onQueryChange,
@@ -128,6 +130,7 @@ fun HistoryScreen(
                     }
                 }
             }
+        }
         }
     }
 

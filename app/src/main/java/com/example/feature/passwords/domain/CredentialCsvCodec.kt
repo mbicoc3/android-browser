@@ -70,8 +70,8 @@ object CredentialCsvCodec {
 
         dataRows.forEach { row ->
             if (row.all { it.isBlank() }) return@forEach
-            val rawUrl = row.getOrNull(urlIdx)?.trim().orEmpty()
-            val password = row.getOrNull(passIdx).orEmpty()
+            val rawUrl = row.getOrNull(urlIdx)?.let(::unguardFormulaInjection)?.trim().orEmpty()
+            val password = row.getOrNull(passIdx)?.let(::unguardFormulaInjection).orEmpty()
             if (password.isBlank() || rawUrl.isBlank()) {
                 invalid++
                 return@forEach
@@ -81,9 +81,9 @@ object CredentialCsvCodec {
                 invalid++
                 return@forEach
             }
-            val username = row.getOrNull(userIdx)?.trim().orEmpty()
-            val title = row.getOrNull(nameIdx)?.trim()?.takeIf { it.isNotBlank() } ?: normalizedDomain
-            val notes = row.getOrNull(noteIdx)?.trim()?.takeIf { it.isNotBlank() }
+            val username = row.getOrNull(userIdx)?.let(::unguardFormulaInjection)?.trim().orEmpty()
+            val title = row.getOrNull(nameIdx)?.let(::unguardFormulaInjection)?.trim()?.takeIf { it.isNotBlank() } ?: normalizedDomain
+            val notes = row.getOrNull(noteIdx)?.let(::unguardFormulaInjection)?.trim()?.takeIf { it.isNotBlank() }
             val resolvedUrl = if (rawUrl.contains("://")) rawUrl else "https://$rawUrl"
 
             val key = Triple(normalizedDomain, username.lowercase(), password)
@@ -109,14 +109,26 @@ object CredentialCsvCodec {
         )
     }
 
-    private fun escapeCsv(value: String): String {
-        val safe = if (value.startsWith("=") || value.startsWith("+") ||
-            value.startsWith("-") || value.startsWith("@")
-        ) {
-            "'$value"
+    private fun isFormulaTrigger(c: Char): Boolean =
+        c == '=' || c == '+' || c == '-' || c == '@' || c == '\t' || c == '\r'
+
+    private fun needsFormulaEscape(value: String): Boolean {
+        val firstNonQuote = value.firstOrNull { it != '\'' } ?: return false
+        return isFormulaTrigger(firstNonQuote)
+    }
+
+    private fun guardFormulaInjection(value: String): String =
+        if (needsFormulaEscape(value)) "'$value" else value
+
+    private fun unguardFormulaInjection(value: String): String =
+        if (value.startsWith('\'') && needsFormulaEscape(value.substring(1))) {
+            value.substring(1)
         } else {
             value
         }
+
+    private fun escapeCsv(value: String): String {
+        val safe = guardFormulaInjection(value)
         return if (safe.contains(',') || safe.contains('"') || safe.contains('\n') || safe.contains('\r')) {
             "\"${safe.replace("\"", "\"\"")}\""
         } else {

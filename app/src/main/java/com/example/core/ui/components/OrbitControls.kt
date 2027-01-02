@@ -4,12 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
@@ -17,23 +14,17 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +40,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import com.example.core.ui.theme.OrbitAlphas
 import com.example.core.ui.theme.OrbitBorders
 import com.example.core.ui.theme.OrbitElevations
@@ -99,47 +89,45 @@ fun OrbitPrimaryButton(
     val containerColor = if (isDestructive) OrbitTheme.colors.error else OrbitTheme.colors.primary
     val contentColor = if (isDestructive) OrbitTheme.colors.onError else OrbitTheme.colors.onPrimary
 
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-        Button(
-            onClick = onClick,
-            enabled = enabled && !isLoading,
-            modifier = modifier.height(OrbitSizes.ControlHeight),
-            shape = OrbitShapeTokens.Control,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = containerColor,
-                contentColor = contentColor,
-                disabledContainerColor = palette.tile,
-                disabledContentColor = OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledButtonText)
-            ),
-            elevation = ButtonDefaults.buttonElevation(
-                defaultElevation = OrbitElevations.None,
-                pressedElevation = OrbitElevations.None,
-                disabledElevation = OrbitElevations.None
-            ),
-            contentPadding = contentPadding
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(
-                    strokeWidth = OrbitBorders.ProgressStroke,
-                    color = contentColor,
-                    modifier = Modifier.size(OrbitSizes.ProgressMini)
-                )
-                Spacer(modifier = Modifier.width(OrbitSpacing.compact))
-            } else if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(OrbitSizes.IconAction)
-                )
-                Spacer(modifier = Modifier.width(OrbitSpacing.compact))
-            }
-            Text(
-                text = text,
-                style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+    val isInteractive = enabled && !isLoading
+    val resolvedContainerColor = if (isInteractive) containerColor else palette.tile
+    val resolvedContentColor = if (isInteractive) {
+        contentColor
+    } else {
+        OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledButtonText)
+    }
+
+    OrbitTouchTargetSurface(
+        onClick = onClick,
+        enabled = isInteractive,
+        shape = OrbitShapeTokens.Control,
+        containerColor = resolvedContainerColor,
+        contentColor = resolvedContentColor,
+        visualHeight = OrbitSizes.ControlHeight,
+        contentPadding = contentPadding,
+        modifier = modifier
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                strokeWidth = OrbitBorders.ProgressStroke,
+                color = resolvedContentColor,
+                modifier = Modifier.size(OrbitSizes.ProgressMini)
             )
+            Spacer(modifier = Modifier.width(OrbitSpacing.compact))
+        } else if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(OrbitSizes.IconAction)
+            )
+            Spacer(modifier = Modifier.width(OrbitSpacing.compact))
         }
+        Text(
+            text = text,
+            style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -155,65 +143,61 @@ fun OrbitSecondaryButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = OrbitSpacing.edge, vertical = OrbitSpacing.xxs * 0)
 ) {
     val palette = OrbitTheme.palette
+    val isInteractive = enabled && !isLoading
     val borderColor = when {
-        !enabled -> palette.hairline.copy(alpha = OrbitAlphas.DisabledBorder)
+        !isInteractive -> palette.hairline.copy(alpha = OrbitAlphas.DisabledBorder)
         isDestructive -> OrbitTheme.colors.error.copy(alpha = OrbitAlphas.SubtleBorder)
         else -> palette.hairline
     }
     val containerColor = when {
-        !enabled -> palette.panel.copy(alpha = OrbitAlphas.DisabledContainer)
+        !isInteractive -> palette.panel.copy(alpha = OrbitAlphas.DisabledContainer)
         isDestructive -> OrbitTheme.colors.error.copy(alpha = if (palette.isDark) OrbitAlphas.DestructiveDark else OrbitAlphas.DestructiveLight)
         else -> palette.panel
     }
     val contentColor = when {
-        !enabled -> OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContent)
+        !isInteractive -> OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContent)
         isDestructive -> OrbitTheme.colors.error
         else -> OrbitTheme.colors.onSurface
     }
     val iconTint = when {
-        !enabled -> OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContent)
+        !isInteractive -> OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContent)
         isDestructive -> OrbitTheme.colors.error
         else -> OrbitTheme.colors.onSurfaceVariant
     }
 
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-        OutlinedButton(
-            onClick = onClick,
-            enabled = enabled && !isLoading,
-            modifier = modifier.height(OrbitSizes.ControlHeight),
-            shape = OrbitShapeTokens.Control,
-            border = BorderStroke(OrbitBorders.Hairline, borderColor),
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = containerColor,
-                contentColor = contentColor,
-                disabledContainerColor = palette.panel.copy(alpha = OrbitAlphas.DisabledContainer),
-                disabledContentColor = OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContent)
-            ),
-            contentPadding = contentPadding
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(
-                    strokeWidth = OrbitBorders.ProgressStroke,
-                    color = iconTint,
-                    modifier = Modifier.size(OrbitSizes.ProgressMini)
-                )
-                Spacer(modifier = Modifier.width(OrbitSpacing.compact))
-            } else if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(OrbitSizes.IconAction)
-                )
-                Spacer(modifier = Modifier.width(OrbitSpacing.compact))
-            }
-            Text(
-                text = text,
-                style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+    OrbitTouchTargetSurface(
+        onClick = onClick,
+        enabled = isInteractive,
+        shape = OrbitShapeTokens.Control,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        border = BorderStroke(OrbitBorders.Hairline, borderColor),
+        visualHeight = OrbitSizes.ControlHeight,
+        contentPadding = contentPadding,
+        modifier = modifier
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                strokeWidth = OrbitBorders.ProgressStroke,
+                color = iconTint,
+                modifier = Modifier.size(OrbitSizes.ProgressMini)
             )
+            Spacer(modifier = Modifier.width(OrbitSpacing.compact))
+        } else if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(OrbitSizes.IconAction)
+            )
+            Spacer(modifier = Modifier.width(OrbitSpacing.compact))
         }
+        Text(
+            text = text,
+            style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -228,42 +212,45 @@ fun OrbitGhostButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = OrbitSpacing.ten, vertical = OrbitSpacing.xxs * 0)
 ) {
     val palette = OrbitTheme.palette
-    val tint = if (isDestructive) OrbitTheme.colors.error else OrbitTheme.colors.onSurface
+    val containerColor = if (isDestructive) {
+        OrbitTheme.colors.error.copy(
+            alpha = if (palette.isDark) OrbitAlphas.GhostDestructiveDark else OrbitAlphas.GhostDestructiveLight
+        )
+    } else {
+        Color.Transparent
+    }
+    val contentColor = if (!enabled) {
+        OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContent)
+    } else if (isDestructive) {
+        OrbitTheme.colors.error
+    } else {
+        OrbitTheme.colors.onSurface
+    }
 
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-        TextButton(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = modifier.height(OrbitSizes.ControlHeight),
-            shape = OrbitShapeTokens.Control,
-            colors = ButtonDefaults.textButtonColors(
-                containerColor = if (isDestructive) {
-                    OrbitTheme.colors.error.copy(
-                        alpha = if (palette.isDark) OrbitAlphas.GhostDestructiveDark else OrbitAlphas.GhostDestructiveLight
-                    )
-                } else {
-                    Color.Transparent
-                },
-                contentColor = tint,
-                disabledContentColor = OrbitTheme.colors.onSurfaceVariant.copy(alpha = OrbitAlphas.DisabledContent)
-            ),
-            contentPadding = contentPadding
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(OrbitSizes.IconAction)
-                )
-                Spacer(modifier = Modifier.width(OrbitSizes.DotIndicator))
-            }
-            Text(
-                text = text,
-                style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+    OrbitTouchTargetSurface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = OrbitShapeTokens.Control,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        visualHeight = OrbitSizes.ControlHeight,
+        contentPadding = contentPadding,
+        modifier = modifier
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(OrbitSizes.IconAction)
             )
+            Spacer(modifier = Modifier.width(OrbitSizes.DotIndicator))
         }
+        Text(
+            text = text,
+            style = OrbitTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

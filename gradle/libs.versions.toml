@@ -45,6 +45,7 @@ work = "2.10.0"
 biometric = "1.1.0"
 bouncycastle = "1.78.1"
 geckoviewOmni = "153.0.20260810162159"
+zxingCore = "3.6.0"
 
 
 [libraries]
@@ -104,6 +105,7 @@ androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx"
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 bouncycastle-prov = { group = "org.bouncycastle", name = "bcprov-jdk15to18", version.ref = "bouncycastle" }
 mozilla-geckoview-omni = { group = "org.mozilla.geckoview", name = "geckoview-omni", version.ref = "geckoviewOmni" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxingCore" }
 
 
 [plugins]

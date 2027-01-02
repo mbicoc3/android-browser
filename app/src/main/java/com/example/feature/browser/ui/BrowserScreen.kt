@@ -2,13 +2,18 @@ package com.example.feature.browser.ui
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -38,6 +43,7 @@ import com.example.core.database.entity.OfflinePageEntity
 import com.example.core.datastore.StartBackgroundMode
 import com.example.core.navigation.BrowserRoutes
 import com.example.core.registry.BrowserFeatureModule
+import com.example.core.ui.theme.OrbitMotion
 import com.example.core.ui.theme.isOrbitDarkTheme
 import com.example.core.webengine.EngineDownloadRequest
 import com.example.core.webengine.GeckoWebEngineSession
@@ -117,38 +123,22 @@ fun BrowserScreen(
     val coroutineScope = rememberCoroutineScope()
     var miniGeckoView by remember { mutableStateOf<com.example.core.webengine.OrbitGeckoView?>(null) }
     val imeLiveInsets = WindowInsets.ime
-    val imeTargetInsets = WindowInsets.imeAnimationTarget
     val navInsets = WindowInsets.navigationBars
     val minKeyboardPx = with(density) { 80.dp.roundToPx() }
     val navMarginPx = with(density) { 16.dp.roundToPx() }
     val rawImePx by remember(imeLiveInsets, density) {
         derivedStateOf { imeLiveInsets.getBottom(density) }
     }
-    val rawImeTargetPx by remember(imeTargetInsets, density) {
-        derivedStateOf { imeTargetInsets.getBottom(density) }
-    }
     val navBottomPx by remember(navInsets, density) {
         derivedStateOf { navInsets.getBottom(density) }
     }
-    var isImeTargetStale by remember { mutableStateOf(false) }
-    LaunchedEffect(rawImePx, rawImeTargetPx, navBottomPx, minKeyboardPx, navMarginPx) {
-        val threshold = maxOf(minKeyboardPx, navBottomPx + navMarginPx)
-        if (rawImePx > 0 || rawImeTargetPx < threshold) {
-            isImeTargetStale = false
-        } else {
-            delay(500L)
-            isImeTargetStale = true
-        }
-    }
     val imeBottomPx by remember(minKeyboardPx, navMarginPx) {
         derivedStateOf {
-            OrbitViewportMetrics.resolveEffectiveImeBottomPx(
+            OrbitViewportMetrics.resolveLiveImeBottomPx(
                 rawImePx = rawImePx,
-                rawImeTargetPx = rawImeTargetPx,
                 navBottomPx = navBottomPx,
                 minKeyboardPx = minKeyboardPx,
-                navMarginPx = navMarginPx,
-                isTargetStale = isImeTargetStale
+                navMarginPx = navMarginPx
             )
         }
     }
@@ -206,6 +196,9 @@ fun BrowserScreen(
     var showSandboxPicker by remember { mutableStateOf(false) }
     var showCreateSandboxDialog by remember { mutableStateOf(false) }
     var showMediaDetector by remember { mutableStateOf(false) }
+    var showReaderMode by remember { mutableStateOf(false) }
+    var showQrCodeSheet by remember { mutableStateOf(false) }
+    var qrInitialTab by remember { mutableStateOf(com.example.feature.qrcode.ui.QrSheetTab.SCAN) }
     var isQuickPanelOpen by remember { mutableStateOf(false) }
     var contextMenuTarget by remember { mutableStateOf<WebContextMenuTarget?>(null) }
     var pendingDownload by remember { mutableStateOf<PendingDownloadRequest?>(null) }
@@ -351,10 +344,22 @@ fun BrowserScreen(
         onSaveOfflinePage = onSaveOfflinePage, onCollectImage = onCollectImage,
         onScrapeImages = { targetUrl -> captureActiveTabPreviewNow(); onScrapeImages(targetUrl) },
         onDetectMedia = if (mediaDownloaderFeature != null) { { showMediaDetector = true } } else null,
+        onOpenReaderMode = if (com.example.feature.reader.engine.ReaderModeExtractor.isLikelyReadablePage(activeTab?.url)) {
+            { showReaderMode = true }
+        } else null,
+        onOpenQrCode = {
+            qrInitialTab = if (isStartPage) {
+                com.example.feature.qrcode.ui.QrSheetTab.SCAN
+            } else {
+                com.example.feature.qrcode.ui.QrSheetTab.CREATE
+            }
+            showQrCodeSheet = true
+        },
         onNavigateToRoute = { route -> captureActiveTabPreviewNow(); onNavigateToRoute(route) },
         onOpenSandboxPicker = { showSandboxPicker = true },
         onOpenMiniBrowser = { viewModel.openMiniBrowser() },
-        onTriggerSystemAutofill = triggerSystemAutofill
+        onTriggerSystemAutofill = triggerSystemAutofill,
+        onBeforeTabSwitch = captureActiveTabPreviewNow
     ).copy(
         onOpenExtensionAction = onOpenExtensionPopup,
         onOpenExtensionOptions = onOpenExtensionOptions
@@ -438,7 +443,20 @@ fun BrowserScreen(
                 activeTab = latestActiveTab.value,
                 viewModel = viewModel,
                 onBeforeTabChange = captureActiveTabPreviewNow,
-                onNavigateToRoute = onNavigateToRoute
+                onNavigateToRoute = onNavigateToRoute,
+                onOpenReaderMode = {
+                    if (com.example.feature.reader.engine.ReaderModeExtractor.isLikelyReadablePage(latestActiveTab.value?.url)) {
+                        showReaderMode = true
+                    } else {
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(context.getString(R.string.reader_empty_unsupported))
+                        }
+                    }
+                },
+                onOpenQrCode = {
+                    qrInitialTab = com.example.feature.qrcode.ui.QrSheetTab.SCAN
+                    showQrCodeSheet = true
+                }
             )
         }
     }
@@ -499,30 +517,78 @@ fun BrowserScreen(
     }
     val onBottomOpenTools = remember { { showToolsSheet = true } }
 
+    val windowInfo = com.example.core.ui.theme.LocalOrbitWindowInfo.current
+    val showSideRail = windowInfo.useNavigationRail &&
+        !webChromeState.isFullscreenVideo &&
+        !mediaPipState.isInPipMode
+
     val bottomChromeContent: @Composable () -> Unit = {
-        BrowserBottomChromeSection(
-            activeTab = activeTab,
-            activeGroup = activeGroup,
-            activeGroupTabs = activeGroupTabs,
-            tabsCount = state.tabs.size,
-            isStartPage = isStartPage,
-            isLightSolidStart = isLightSolidStart,
-            onSelectGroupTab = onSelectGroupTab,
-            onNewTabInGroup = onNewTabInGroup,
-            onBack = onBottomBack,
-            onForward = viewModel::goForward,
-            onNewTab = onBottomNewTab,
-            onGoHome = onBottomGoHome,
-            onOpenTabs = onBottomOpenTabs,
-            onNewIncognitoTab = onBottomNewIncognitoTab,
-            onSwitchTab = onBottomSwitchTab,
-            onOpenTools = onBottomOpenTools
-        )
+        if (showSideRail) {
+            if (activeGroup != null && activeGroupTabs.isNotEmpty() && activeTab != null) {
+                BrowserGroupBar(
+                    group = activeGroup,
+                    groupTabs = activeGroupTabs,
+                    activeTabId = activeTab.id,
+                    onSelectTab = onSelectGroupTab,
+                    onNewTabInGroup = { onNewTabInGroup(activeGroup) },
+                    onOpenTabs = onBottomOpenTabs
+                )
+            }
+        } else {
+            BrowserBottomChromeSection(
+                activeTab = activeTab,
+                activeGroup = activeGroup,
+                activeGroupTabs = activeGroupTabs,
+                tabsCount = state.tabs.size,
+                isStartPage = isStartPage,
+                isLightSolidStart = isLightSolidStart,
+                onSelectGroupTab = onSelectGroupTab,
+                onNewTabInGroup = onNewTabInGroup,
+                onBack = onBottomBack,
+                onForward = viewModel::goForward,
+                onNewTab = onBottomNewTab,
+                onGoHome = onBottomGoHome,
+                onOpenTabs = onBottomOpenTabs,
+                onNewIncognitoTab = onBottomNewIncognitoTab,
+                onSwitchTab = onBottomSwitchTab,
+                onOpenTools = onBottomOpenTools
+            )
+        }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val imeBottomDp = with(density) { imeBottomPx.toDp() }
-        val omniboxPanelMaxHeight = (maxHeight - imeBottomDp - 120.dp).coerceIn(170.dp, 420.dp)
+    Row(modifier = Modifier.fillMaxSize()) {
+        if (showSideRail) {
+            com.example.core.ui.components.OrbitBrowserNavigationRail(
+                canGoBack = if (isStartPage) activeTab?.backToWebUrl != null else true,
+                canGoForward = if (isStartPage) {
+                    activeTab?.forwardToWebUrl != null
+                } else {
+                    activeTab?.canGoForward == true || activeTab?.forwardToStartPage == true
+                },
+                tabsCount = state.tabs.size,
+                isIncognito = activeTab?.isIncognito == true,
+                isStartPage = isStartPage,
+                isLightSolidStart = isLightSolidStart,
+                onBack = onBottomBack,
+                onForward = viewModel::goForward,
+                onNewTab = onBottomNewTab,
+                onGoHome = onBottomGoHome,
+                onOpenTabs = onBottomOpenTabs,
+                onOpenTools = onBottomOpenTools
+            )
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+        ) {
+        val liveImeBottomDp = if (state.isOmniboxFocused || isQuickPanelOpen) {
+            with(density) { imeLiveInsets.getBottom(density).toDp() }
+        } else {
+            0.dp
+        }
+        val omniboxPanelMaxHeight = (maxHeight - liveImeBottomDp - 120.dp).coerceIn(170.dp, 420.dp)
 
         if (activeTab != null && !isStartPage) {
             BrowserWebStage(
@@ -561,10 +627,20 @@ fun BrowserScreen(
                 bottomChrome = bottomChromeContent
             )
         } else {
+            val lastStableBottomPadding = remember { arrayOf(0.dp) }
             Scaffold(
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 bottomBar = { if (!isImeVisible) bottomChromeContent() }
             ) { innerPadding ->
+                val measuredBottomPadding = innerPadding.calculateBottomPadding()
+                if (!isImeVisible && measuredBottomPadding > 0.dp) {
+                    lastStableBottomPadding[0] = measuredBottomPadding
+                }
+                val startBottomPadding = if (isImeVisible && lastStableBottomPadding[0] > 0.dp) {
+                    lastStableBottomPadding[0]
+                } else {
+                    measuredBottomPadding
+                }
                 Box(modifier = Modifier.fillMaxSize()) {
                     StartPageContent(
                         isIncognito = activeTab?.isIncognito == true,
@@ -581,7 +657,7 @@ fun BrowserScreen(
                         speedDialItems = state.speedDialItems,
                         collectionNames = state.preferences.speedDialCollectionNames,
                         focusRequester = omniboxFocusRequester,
-                        bottomBarPadding = innerPadding.calculateBottomPadding(),
+                        bottomBarPadding = startBottomPadding,
                         onOmniboxTextChange = viewModel::onOmniboxTextChanged,
                         onOmniboxFocusChange = viewModel::onOmniboxFocusChanged,
                         onSubmitSearch = { input -> focusManager.clearFocus(); viewModel.submitOmnibox(input) },
@@ -602,15 +678,26 @@ fun BrowserScreen(
             }
         }
 
-        if (!isImeVisible && !webChromeState.isFullscreenVideo && !mediaPipState.isInPipMode && !state.miniBrowser.isPinned) {
+        val showResumePill = !isImeVisible && !webChromeState.isFullscreenVideo && !mediaPipState.isInPipMode && !state.miniBrowser.isPinned
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showResumePill,
+            enter = fadeIn(tween(durationMillis = OrbitMotion.FastMs)),
+            exit = fadeOut(tween(durationMillis = OrbitMotion.ProgressFadeInMs)),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            val pillBottomOffset = when {
+                showSideRail && activeGroup != null && activeGroupTabs.isNotEmpty() -> 56.dp
+                showSideRail -> 12.dp
+                activeGroup != null && activeGroupTabs.isNotEmpty() -> 114.dp
+                else -> 66.dp
+            }
             MiniBrowserResumePill(
                 miniState = state.miniBrowser,
                 onResume = { viewModel.openMiniBrowser(null) },
                 onClose = { viewModel.closeMiniBrowser() },
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = if (activeGroup != null && activeGroupTabs.isNotEmpty()) 114.dp else 66.dp)
+                    .padding(bottom = pillBottomOffset)
             )
         }
 
@@ -631,6 +718,7 @@ fun BrowserScreen(
                 renderAsPinnedDock = true,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
+        }
         }
     }
 
@@ -677,7 +765,12 @@ fun BrowserScreen(
         mediaDownloaderFeature = mediaDownloaderFeature,
         showMediaDetector = showMediaDetector,
         onDismissMediaDetector = { showMediaDetector = false },
-        imageExportFeature = imageExportFeature
+        imageExportFeature = imageExportFeature,
+        showReaderMode = showReaderMode,
+        onDismissReaderMode = { showReaderMode = false },
+        showQrCodeSheet = showQrCodeSheet,
+        qrInitialTab = qrInitialTab,
+        onDismissQrCodeSheet = { showQrCodeSheet = false }
     )
 
     BrowserFullscreenSystemBarsEffect(

@@ -433,7 +433,12 @@ class SmoothScrollBehaviorTest {
         pumpFrames(frameClock)
         assertFalse(coordinator.overlayBarsVisible)
 
-        // Upward momentum fling in mid-page (!isPointerDown) must smoothly reveal bars
+        // Upward momentum fling after a real vertical user gesture must smoothly reveal bars
+        val flingT0 = SystemClock.uptimeMillis()
+        dispatchTouch(container, flingT0, flingT0, MotionEvent.ACTION_DOWN, 300f)
+        dispatchTouch(container, flingT0, flingT0 + 250L, MotionEvent.ACTION_MOVE, 328f)
+        dispatchTouch(container, flingT0, flingT0 + 300L, MotionEvent.ACTION_UP, 328f)
+        pumpFrames(frameClock)
         simulatedScrollY = 1120
         container.onGeckoScrollChanged(1120)
         simulatedScrollY = 1040

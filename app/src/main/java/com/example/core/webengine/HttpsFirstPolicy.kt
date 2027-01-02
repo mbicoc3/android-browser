@@ -142,10 +142,10 @@ object HttpsFirstPolicy {
         isRedirect: Boolean,
         tracker: HttpsFirstSessionTracker = defaultTracker
     ): String? {
-        if (!shouldUpgradeToHttps(rawUrl, httpsFirstEnabled, tracker.allowedHttpHostsSnapshot())) {
+        val originalHttp = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (!shouldUpgradeToHttps(originalHttp, httpsFirstEnabled, tracker.allowedHttpHostsSnapshot())) {
             return null
         }
-        val originalHttp = rawUrl!!.trim()
         if (isRedirect && tracker.hasActiveUpgradeForHost(tabId, originalHttp)) {
             tracker.recordFailedUpgradeOffer(tabId, upgradeHttpToHttps(originalHttp), originalHttp)
             return null

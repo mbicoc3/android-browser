@@ -1,5 +1,6 @@
 package com.example.feature.browser.model
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import com.example.core.common.FormatUtils
 import com.example.core.common.UrlUtils
@@ -9,6 +10,7 @@ import com.example.core.ui.theme.OrbitSpeedDialFallbackBg
 import com.example.feature.sandbox.model.SandboxModel
 import java.util.UUID
 
+@Immutable
 data class DirectImageInfo(
     val url: String,
     val width: Int,
@@ -36,6 +38,7 @@ data class DirectImageInfo(
         }
 }
 
+@Immutable
 data class OmniboxLocalMatch(
     val title: String,
     val url: String,
@@ -43,6 +46,7 @@ data class OmniboxLocalMatch(
     val isShortcut: Boolean = false
 )
 
+@Immutable
 data class BrowserTabModel(
     val id: String,
     val title: String = "Start Page",
@@ -72,6 +76,7 @@ data class BrowserTabModel(
     val lastActiveAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 data class TabGroupModel(
     val id: String,
     val title: String,
@@ -81,6 +86,7 @@ data class TabGroupModel(
     val position: Int = 0
 )
 
+@Immutable
 data class SpeedDialShortcut(
     val id: Long = 0L,
     val title: String,
@@ -106,6 +112,7 @@ sealed interface WebCommand {
     data class DestroyTab(val tabId: String) : WebCommand
 }
 
+@Immutable
 data class BlockedSiteHint(
     val tabId: String,
     val url: String,
@@ -113,6 +120,7 @@ data class BlockedSiteHint(
     val description: String
 )
 
+@Immutable
 data class ClosedTabRecord(
     val id: String = UUID.randomUUID().toString(),
     val tab: BrowserTabModel,
@@ -120,6 +128,7 @@ data class ClosedTabRecord(
     val closedAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 data class ClosedTabUndoEvent(
     val eventId: Long,
     val recordIds: List<String>,
@@ -127,6 +136,7 @@ data class ClosedTabUndoEvent(
     val title: String
 )
 
+@Immutable
 data class BrowserUiState(
     val tabs: List<BrowserTabModel> = emptyList(),
     val tabGroups: List<TabGroupModel> = emptyList(),

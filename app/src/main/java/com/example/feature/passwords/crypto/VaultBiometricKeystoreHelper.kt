@@ -9,6 +9,7 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.example.R
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -236,7 +237,7 @@ class VaultBiometricKeystoreHelper(
                 prompt.authenticate(promptInfo)
             }
         }.onFailure { err ->
-            onError(err.message ?: "Phone lock & biometric authentication unavailable")
+            onError(err.message ?: activity.getString(R.string.vault_biometric_unavailable_error))
         }
     }
 

@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
@@ -244,7 +244,7 @@ internal fun ExtensionPopupSheetContent(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.imeAnimationTarget)
+                .windowInsetsPadding(WindowInsets.ime)
                 .clip(OrbitShapeTokens.Tile)
         ) {
             val resolvedHeight = if (constraints.hasBoundedHeight && maxHeight.value.isFinite()) {

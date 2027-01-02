@@ -197,7 +197,7 @@ internal object MobileWebCompatHelper {
                   var isAuthOrConsent=/\/(dialog|oauth|login|signin|signup|consent|checkpoint|two_step_verification|privacy\/consent|cookie)/.test(p);
                   var hasModal=isAuthOrConsent||!!document.querySelector('dialog[open],[role="dialog"],[aria-modal="true"],[data-radix-portal],[data-headlessui-portal]');
                   if(!hasModal){
-                    try{hasModal=!!document.querySelector('[popover]:popover-open');}catch(_p){}
+                    try{hasModal=!!document.querySelector('[popover]:popover-open');}catch(_p){hasModal=false;}
                   }
                   if(!hasModal){
                     var htmlEl=document.documentElement;
@@ -212,7 +212,7 @@ internal object MobileWebCompatHelper {
                     }
                   }
                 }
-              } catch(e){}
+              } catch(e){if(typeof console!=='undefined'&&console.debug)console.debug('orbit-compat',e);}
             })();
         """.trimIndent()
     }

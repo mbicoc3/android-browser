@@ -1,10 +1,17 @@
 package com.example.feature.browser.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,7 +24,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,27 +52,32 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.core.common.OrbitClipboardHelper
 import com.example.core.common.SearchEngine
 import com.example.core.common.UrlUtils
 import com.example.core.datastore.AppThemeMode
-import com.example.core.ui.theme.OrbitBorders
-import com.example.core.ui.theme.OrbitShapeTokens
 import com.example.core.datastore.DEFAULT_SPEED_DIAL_COLLECTIONS
 import com.example.core.datastore.DEFAULT_START_WALLPAPER_URL
 import com.example.core.datastore.StartBackgroundMode
 import com.example.core.navigation.BrowserRoutes
+import com.example.core.ui.components.OrbitControlTokens
+import com.example.core.ui.theme.LocalOrbitWindowInfo
+import com.example.core.ui.theme.OrbitBorders
 import com.example.core.ui.theme.OrbitDarkOutline
 import com.example.core.ui.theme.OrbitDarkSolidStartBg
 import com.example.core.ui.theme.OrbitIncognitoSurface
@@ -73,6 +85,8 @@ import com.example.core.ui.theme.OrbitLightDotInactive
 import com.example.core.ui.theme.OrbitLightOnSurface
 import com.example.core.ui.theme.OrbitLightOutline
 import com.example.core.ui.theme.OrbitLightSolidStartBg
+import com.example.core.ui.theme.OrbitMotion
+import com.example.core.ui.theme.OrbitShapeTokens
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.core.ui.theme.OrbitWallpaperScrimBottom
 import com.example.core.ui.theme.OrbitWallpaperScrimLow
@@ -137,6 +151,7 @@ fun StartPageContent(
     val coroutineScope = rememberCoroutineScope()
 
     val context = LocalContext.current
+    val density = LocalDensity.current
     val isDarkTheme = isOrbitDarkTheme(themeMode)
     val isLightSolidSurface = backgroundMode == StartBackgroundMode.SOLID && !isDarkTheme && !isIncognito
     val clipboardManager = LocalClipboardManager.current
@@ -149,6 +164,16 @@ fun StartPageContent(
             false
         }
     }
+    val focusProgress by animateFloatAsState(
+        targetValue = if (isOmniboxFocused) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = OrbitMotion.EmphasizedMs,
+            easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+        ),
+        label = "start_search_focus_progress"
+    )
+    var headerHeightPx by remember { mutableIntStateOf(with(density) { 56.dp.roundToPx() }) }
+    val liveImeBottomDp = with(density) { WindowInsets.ime.getBottom(density).toDp() }
 
     BoxWithConstraints(
         modifier = modifier
@@ -163,7 +188,46 @@ fun StartPageContent(
                 }
             )
     ) {
-        val focusedPanelMaxHeight = (maxHeight - 170.dp).coerceIn(180.dp, 340.dp)
+        val windowInfo = LocalOrbitWindowInfo.current
+        val speedDialCols = when {
+            maxWidth >= 900.dp -> 7
+            maxWidth >= 600.dp -> 6
+            else -> windowInfo.speedDialColumns.coerceAtLeast(5)
+        }
+        val isCompactHeight = maxHeight < 480.dp || windowInfo.isCompactHeight
+        val headerHeightDp = with(density) { headerHeightPx.toDp() }
+        val searchGapTop = if (isCompactHeight) OrbitSpacing.xs else OrbitSpacing.md
+        val searchToPagerGap = if (isCompactHeight) OrbitSpacing.sm else OrbitSpacing.lg
+        val dotsBlockHeight = 26.dp
+        val groupedShortcuts = remember(speedDialItems, normalizedCollections) {
+            (0 until normalizedCollections.size).map { colIdx ->
+                speedDialItems.filter { it.collectionIndex == colIdx }
+            }
+        }
+        val maxCollectionRows = remember(groupedShortcuts, speedDialCols, isCompactHeight) {
+            val maxRowsCap = if (isCompactHeight) 2 else 3
+            groupedShortcuts.maxOfOrNull { items ->
+                val slotCount = items.size + 1
+                (slotCount + speedDialCols - 1) / speedDialCols
+            }?.coerceIn(if (isCompactHeight) 1 else 2, maxRowsCap) ?: if (isCompactHeight) 1 else 2
+        }
+        val uniformPagerHeight = remember(maxCollectionRows) {
+            (94.dp * maxCollectionRows) + (14.dp * (maxCollectionRows - 1)) + 8.dp
+        }
+        val pagerFooterHeight = uniformPagerHeight + 10.dp + dotsBlockHeight + OrbitSpacing.lg + bottomBarPadding
+        val focusedSearchTop = headerHeightDp + searchGapTop
+        val unfocusedSearchTop = if (isCompactHeight) {
+            focusedSearchTop
+        } else {
+            (maxHeight - pagerFooterHeight - searchToPagerGap - OrbitControlTokens.StartSearchHeight)
+                .coerceAtLeast(focusedSearchTop)
+        }
+        val currentSearchTop = lerp(unfocusedSearchTop, focusedSearchTop, focusProgress)
+        val focusedPanelMaxHeight = (
+            maxHeight - focusedSearchTop - OrbitControlTokens.StartSearchHeight - OrbitSpacing.sm - liveImeBottomDp - OrbitSpacing.md
+            ).coerceIn(140.dp, 420.dp)
+        val searchMaxWidth = if (maxWidth >= 700.dp) 640.dp else 560.dp
+        val pagerMaxWidth = if (maxWidth >= 700.dp) 880.dp else maxWidth
 
         if (backgroundMode == StartBackgroundMode.SOLID) {
             Box(
@@ -212,15 +276,19 @@ fun StartPageContent(
             }
         }
 
-        Column(
+        // Layer 1: Stable top header row (never shifts during URL bar focus or IME animation)
+        Box(
             modifier = Modifier
-                .fillMaxSize()
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = OrbitSpacing.md),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .onSizeChanged { size ->
+                    if (size.height > 0) {
+                        headerHeightPx = size.height
+                    }
+                }
+                .padding(horizontal = OrbitSpacing.md)
         ) {
             StartPageHeaderRow(
                 isIncognito = isIncognito,
@@ -230,89 +298,23 @@ fun StartPageContent(
                 onToggleIncognito = onToggleIncognito,
                 onCustomizeClick = { onNavigateToRoute(BrowserRoutes.CUSTOMIZE_HOME) }
             )
+        }
 
-            if (!isOmniboxFocused) {
-                Spacer(modifier = Modifier.weight(1f, fill = true))
-                Spacer(modifier = Modifier.height(OrbitSpacing.lg))
-            } else {
-                Spacer(modifier = Modifier.height(OrbitSpacing.md))
-            }
-
-            key("start_search_column") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 560.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    FloatingStartSearchPill(
-                        query = omniboxText,
-                        isFocused = isOmniboxFocused,
-                        cursorEndRequestId = cursorEndRequestId,
-                        isIncognito = isIncognito,
-                        isDarkTheme = isDarkTheme,
-                        searchEngine = searchEngine,
-                        focusRequester = focusRequester,
-                        onTextChange = onOmniboxTextChange,
-                        onFocusChange = onOmniboxFocusChange,
-                        onSubmit = onSubmitSearch,
-                        onEngineIconClick = onCycleSearchEngine,
-                        onSelectSearchEngine = onSelectSearchEngine,
-                        onPasteAndGo = {
-                            val clip = OrbitClipboardHelper.readClipboardText(context, clipboardManager)
-                            if (clip.isNotBlank()) {
-                                onSubmitSearch(clip)
-                            } else {
-                                focusRequester.requestFocus()
-                            }
-                        }
-                    )
-
-                if (isOmniboxFocused && (omniboxText.isNotBlank() || suggestions.isNotEmpty() || localMatches.isNotEmpty() || hasClipboardText)) {
-                    Spacer(modifier = Modifier.height(OrbitSpacing.sm))
-                    val suggestionBorder = if (isDarkTheme) OrbitDarkOutline else OrbitLightOutline
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = OrbitShapeTokens.GroupCard,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(OrbitBorders.Standard, suggestionBorder)
-                    ) {
-                        OmniboxMultiPurposePanel(
-                            query = omniboxText,
-                            currentUrl = UrlUtils.START_PAGE_URL,
-                            isStartPage = true,
-                            isDesktopMode = false,
-                            activeSearchEngine = searchEngine,
-                            directImage = null,
-                            localMatches = localMatches,
-                            suggestions = suggestions,
-                            isInputFocused = true,
-                            maxPanelHeight = focusedPanelMaxHeight,
-                            callbacks = multiPurposeCallbacks
-                        )
+        // Layer 2: Speed Dial pager smoothly fades out while search bar glides upward
+        if (focusProgress < 0.99f) {
+            val pagerFadeOffsetPx = with(density) { 18.dp.toPx() }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                    .graphicsLayer {
+                        alpha = (1f - focusProgress).coerceIn(0f, 1f)
+                        translationY = pagerFadeOffsetPx * focusProgress
                     }
-                }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(OrbitSpacing.lg))
-
-            if (!isOmniboxFocused) {
-                val groupedShortcuts = remember(speedDialItems, normalizedCollections) {
-                    (0 until normalizedCollections.size).map { colIdx ->
-                        speedDialItems.filter { it.collectionIndex == colIdx }
-                    }
-                }
-                val maxCollectionRows = remember(groupedShortcuts) {
-                    groupedShortcuts.maxOfOrNull { items ->
-                        val slotCount = items.size + 1
-                        (slotCount + 4) / 5
-                    }?.coerceIn(2, 3) ?: 2
-                }
-                val uniformPagerHeight = remember(maxCollectionRows) {
-                    (94.dp * maxCollectionRows) + (14.dp * (maxCollectionRows - 1)) + 8.dp
-                }
-
+                    .padding(horizontal = OrbitSpacing.md),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 HorizontalPager(
                     state = pagerState,
                     beyondViewportPageCount = 1,
@@ -320,6 +322,7 @@ fun StartPageContent(
                     verticalAlignment = Alignment.Top,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .widthIn(max = pagerMaxWidth)
                         .height(uniformPagerHeight)
                         .testTag("speed_dial_collections_pager")
                 ) { pageIndex ->
@@ -327,7 +330,7 @@ fun StartPageContent(
                     val slots: List<GridSlot> = remember(pageItems) {
                         pageItems.map { GridSlot.Shortcut(it) } + GridSlot.AddButton
                     }
-                    val needsPageScroll = slots.size > maxCollectionRows * 5
+                    val needsPageScroll = slots.size > maxCollectionRows * speedDialCols
 
                     Column(
                         modifier = Modifier
@@ -339,7 +342,7 @@ fun StartPageContent(
                             .testTag("speed_dial_collection_container_$pageIndex"),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        slots.chunked(5).forEach { rowSlots ->
+                        slots.chunked(speedDialCols).forEach { rowSlots ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -349,22 +352,24 @@ fun StartPageContent(
                                         is GridSlot.Shortcut -> SpeedDialTile(
                                             shortcut = slot.item,
                                             isLightSolidSurface = isLightSolidSurface,
-                                            onClick = { onShortcutClick(slot.item.url) },
-                                            onLongClick = { shortcutToInspect = slot.item },
+                                            onClick = { if (!isOmniboxFocused) onShortcutClick(slot.item.url) },
+                                            onLongClick = { if (!isOmniboxFocused) shortcutToInspect = slot.item },
                                             modifier = Modifier.weight(1f)
                                         )
                                         is GridSlot.AddButton -> AddShortcutTile(
                                             isDarkTheme = isDarkTheme || isIncognito,
                                             isLightSolidSurface = isLightSolidSurface,
                                             onClick = {
-                                                addTargetCollection = pageIndex
-                                                showAddDialog = true
+                                                if (!isOmniboxFocused) {
+                                                    addTargetCollection = pageIndex
+                                                    showAddDialog = true
+                                                }
                                             },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
                                 }
-                                repeat(5 - rowSlots.size) {
+                                repeat(speedDialCols - rowSlots.size) {
                                     Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
@@ -372,16 +377,16 @@ fun StartPageContent(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     repeat(normalizedCollections.size) { idx ->
                         val active = pagerState.currentPage == idx
                         Box(
                             modifier = Modifier
+                                .size(OrbitSpacing.touchTargetMin)
                                 .clip(CircleShape)
                                 .combinedClickable(
                                     onClick = {
@@ -389,7 +394,6 @@ fun StartPageContent(
                                     },
                                     onLongClick = { collectionToRename = idx }
                                 )
-                                .padding(horizontal = 4.dp, vertical = 8.dp)
                                 .testTag("speed_dial_collection_dot_$idx"),
                             contentAlignment = Alignment.Center
                         ) {
@@ -409,9 +413,85 @@ fun StartPageContent(
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(OrbitSpacing.lg + bottomBarPadding))
+                Spacer(modifier = Modifier.height(OrbitSpacing.sm + bottomBarPadding))
+            }
+        }
+
+        // Layer 3: Search pill smoothly glides between resting position and top focused position
+        key("start_search_column") {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                    .padding(horizontal = OrbitSpacing.md)
+                    .padding(top = currentSearchTop)
+                    .widthIn(max = searchMaxWidth),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                FloatingStartSearchPill(
+                    query = omniboxText,
+                    isFocused = isOmniboxFocused,
+                    cursorEndRequestId = cursorEndRequestId,
+                    isIncognito = isIncognito,
+                    isDarkTheme = isDarkTheme,
+                    searchEngine = searchEngine,
+                    focusRequester = focusRequester,
+                    onTextChange = onOmniboxTextChange,
+                    onFocusChange = onOmniboxFocusChange,
+                    onSubmit = onSubmitSearch,
+                    onEngineIconClick = onCycleSearchEngine,
+                    onSelectSearchEngine = onSelectSearchEngine,
+                    onPasteAndGo = {
+                        val clip = OrbitClipboardHelper.readClipboardText(context, clipboardManager)
+                        if (clip.isNotBlank()) {
+                            onSubmitSearch(clip)
+                        } else {
+                            focusRequester.requestFocus()
+                        }
+                    }
+                )
+
+                val showSuggestions = isOmniboxFocused && (
+                    omniboxText.isNotBlank() ||
+                        suggestions.isNotEmpty() ||
+                        localMatches.isNotEmpty() ||
+                        hasClipboardText
+                    )
+                if (showSuggestions) {
+                    Spacer(modifier = Modifier.height(OrbitSpacing.sm))
+                    val suggestionBorder = if (isDarkTheme) OrbitDarkOutline else OrbitLightOutline
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(
+                                animationSpec = spring(
+                                    dampingRatio = 0.88f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            ),
+                        shape = OrbitShapeTokens.GroupCard,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(OrbitBorders.Standard, suggestionBorder)
+                    ) {
+                        OmniboxMultiPurposePanel(
+                            query = omniboxText,
+                            currentUrl = UrlUtils.START_PAGE_URL,
+                            isStartPage = true,
+                            isDesktopMode = false,
+                            activeSearchEngine = searchEngine,
+                            directImage = null,
+                            localMatches = localMatches,
+                            suggestions = suggestions,
+                            isInputFocused = true,
+                            maxPanelHeight = focusedPanelMaxHeight,
+                            callbacks = multiPurposeCallbacks
+                        )
+                    }
+                }
+            }
         }
     }
 

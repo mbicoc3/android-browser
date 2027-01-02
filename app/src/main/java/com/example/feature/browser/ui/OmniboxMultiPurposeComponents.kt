@@ -161,9 +161,7 @@ internal fun CurrentPageQuickRow(
         }
         IconButton(
             onClick = onEditUrl,
-            modifier = Modifier
-                .size(36.dp)
-                .testTag("omnibox_current_page_edit")
+            modifier = Modifier.testTag("omnibox_current_page_edit")
         ) {
             Icon(
                 imageVector = Icons.Outlined.Edit,
@@ -174,9 +172,7 @@ internal fun CurrentPageQuickRow(
         }
         IconButton(
             onClick = onCopyUrl,
-            modifier = Modifier
-                .size(36.dp)
-                .testTag("omnibox_current_page_copy")
+            modifier = Modifier.testTag("omnibox_current_page_copy")
         ) {
             Icon(
                 imageVector = Icons.Outlined.ContentCopy,
@@ -187,9 +183,7 @@ internal fun CurrentPageQuickRow(
         }
         IconButton(
             onClick = onShareUrl,
-            modifier = Modifier
-                .size(36.dp)
-                .testTag("omnibox_current_page_share")
+            modifier = Modifier.testTag("omnibox_current_page_share")
         ) {
             Icon(
                 imageVector = Icons.Outlined.Share,

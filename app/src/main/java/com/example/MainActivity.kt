@@ -34,10 +34,27 @@ import com.example.core.webengine.OrbitMediaPipController
 import com.example.core.webengine.OrbitSessionPool
 import com.example.feature.browser.model.WebCommand
 import com.example.feature.browser.viewmodel.BrowserViewModel
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
+
+internal object MainActivityHostRegistry {
+    private val nextToken = AtomicInteger(0)
+
+    @Volatile
+    private var activeToken: Int = 0
+
+    fun claim(): Int = synchronized(this) {
+        val token = nextToken.incrementAndGet()
+        activeToken = token
+        token
+    }
+
+    fun release(token: Int): Boolean = synchronized(this) {
+        if (token == 0 || activeToken != token) return false
+        activeToken = 0
+        true
+    }
+}
 
 class MainActivity : FragmentActivity() {
 
@@ -54,6 +71,7 @@ class MainActivity : FragmentActivity() {
     private var externalOpenRequestId by mutableIntStateOf(0)
     private var pendingNavigateRoute by mutableStateOf<String?>(null)
     private var pipReceiverRegistered = false
+    private var hostToken = 0
     private val pipActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (OrbitMediaPipController.isValidPipActionIntent(intent)) {
@@ -88,6 +106,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+        hostToken = MainActivityHostRegistry.claim()
         GeckoRuntimeManager.setSessionExtensionHost(appContainer.extensionManager)
         appContainer.extensionManager.onOpenUrlInNewTab = { url ->
             runOnUiThread {
@@ -452,19 +471,24 @@ class MainActivity : FragmentActivity() {
         removeTrackerListener = null
         removeRuntimeListener?.invoke()
         removeRuntimeListener = null
-        GeckoRuntimeManager.setSessionExtensionHost(null)
-        val extManager = (application as OrbitApplication).container.extensionManager
-        extManager.onOpenUrlInNewTab = null
-        extManager.onCreateTabSessionForExtension = null
-        extManager.onNavigateTabById = null
-        extManager.onSelectTabById = null
-        extManager.onCloseTabById = null
-        if (isFinishing) {
-            val appContainer = (application as OrbitApplication).container
-            CoroutineScope(Dispatchers.IO).launch {
-                val prefs = appContainer.preferencesDataStore.preferencesFlow.first()
-                if (prefs.clearHistoryOnExit) {
-                    appContainer.historyRepository.clearAll()
+        val isActiveOwner = MainActivityHostRegistry.release(hostToken)
+        hostToken = 0
+        if (isActiveOwner) {
+            GeckoRuntimeManager.setSessionExtensionHost(null)
+            val extManager = (application as OrbitApplication).container.extensionManager
+            extManager.onOpenUrlInNewTab = null
+            extManager.onCreateTabSessionForExtension = null
+            extManager.onNavigateTabById = null
+            extManager.onSelectTabById = null
+            extManager.onCloseTabById = null
+            if (isFinishing && !isChangingConfigurations) {
+                val app = application as OrbitApplication
+                val appContainer = app.container
+                app.launchBackgroundTask("clear_history_on_exit") {
+                    val prefs = appContainer.preferencesDataStore.preferencesFlow.first()
+                    if (prefs.clearHistoryOnExit) {
+                        appContainer.historyRepository.clearAll()
+                    }
                 }
             }
         }

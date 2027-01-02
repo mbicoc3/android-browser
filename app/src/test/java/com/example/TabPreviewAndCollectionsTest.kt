@@ -108,7 +108,8 @@ class TabPreviewAndCollectionsTest {
             .addMigrations(
                 OrbitDatabase.MIGRATION_9_10,
                 OrbitDatabase.MIGRATION_10_11,
-                OrbitDatabase.MIGRATION_11_12
+                OrbitDatabase.MIGRATION_11_12,
+                OrbitDatabase.MIGRATION_12_13
             )
             .allowMainThreadQueries()
             .build()

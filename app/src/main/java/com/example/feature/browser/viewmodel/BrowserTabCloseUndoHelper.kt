@@ -85,6 +85,15 @@ internal object BrowserTabCloseUndoHelper {
             isLoading = false,
             progress = 0,
             isSleeping = false,
+            directImage = null,
+            backToWebUrl = null,
+            backToWebTitle = null,
+            backToWebCanGoBack = false,
+            backToWebCanGoForward = false,
+            forwardToWebUrl = null,
+            forwardToWebTitle = null,
+            forwardToWebCanGoForward = false,
+            forwardToStartPage = false,
             groupId = validGroupId,
             sandboxId = if (keepRawSandbox) record.tab.sandboxId else matchedSandbox?.id,
             sandboxName = if (keepRawSandbox) record.tab.sandboxName else matchedSandbox?.name,
@@ -92,6 +101,76 @@ internal object BrowserTabCloseUndoHelper {
             sandboxColorHex = if (keepRawSandbox) record.tab.sandboxColorHex else matchedSandbox?.colorHex,
             lastActiveAt = nowMs
         )
+    }
+
+    fun prepareDuplicatedTab(
+        source: BrowserTabModel,
+        existingGroups: List<TabGroupModel>,
+        existingSandboxes: List<SandboxModel>? = null,
+        loadImmediately: Boolean = true,
+        nowMs: Long = System.currentTimeMillis()
+    ): BrowserTabModel {
+        val isStart = UrlUtils.isStartPage(source.url)
+        val validGroupId = source.groupId?.takeIf { gid ->
+            existingGroups.any { it.id == gid && it.isIncognito == source.isIncognito }
+        }
+        val keepRawSandbox = !source.isIncognito && existingSandboxes == null
+        val matchedSandbox = if (!source.isIncognito && existingSandboxes != null) {
+            source.sandboxId?.let { sid -> existingSandboxes.firstOrNull { it.id == sid } }
+        } else {
+            null
+        }
+        val shouldStartLoading = loadImmediately && !isStart
+        return source.copy(
+            id = UUID.randomUUID().toString(),
+            isLoading = shouldStartLoading,
+            progress = if (shouldStartLoading) 10 else 0,
+            isSleeping = false,
+            directImage = null,
+            backToWebUrl = null,
+            backToWebTitle = null,
+            backToWebCanGoBack = false,
+            backToWebCanGoForward = false,
+            forwardToWebUrl = null,
+            forwardToWebTitle = null,
+            forwardToWebCanGoForward = false,
+            forwardToStartPage = false,
+            groupId = validGroupId,
+            sandboxId = when {
+                source.isIncognito -> null
+                keepRawSandbox -> source.sandboxId
+                else -> matchedSandbox?.id
+            },
+            sandboxName = when {
+                source.isIncognito -> null
+                keepRawSandbox -> source.sandboxName
+                else -> matchedSandbox?.name
+            },
+            sandboxProfileName = when {
+                source.isIncognito -> null
+                keepRawSandbox -> source.sandboxProfileName
+                else -> matchedSandbox?.profileName
+            },
+            sandboxColorHex = when {
+                source.isIncognito -> null
+                keepRawSandbox -> source.sandboxColorHex
+                else -> matchedSandbox?.colorHex
+            },
+            lastActiveAt = nowMs
+        )
+    }
+
+    fun insertDuplicatedTabs(
+        currentTabs: List<BrowserTabModel>,
+        duplicatesBySourceId: Map<String, BrowserTabModel>
+    ): List<BrowserTabModel> {
+        if (duplicatesBySourceId.isEmpty()) return currentTabs
+        val result = ArrayList<BrowserTabModel>(currentTabs.size + duplicatesBySourceId.size)
+        currentTabs.forEach { tab ->
+            result.add(tab)
+            duplicatesBySourceId[tab.id]?.let(result::add)
+        }
+        return result
     }
 
     fun insertRestoredTab(

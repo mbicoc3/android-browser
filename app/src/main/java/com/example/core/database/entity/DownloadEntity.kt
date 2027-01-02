@@ -1,6 +1,7 @@
 package com.example.core.database.entity
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 enum class DownloadStatus {
@@ -12,7 +13,13 @@ enum class DownloadStatus {
     CANCELLED
 }
 
-@Entity(tableName = "downloads")
+@Entity(
+    tableName = "downloads",
+    indices = [
+        Index(value = ["status"]),
+        Index(value = ["createdAt"])
+    ]
+)
 data class DownloadEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val fileName: String,

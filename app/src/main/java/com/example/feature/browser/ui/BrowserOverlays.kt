@@ -43,6 +43,13 @@ import com.example.feature.passwords.provider.ProtonPassIntegration
 import com.example.feature.passwords.repository.LocalVaultRepository
 import com.example.feature.passwords.ui.BrowserAutofillPromptSheet
 import com.example.feature.passwords.ui.SaveOrUpdateCredentialDialog
+import com.example.core.common.OrbitShareHelper
+import com.example.feature.qrcode.ui.QrCodeSheet
+import com.example.feature.qrcode.ui.QrSheetTab
+import com.example.feature.reader.engine.ReaderModeExtractor
+import com.example.feature.reader.model.ReaderDisplaySettings
+import com.example.feature.reader.model.ReaderLoadState
+import com.example.feature.reader.ui.ReaderModeOverlay
 import com.example.feature.sandbox.engine.SandboxProfileEngine
 import com.example.feature.sandbox.model.SandboxModel
 import com.example.feature.sandbox.model.SandboxPresets
@@ -50,6 +57,9 @@ import com.example.feature.sandbox.ui.CreateEditSandboxDialog
 import com.example.feature.sandbox.ui.SandboxPickerDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 @Composable
 internal fun BrowserOverlaysHost(
@@ -117,10 +127,16 @@ internal fun BrowserOverlaysHost(
     mediaDownloaderFeature: MediaDownloaderFeature? = null,
     showMediaDetector: Boolean = false,
     onDismissMediaDetector: () -> Unit = {},
-    imageExportFeature: ImageExportFeature? = null
+    imageExportFeature: ImageExportFeature? = null,
+    showReaderMode: Boolean = false,
+    onDismissReaderMode: () -> Unit = {},
+    showQrCodeSheet: Boolean = false,
+    qrInitialTab: QrSheetTab = QrSheetTab.SCAN,
+    onDismissQrCodeSheet: () -> Unit = {}
 ) {
     var pendingWallpaperAdjust by remember { mutableStateOf<WallpaperAdjustInput?>(null) }
     var imageExportTarget by remember { mutableStateOf<ImageExportSheetTarget?>(null) }
+    var readerSettings by remember { mutableStateOf(ReaderDisplaySettings()) }
     val autofillPrompt by passwordCoordinator.autofillPrompt.collectAsStateWithLifecycle()
     val pendingSavePrompt by passwordCoordinator.pendingSavePrompt.collectAsStateWithLifecycle()
     val vaultSecuritySettings by localVaultRepository.securitySettings.collectAsStateWithLifecycle()
@@ -545,4 +561,116 @@ internal fun BrowserOverlaysHost(
         onEnqueueDownload = onEnqueueDownload,
         onDismiss = { imageExportTarget = null }
     )
+
+    if (showReaderMode) {
+        val currentUrl = activeTab?.url.orEmpty()
+        val currentTitle = activeTab?.title.orEmpty()
+        var readerState by remember(activeTab?.id, currentUrl) {
+            mutableStateOf<ReaderLoadState>(ReaderLoadState.Loading)
+        }
+        var retryToken by remember { mutableStateOf(0) }
+
+        LaunchedEffect(activeTab?.id, currentUrl, retryToken) {
+            if (!ReaderModeExtractor.isLikelyReadablePage(currentUrl)) {
+                readerState = ReaderLoadState.Empty(
+                    context.getString(R.string.reader_empty_unsupported)
+                )
+                return@LaunchedEffect
+            }
+            readerState = ReaderLoadState.Loading
+            val session = activeTab?.id?.let { sessionPool.getSessionIfPresent(it) }
+            if (session == null) {
+                readerState = ReaderLoadState.Error(
+                    context.getString(R.string.reader_error_no_session)
+                )
+                return@LaunchedEffect
+            }
+            val rawPayload = withTimeoutOrNull(4_500L) {
+                suspendCancellableCoroutine<String?> { cont ->
+                    val cancelHandle = session.extractReaderArticle { payload ->
+                        if (cont.isActive) cont.resume(payload)
+                    }
+                    cont.invokeOnCancellation { cancelHandle() }
+                }
+            }
+            val article = ReaderModeExtractor.parsePayload(
+                rawJson = rawPayload,
+                fallbackUrl = currentUrl,
+                fallbackTitle = currentTitle
+            )
+            readerState = when {
+                article != null -> ReaderLoadState.Ready(article)
+                rawPayload == null -> ReaderLoadState.Error(
+                    context.getString(R.string.reader_error_timeout)
+                )
+                else -> ReaderLoadState.Empty(
+                    context.getString(R.string.reader_empty_no_article)
+                )
+            }
+        }
+
+        ReaderModeOverlay(
+            state = readerState,
+            settings = readerSettings,
+            onSettingsChanged = { readerSettings = it },
+            onRetry = { retryToken++ },
+            onCopyText = { article ->
+                copyTextToClipboard(context, article.title, ReaderModeExtractor.formatPlainText(article))
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(context.getString(R.string.reader_copied_message))
+                }
+            },
+            onShareArticle = { article ->
+                OrbitShareHelper.shareWithChooser(
+                    context = context,
+                    title = article.title,
+                    text = article.url.ifBlank { ReaderModeExtractor.formatPlainText(article) }
+                )
+            },
+            onDismiss = onDismissReaderMode
+        )
+    }
+
+    if (showQrCodeSheet) {
+        QrCodeSheet(
+            initialUrl = activeTab?.url.orEmpty(),
+            initialTab = qrInitialTab,
+            onOpenUrl = { url -> viewModel.loadUrlInActiveTab(url) },
+            onOpenUrlInNewTab = { url ->
+                val isPrivate = activeTab?.isIncognito == true
+                viewModel.openUrlInNewTab(
+                    url = url,
+                    isIncognito = isPrivate,
+                    groupId = activeTab?.groupId,
+                    sandboxId = if (isPrivate) null else activeTab?.sandboxId,
+                    sandboxName = if (isPrivate) null else activeTab?.sandboxName,
+                    sandboxProfileName = if (isPrivate) null else activeTab?.sandboxProfileName,
+                    sandboxColorHex = if (isPrivate) null else activeTab?.sandboxColorHex
+                )
+            },
+            onSearchText = { query ->
+                val searchUrl = UrlUtils.resolveInputToUrl(query, preferences.searchEngine)
+                viewModel.loadUrlInActiveTab(searchUrl)
+            },
+            onCopyText = { text ->
+                if (text.isNotBlank()) {
+                    copyTextToClipboard(context, "QR", text)
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(context.getString(R.string.qr_copied_message))
+                    }
+                }
+            },
+            onShareText = { text ->
+                if (text.isNotBlank()) {
+                    OrbitShareHelper.shareWithChooser(context, null, text)
+                }
+            },
+            onNotify = { message ->
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(message)
+                }
+            },
+            onDismiss = onDismissQrCodeSheet
+        )
+    }
 }

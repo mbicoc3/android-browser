@@ -51,7 +51,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -95,9 +94,8 @@ import com.example.core.ui.theme.OrbitLightOnSurfaceVariant
 import com.example.core.ui.theme.OrbitLightOutline
 import com.example.core.ui.theme.OrbitLightSurfaceVariant
 import com.example.core.ui.theme.OrbitSpacing
-import com.example.core.ui.theme.OrbitSpeedDialDarkInk
+import com.example.core.ui.theme.orbitContrastInkFor
 import com.example.feature.browser.model.SpeedDialShortcut
-import java.io.File
 
 @Composable
 internal fun StartPageHeaderRow(
@@ -265,9 +263,10 @@ internal fun FloatingStartSearchPill(
         ) {
             Box {
                 val engineDesc = stringResource(R.string.search_engine_selector_desc, searchEngine.displayName)
-                Row(
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .height(40.dp)
+                        .minimumInteractiveComponentSize()
                         .clip(CircleShape)
                         .clickable {
                             if (onSelectSearchEngine != null) {
@@ -276,23 +275,28 @@ internal fun FloatingStartSearchPill(
                                 onEngineIconClick()
                             }
                         }
-                        .padding(horizontal = 8.dp)
-                        .testTag("start_search_engine_button"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        .testTag("start_search_engine_button")
                 ) {
-                    OrbitSearchEngineIcon(
-                        searchEngine = searchEngine,
-                        tint = if (isIncognito) OrbitIncognitoPurple else textColor,
-                        contentDescription = engineDesc,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Icon(
-                        imageVector = Icons.Outlined.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = hintColor.copy(alpha = 0.8f),
-                        modifier = Modifier.size(13.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .height(40.dp)
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        OrbitSearchEngineIcon(
+                            searchEngine = searchEngine,
+                            tint = if (isIncognito) OrbitIncognitoPurple else textColor,
+                            contentDescription = engineDesc,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = hintColor.copy(alpha = 0.8f),
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
                 }
 
                 if (onSelectSearchEngine != null) {
@@ -346,9 +350,7 @@ internal fun FloatingStartSearchPill(
             if (textSync.state.text.isNotEmpty() || query.isNotEmpty()) {
                 IconButton(
                     onClick = { textSync.clear() },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("start_search_clear_button")
+                    modifier = Modifier.testTag("start_search_clear_button")
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
@@ -359,9 +361,7 @@ internal fun FloatingStartSearchPill(
                 }
                 IconButton(
                     onClick = { onSubmit(textSync.state.text.toString()) },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("start_search_go_button")
+                    modifier = Modifier.testTag("start_search_go_button")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
@@ -373,9 +373,7 @@ internal fun FloatingStartSearchPill(
             } else {
                 IconButton(
                     onClick = onPasteAndGo,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .testTag("start_paste_and_go")
+                    modifier = Modifier.testTag("start_paste_and_go")
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.ContentPasteGo,
@@ -400,11 +398,14 @@ internal fun SpeedDialTile(
 ) {
     val context = LocalContext.current
     val labelColor = if (isLightSolidSurface) OrbitLightOnSurface else Color.White
-    val iconFile = remember(shortcut.iconPath, shortcut.iconUpdatedAt) {
-        shortcut.iconPath.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() && it.length() > 100L }
-    }
-    val fileLength = iconFile?.length() ?: 0L
-    val fileLastModified = iconFile?.lastModified() ?: 0L
+    val localIconSnapshot = com.example.core.ui.components.rememberLocalFileSnapshot(
+        path = shortcut.iconPath,
+        refreshKey = shortcut.iconUpdatedAt
+    )
+    val iconMeta = localIconSnapshot?.takeIf { it.lengthBytes > 100L }
+    val iconFile = iconMeta?.file
+    val fileLength = iconMeta?.lengthBytes ?: 0L
+    val fileLastModified = iconMeta?.lastModifiedMs ?: 0L
     var iconLoadFailed by remember(shortcut.iconPath, shortcut.iconUpdatedAt, fileLength, fileLastModified) {
         mutableStateOf(false)
     }
@@ -460,11 +461,7 @@ internal fun SpeedDialTile(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    val letterColor = if (shortcut.accentColor.luminance() > 0.6f) {
-                        OrbitSpeedDialDarkInk
-                    } else {
-                        Color.White
-                    }
+                    val letterColor = orbitContrastInkFor(shortcut.accentColor)
                     Text(
                         text = firstLetter,
                         style = OrbitTextStyles.SpeedDialBadge,

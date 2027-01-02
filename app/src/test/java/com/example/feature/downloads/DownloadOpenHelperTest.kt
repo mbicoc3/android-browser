@@ -277,4 +277,17 @@ class DownloadOpenHelperTest {
         composeRule.onNodeWithTag("download_open_with_share_button").performClick()
         assertTrue(shared)
     }
+
+    @Test
+    fun stageFileToOpenCache_returnsNullWhenBothSourcesAreMissing() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val result = DownloadOpenHelper.stageFileToOpenCache(
+            context = context,
+            sourceUri = null,
+            sourceFile = null,
+            downloadId = 99L,
+            displayName = "missing.bin"
+        )
+        assertTrue("Expected null when both sourceUri and sourceFile are null", result == null)
+    }
 }

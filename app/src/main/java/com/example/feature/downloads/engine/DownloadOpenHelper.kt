@@ -347,13 +347,15 @@ object DownloadOpenHelper {
         return uri
     }
 
-    private fun stageFileToOpenCache(
+    internal fun stageFileToOpenCache(
         context: Context,
         sourceUri: Uri?,
         sourceFile: File?,
         downloadId: Long,
         displayName: String
     ): File? {
+        if (sourceFile == null && sourceUri == null) return null
+
         val cacheRoot = File(context.cacheDir, OPEN_CACHE_DIR).apply { mkdirs() }
         val safeName = DownloadFolderHelper.sanitizeFileName(displayName)
         val digest = shortHash("${downloadId}_${sourceUri ?: sourceFile?.absolutePath}_$safeName")
@@ -361,7 +363,9 @@ object DownloadOpenHelper {
 
         pruneOpenCache(cacheRoot, keep = target)
 
-        val expectedSize = sourceFile?.length() ?: queryFileSize(context, sourceUri!!)
+        val expectedSize = sourceFile?.length()
+            ?: sourceUri?.let { queryFileSize(context, it) }
+            ?: -1L
         if (target.exists() && target.length() > 0L && (expectedSize <= 0L || target.length() == expectedSize)) {
             target.setLastModified(System.currentTimeMillis())
             return target

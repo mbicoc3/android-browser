@@ -46,6 +46,9 @@ class OfflinePagesViewModel(
         searchQueryFlow.value = query
     }
 
+    suspend fun resolveOpenableFile(page: OfflinePageEntity): java.io.File? =
+        repository.resolveOpenableFile(page)
+
     fun deletePage(page: OfflinePageEntity) {
         viewModelScope.launch {
             repository.deletePage(page)

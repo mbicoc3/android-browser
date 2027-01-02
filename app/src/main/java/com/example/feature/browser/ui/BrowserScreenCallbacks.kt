@@ -198,10 +198,13 @@ internal fun rememberBrowserPageMenuCallbacks(
     onCollectImage: (title: String, imageUrl: String, sourcePageUrl: String) -> Unit = { _, _, _ -> },
     onScrapeImages: (String) -> Unit = {},
     onDetectMedia: (() -> Unit)? = null,
+    onOpenReaderMode: (() -> Unit)? = null,
+    onOpenQrCode: (() -> Unit)? = null,
     onNavigateToRoute: (String) -> Unit,
     onOpenSandboxPicker: () -> Unit = {},
     onOpenMiniBrowser: () -> Unit = {},
-    onTriggerSystemAutofill: () -> Unit = {}
+    onTriggerSystemAutofill: () -> Unit = {},
+    onBeforeTabSwitch: () -> Unit = {}
 ): BrowserPageMenuCallbacks = remember(
     activeTab?.id,
     activeTab?.url,
@@ -211,7 +214,10 @@ internal fun rememberBrowserPageMenuCallbacks(
     isStartPage,
     lastShareComponent,
     onDetectMedia,
-    onTriggerSystemAutofill
+    onOpenReaderMode,
+    onOpenQrCode,
+    onTriggerSystemAutofill,
+    onBeforeTabSwitch
 ) {
     BrowserPageMenuCallbacks(
         onToggleBookmark = viewModel::toggleCurrentBookmark,
@@ -289,7 +295,18 @@ internal fun rememberBrowserPageMenuCallbacks(
         onOpenSandboxPicker = onOpenSandboxPicker,
         onOpenMiniBrowser = onOpenMiniBrowser,
         onOpenExtensions = { onNavigateToRoute(BrowserRoutes.EXTENSIONS) },
-        onTriggerSystemAutofill = onTriggerSystemAutofill
+        onTriggerSystemAutofill = onTriggerSystemAutofill,
+        onDuplicateTab = {
+            val tab = activeTab ?: return@BrowserPageMenuCallbacks
+            onBeforeTabSwitch()
+            viewModel.duplicateTab(tab.id, selectNewTab = true)
+        },
+        onRestoreClosedTab = {
+            onBeforeTabSwitch()
+            viewModel.restoreLastClosedTab()
+        },
+        onOpenReaderMode = if (!isStartPage && onOpenReaderMode != null) onOpenReaderMode else null,
+        onOpenQrCode = onOpenQrCode
     )
 }
 
@@ -384,7 +401,9 @@ internal fun dispatchBrowserModuleAction(
     activeTab: BrowserTabModel?,
     viewModel: BrowserViewModel,
     onBeforeTabChange: () -> Unit,
-    onNavigateToRoute: (String) -> Unit
+    onNavigateToRoute: (String) -> Unit,
+    onOpenReaderMode: (() -> Unit)? = null,
+    onOpenQrCode: (() -> Unit)? = null
 ) {
     when {
         module.route == BrowserRoutes.SITE_DATA -> {
@@ -399,6 +418,8 @@ internal fun dispatchBrowserModuleAction(
         module.id == BrowserToolRegistry.ACTION_FIND_IN_PAGE -> viewModel.toggleFindInPage(true)
         module.id == BrowserToolRegistry.ACTION_TOGGLE_DESKTOP -> viewModel.toggleDesktopModeForActiveTab()
         module.id == BrowserToolRegistry.ACTION_OPEN_MINI_BROWSER -> viewModel.openMiniBrowser()
+        module.id == BrowserToolRegistry.ACTION_READER_MODE -> onOpenReaderMode?.invoke()
+        module.id == BrowserToolRegistry.ACTION_QR_CODE -> onOpenQrCode?.invoke()
         module.id == BrowserToolRegistry.ACTION_TOGGLE_INCOGNITO -> {
             onBeforeTabChange()
             viewModel.openUrlInNewTab(UrlUtils.START_PAGE_URL, isIncognito = true)

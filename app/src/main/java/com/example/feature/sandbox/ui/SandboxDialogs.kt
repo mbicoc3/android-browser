@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -16,12 +17,10 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.example.core.common.UrlUtils
 import com.example.core.ui.components.OrbitCheckboxRow
@@ -42,7 +41,7 @@ import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSelectableOptionCard
 import com.example.core.ui.components.OrbitSheetPanel
 import com.example.core.ui.components.OrbitTextField
-import com.example.core.ui.theme.OrbitLightOnSurface
+import com.example.core.ui.theme.orbitContrastInkFor
 import com.example.feature.sandbox.model.SandboxModel
 import com.example.feature.sandbox.model.SandboxPresets
 
@@ -121,28 +120,36 @@ fun CreateEditSandboxDialog(
         )
 
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             SandboxPresets.colors.forEach { preset ->
                 val selected = preset.colorHex == selectedColorHex
-                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .selectable(
+                            selected = selected,
+                            role = Role.RadioButton,
+                            onClick = { selectedColorHex = preset.colorHex }
+                        )
+                        .testTag("sandbox_color_${preset.id}")
+                ) {
                     Surface(
-                        onClick = { selectedColorHex = preset.colorHex },
                         shape = CircleShape,
                         color = if (selected) preset.color.copy(alpha = 0.2f) else palette.tile,
                         border = BorderStroke(
                             width = if (selected) 1.4.dp else OrbitControlTokens.HairlineWidth,
                             color = if (selected) preset.color else palette.hairline
                         ),
-                        modifier = Modifier
-                            .size(30.dp)
-                            .testTag("sandbox_color_${preset.id}")
+                        modifier = Modifier.size(32.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Box(
                                 modifier = Modifier
-                                    .size(16.dp)
+                                    .size(18.dp)
                                     .clip(CircleShape)
                                     .background(preset.color),
                                 contentAlignment = Alignment.Center
@@ -151,8 +158,8 @@ fun CreateEditSandboxDialog(
                                     Icon(
                                         imageVector = Icons.Outlined.Check,
                                         contentDescription = preset.label,
-                                        tint = OrbitLightOnSurface,
-                                        modifier = Modifier.size(11.dp)
+                                        tint = orbitContrastInkFor(preset.color),
+                                        modifier = Modifier.size(12.dp)
                                     )
                                 }
                             }

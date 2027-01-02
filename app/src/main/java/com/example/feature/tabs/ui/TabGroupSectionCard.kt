@@ -32,12 +32,10 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -73,8 +70,8 @@ import com.example.core.ui.components.OrbitPopupMenu
 import com.example.core.ui.components.OrbitPopupMenuDivider
 import com.example.core.ui.components.OrbitPopupMenuItem
 import com.example.core.ui.components.rememberOrbitSurfacePalette
-import com.example.core.ui.theme.OrbitLightOnSurface
 import com.example.core.ui.theme.OrbitSpacing
+import com.example.core.ui.theme.orbitContrastInkFor
 import com.example.feature.browser.model.BrowserTabModel
 import com.example.feature.browser.model.TabGroupModel
 
@@ -111,7 +108,7 @@ internal fun TabGroupGridCard(
         animationSpec = tween(OrbitMotion.FastMs),
         label = "tab_group_card_bg"
     )
-    val badgeInk = if (accentColor.luminance() > 0.56f) OrbitLightOnSurface else Color.White
+    val badgeInk = orbitContrastInkFor(accentColor)
     val outerShape = OrbitShapeTokens.GroupCard
     val slotShape = OrbitShapeTokens.Row
 
@@ -178,20 +175,16 @@ internal fun TabGroupGridCard(
                         modifier = Modifier.testTag("select_group_indicator_${group.id}")
                     )
                 } else {
-                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                        IconButton(
-                            onClick = onCloseGroup,
-                            modifier = Modifier
-                                .size(OrbitSizes.CompactIconButton)
-                                .testTag("tab_group_close_${group.id}")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = stringResource(R.string.action_close),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(OrbitSizes.IconAction)
-                            )
-                        }
+                    IconButton(
+                        onClick = onCloseGroup,
+                        modifier = Modifier.testTag("tab_group_close_${group.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.action_close),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(OrbitSizes.IconAction)
+                        )
                     }
                 }
             }

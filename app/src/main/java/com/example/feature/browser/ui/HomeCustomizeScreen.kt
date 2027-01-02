@@ -84,7 +84,6 @@ import com.example.core.ui.theme.OrbitWallpaperScrimLow
 import com.example.core.ui.theme.OrbitWallpaperScrimMid
 import com.example.core.ui.theme.OrbitWallpaperScrimTop
 import com.example.core.ui.theme.isOrbitDarkTheme
-import java.io.File
 
 @Composable
 fun HomeCustomizeScreen(
@@ -155,7 +154,7 @@ fun HomeCustomizeScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(OrbitSpacing.sm),
+                                    .padding(horizontal = OrbitSpacing.sm, vertical = OrbitSpacing.xxs),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 AppThemeMode.entries.forEach { mode ->
@@ -324,19 +323,20 @@ private fun StartWallpaperPreviewCard(
 ) {
     val context = LocalContext.current.applicationContext
     val isDark = isOrbitDarkTheme(themeMode)
-    val resolvedModel = remember(wallpaperUri, context) {
-        val target = wallpaperUri.ifBlank { DEFAULT_START_WALLPAPER_URL }
-        val data: Any = if (target.startsWith("/")) {
-            File(target).takeIf { it.exists() } ?: DEFAULT_START_WALLPAPER_URL
-        } else {
-            target
+    val target = remember(wallpaperUri) { wallpaperUri.ifBlank { DEFAULT_START_WALLPAPER_URL } }
+    val resolvedData = com.example.core.ui.components.rememberResolvedWallpaperModel(
+        wallpaperUri = target,
+        fallbackModel = DEFAULT_START_WALLPAPER_URL
+    )
+    val resolvedModel = remember(resolvedData, target, context) {
+        resolvedData?.let { data ->
+            ImageRequest.Builder(context)
+                .data(data)
+                .diskCachePolicy(if (target.startsWith("/")) CachePolicy.ENABLED else CachePolicy.DISABLED)
+                .memoryCachePolicy(CachePolicy.ENABLED)
+                .crossfade(OrbitMotion.StandardMs)
+                .build()
         }
-        ImageRequest.Builder(context)
-            .data(data)
-            .diskCachePolicy(if (target.startsWith("/")) CachePolicy.ENABLED else CachePolicy.DISABLED)
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .crossfade(OrbitMotion.StandardMs)
-            .build()
     }
 
     Surface(
@@ -349,12 +349,14 @@ private fun StartWallpaperPreviewCard(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (backgroundMode == StartBackgroundMode.IMAGE) {
-                AsyncImage(
-                    model = resolvedModel,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+                if (resolvedModel != null) {
+                    AsyncImage(
+                        model = resolvedModel,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

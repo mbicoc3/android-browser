@@ -43,7 +43,8 @@ internal fun TabsOverlays(
     onRestoreClosedTab: (String) -> Unit = {},
     onRemoveRecentlyClosedTab: (String) -> Unit = {},
     onClearRecentlyClosedTabs: () -> Unit = {},
-    onDismissRecentlyClosed: () -> Unit = {}
+    onDismissRecentlyClosed: () -> Unit = {},
+    onDuplicateTabs: ((Set<String>) -> Unit)? = null
 ) {
     if (openedGroup != null && openedGroupTabs.isNotEmpty()) {
         TabGroupDetailSheet(
@@ -65,7 +66,8 @@ internal fun TabsOverlays(
             onDismiss = onDismissOpenedGroup,
             onOpenBatchGroupPicker = onOpenGroupPicker,
             onRemoveTabsFromGroups = onRemoveTabsFromGroups,
-            onCloseTabs = onCloseTabs
+            onCloseTabs = onCloseTabs,
+            onDuplicateTabs = onDuplicateTabs
         )
     }
 

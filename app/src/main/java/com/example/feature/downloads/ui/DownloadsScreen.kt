@@ -54,6 +54,7 @@ import com.example.core.ui.components.OrbitSecondaryButton
 import com.example.core.ui.components.OrbitSegmentPill
 import com.example.core.ui.components.OrbitSurfaceCard
 import com.example.core.ui.components.OrbitTopBar
+import com.example.core.ui.theme.OrbitAdaptiveContainer
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.downloads.engine.DownloadOpenHelper
 import com.example.feature.downloads.engine.DownloadOpenResult
@@ -214,11 +215,11 @@ fun DownloadsScreen(
             )
         }
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
+        OrbitAdaptiveContainer(
+            modifier = Modifier.padding(innerPadding),
+            maxContentWidth = 840.dp
         ) {
+            Column(modifier = Modifier.fillMaxSize()) {
             OrbitSurfaceCard(
                 modifier = Modifier.padding(horizontal = OrbitSpacing.md, vertical = OrbitSpacing.xs)
             ) {
@@ -335,6 +336,7 @@ fun DownloadsScreen(
                     }
                 }
             }
+        }
         }
     }
 

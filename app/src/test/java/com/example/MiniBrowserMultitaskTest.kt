@@ -260,7 +260,10 @@ class MiniBrowserMultitaskTest {
             }
         }
 
-        composeRule.onNodeWithTag("more_menu_mini_browser").performClick()
+        composeRule.onNodeWithTag("more_menu_mini_browser")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
         assertTrue(openedFromPageMenu)
 
         composeRule.onNodeWithTag("ctx_open_mini_browser").performClick()

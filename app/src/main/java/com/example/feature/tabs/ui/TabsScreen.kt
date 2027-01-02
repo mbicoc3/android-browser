@@ -49,6 +49,7 @@ import com.example.core.ui.components.OrbitEmptyState
 import com.example.core.ui.components.OrbitExtendedFloatingActionButton
 import com.example.core.ui.components.OrbitFloatingActionButton
 import com.example.core.ui.components.rememberOrbitSurfacePalette
+import com.example.core.ui.theme.OrbitAdaptiveContainer
 import com.example.core.ui.theme.OrbitIncognitoPurple
 import com.example.core.ui.theme.OrbitSpacing
 import com.example.feature.browser.model.BrowserTabModel
@@ -105,6 +106,10 @@ fun TabsScreen(
     onRemoveRecentlyClosedTab: (String) -> Unit = {},
     onClearRecentlyClosedTabs: () -> Unit = {},
     onDismissClosedUndoEvent: (Long) -> Unit = {},
+    onDuplicateTabs: (Set<String>) -> Unit = {},
+    onRestoreLastClosedTab: () -> Unit = {},
+    statusBanner: String? = null,
+    onDismissBanner: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
@@ -171,7 +176,12 @@ fun TabsScreen(
         }
     }
     val tabsByGroupId = remember(visibleModeTabs) {
-        visibleModeTabs.filter { it.groupId != null }.groupBy { it.groupId!! }
+        buildMap<String, MutableList<BrowserTabModel>> {
+            visibleModeTabs.forEach { tab ->
+                val gid = tab.groupId ?: return@forEach
+                getOrPut(gid) { mutableListOf() }.add(tab)
+            }
+        }
     }
     val activeGroups = remember(tabGroups, tabsByGroupId, showPrivateSection) {
         tabGroups.filter { group ->
@@ -208,6 +218,13 @@ fun TabsScreen(
     var openedGroupId by remember { mutableStateOf<String?>(null) }
     var showRecentlyClosed by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(statusBanner) {
+        val message = statusBanner
+        if (!message.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(message)
+            onDismissBanner()
+        }
+    }
     ClosedTabUndoSnackbarEffect(
         event = lastClosedUndoEvent,
         snackbarHostState = snackbarHostState,
@@ -311,6 +328,11 @@ fun TabsScreen(
                         onCloseTabs(activeSelectedIds)
                         selectionMode = false
                         selectedTabIds = emptySet()
+                    },
+                    onDuplicateSelected = {
+                        onDuplicateTabs(activeSelectedIds)
+                        selectionMode = false
+                        selectedTabIds = emptySet()
                     }
                 )
             }
@@ -344,12 +366,13 @@ fun TabsScreen(
             }
         }
     ) { innerPadding ->
-        Column(
+        OrbitAdaptiveContainer(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(innerPadding)
-                .imePadding()
+                .imePadding(),
+            maxContentWidth = 1120.dp
         ) {
+            Column(modifier = Modifier.fillMaxSize()) {
             TabViewModeSwitcherBar(
                 selectedMode = tabViewMode,
                 selectionMode = selectionMode,
@@ -376,7 +399,8 @@ fun TabsScreen(
                 onOpenSnapshots = onOpenSnapshots,
                 onOpenSandboxes = onOpenSandboxes,
                 recentlyClosedCount = recentlyClosedTabs.size,
-                onOpenRecentlyClosed = { showRecentlyClosed = true }
+                onOpenRecentlyClosed = { showRecentlyClosed = true },
+                onRestoreLastClosed = if (showPrivateSection) null else onRestoreLastClosedTab
             )
             if (!selectionMode && visibleModeTabs.isNotEmpty()) {
                 TabMemoryActionsBar(
@@ -547,6 +571,7 @@ fun TabsScreen(
                 }
             }
         }
+        }
     }
 
     TabsOverlays(
@@ -586,6 +611,7 @@ fun TabsScreen(
         onRestoreClosedTab = onRestoreClosedTab,
         onRemoveRecentlyClosedTab = onRemoveRecentlyClosedTab,
         onClearRecentlyClosedTabs = onClearRecentlyClosedTabs,
-        onDismissRecentlyClosed = { showRecentlyClosed = false }
+        onDismissRecentlyClosed = { showRecentlyClosed = false },
+        onDuplicateTabs = onDuplicateTabs
     )
 }

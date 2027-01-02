@@ -239,6 +239,9 @@ class OrbitGeckoContainer(context: Context) : FrameLayout(context) {
 
     fun syncBarsHiddenState(hidden: Boolean) = scrollController.syncBarsHiddenState(hidden)
 
+    fun onNavigationReset(scrollY: Int = currentScrollYProvider()) =
+        scrollController.onNavigationReset(scrollY)
+
     fun onGeckoScrollChanged(scrollY: Int) {
         if (scrollController.onGeckoScrollChanged(scrollY)) {
             canEnterPullThisGesture = false

@@ -28,11 +28,9 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +43,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
@@ -80,11 +77,10 @@ fun RecentWallpapersSection(
     onClearAll: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val visibleRecents = remember(recentWallpapers) {
-        recentWallpapers.filter { uri ->
-            !isBuiltInWallpaperUrl(uri) && (!uri.startsWith("/") || File(uri).exists())
-        }
-    }
+    val visibleRecents = com.example.core.ui.components.rememberExistingWallpaperUris(
+        uris = recentWallpapers,
+        excludePredicate = ::isBuiltInWallpaperUrl
+    )
     if (visibleRecents.isEmpty()) return
 
     Column(
@@ -299,28 +295,24 @@ private fun WallpaperThumbnailCard(
             }
 
             if (onRemove != null && removeTestTag != null) {
-                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                    IconButton(
-                        onClick = onRemove,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .size(22.dp)
-                            .testTag(removeTestTag)
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .testTag(removeTestTag)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = OrbitLightOnSurface.copy(alpha = 0.72f),
+                        modifier = Modifier.size(22.dp)
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = OrbitLightOnSurface.copy(alpha = 0.72f),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = stringResource(R.string.action_delete),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            }
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.action_delete),
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp)
+                            )
                         }
                     }
                 }

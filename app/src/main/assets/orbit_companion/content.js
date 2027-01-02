@@ -449,12 +449,13 @@
     document.addEventListener(
       "keydown",
       (e) => {
-        if ((e.key === "Enter" || e.keyCode === 13) && e.target && e.target.tagName === "INPUT") {
-          flushPendingUser();
-          if (hasSeenPasswordInput || lastTyped || (e.target.type || "").toLowerCase() === "password") {
-            captureScope(resolveScope(e.target));
-          }
-        }
+        if (e.key !== "Enter" && e.keyCode !== 13) return;
+        const target = e.target;
+        if (!target || target.tagName !== "INPUT") return;
+        const isPasswordField = (target.type || "").toLowerCase() === "password";
+        if (!hasSeenPasswordInput && !lastTyped && !isPasswordField) return;
+        flushPendingUser();
+        captureScope(resolveScope(target));
       },
       true
     );
@@ -1017,6 +1018,9 @@
       case "detect_media":
         detectMediaForNative(msg.requestId);
         break;
+      case "extract_reader":
+        extractReaderForNative(msg.requestId);
+        break;
       case "capture_html":
         try {
           postToNative({
@@ -1134,6 +1138,109 @@
     } catch (_e) {
       postToNative({
         type: "media_detected",
+        requestId: requestId || "",
+        payload: ""
+      });
+    }
+  }
+
+  // Strictly on-demand Reader Mode article extractor (0% runtime/scroll overhead).
+  function extractReaderForNative(requestId) {
+    try {
+      const pageUrl = window.location ? window.location.href : "";
+      const pickMeta = (selector) => {
+        const el = document.querySelector(selector);
+        return el ? (el.getAttribute("content") || "").trim() : "";
+      };
+      const title =
+        pickMeta('meta[property="og:title"]') ||
+        (document.querySelector("article h1, main h1, h1") || {}).textContent ||
+        document.title ||
+        "";
+      const byline =
+        pickMeta('meta[name="author"]') ||
+        pickMeta('meta[property="article:author"]') ||
+        ((document.querySelector('[rel="author"], .byline, [itemprop="author"]') || {}).textContent || "");
+      const siteName =
+        pickMeta('meta[property="og:site_name"]') ||
+        (window.location ? window.location.hostname.replace(/^www\./i, "") : "");
+      const leadImageUrl =
+        pickMeta('meta[property="og:image"]') ||
+        pickMeta('meta[name="twitter:image"]') ||
+        "";
+
+      const candidateSelectors = [
+        "article",
+        '[itemprop="articleBody"]',
+        '[role="main"]',
+        "main"
+      ];
+      let root = null;
+      let bestScore = 0;
+      for (let i = 0; i < candidateSelectors.length; i++) {
+        const nodes = document.querySelectorAll(candidateSelectors[i]);
+        for (let j = 0; j < nodes.length; j++) {
+          const el = nodes[j];
+          const textLen = ((el.innerText || el.textContent || "").trim()).length;
+          if (textLen > bestScore) {
+            bestScore = textLen;
+            root = el;
+          }
+        }
+        if (root && bestScore >= 400) break;
+      }
+      if (!root) {
+        const containers = document.querySelectorAll("section, div");
+        for (let i = 0; i < containers.length; i++) {
+          const el = containers[i];
+          const pCount = el.querySelectorAll("p").length;
+          if (pCount < 2) continue;
+          const score = ((el.innerText || "").trim()).length + pCount * 40;
+          if (score > bestScore && score < 400000) {
+            bestScore = score;
+            root = el;
+          }
+        }
+      }
+      if (!root) root = document.body;
+
+      const blockedAncestorSel =
+        'nav, footer, aside, header, form, script, style, noscript, iframe, svg, button, [role="navigation"], [role="banner"], [role="complementary"], [aria-hidden="true"]';
+      const blocks = [];
+      const seen = new Set();
+      const nodes = root ? root.querySelectorAll("h1, h2, h3, h4, p, blockquote, li, pre") : [];
+      for (let i = 0; i < nodes.length && blocks.length < 400; i++) {
+        const el = nodes[i];
+        if (el.closest && el.closest(blockedAncestorSel)) continue;
+        const tag = (el.tagName || "").toLowerCase();
+        if (tag === "li" && el.querySelector && el.querySelector("p")) continue;
+        const rawText = tag === "pre" ? (el.textContent || "") : (el.innerText || el.textContent || "");
+        const text = rawText.trim();
+        if (!text) continue;
+        if ((tag === "p" || tag === "li") && text.length < 24) continue;
+        if (tag === "pre" && text.length < 10) continue;
+        const key = tag + ":" + text.slice(0, 120);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        blocks.push({ type: tag, text: text.slice(0, 6000) });
+      }
+
+      const payload = JSON.stringify({
+        url: pageUrl,
+        title: title.trim(),
+        byline: byline.trim(),
+        siteName: siteName.trim(),
+        leadImageUrl: leadImageUrl.trim(),
+        blocks: blocks
+      });
+      postToNative({
+        type: "reader_extracted",
+        requestId: requestId || "",
+        payload: payload
+      });
+    } catch (_e) {
+      postToNative({
+        type: "reader_extracted",
         requestId: requestId || "",
         payload: ""
       });

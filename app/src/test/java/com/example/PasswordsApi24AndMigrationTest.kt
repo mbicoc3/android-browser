@@ -99,7 +99,8 @@ class PasswordsApi24AndMigrationTest {
                 OrbitDatabase.MIGRATION_8_9,
                 OrbitDatabase.MIGRATION_9_10,
                 OrbitDatabase.MIGRATION_10_11,
-                OrbitDatabase.MIGRATION_11_12
+                OrbitDatabase.MIGRATION_11_12,
+                OrbitDatabase.MIGRATION_12_13
             )
             .allowMainThreadQueries()
             .build()
@@ -164,7 +165,7 @@ class PasswordsApi24AndMigrationTest {
         sqlite.close()
 
         val roomDb = Room.databaseBuilder(context, OrbitDatabase::class.java, dbName)
-            .addMigrations(OrbitDatabase.MIGRATION_10_11, OrbitDatabase.MIGRATION_11_12)
+            .addMigrations(OrbitDatabase.MIGRATION_10_11, OrbitDatabase.MIGRATION_11_12, OrbitDatabase.MIGRATION_12_13)
             .allowMainThreadQueries()
             .build()
         try {
